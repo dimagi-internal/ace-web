@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, Sparkles, X } from "lucide-react";
+import { ChevronRight, Pause, Play, Sparkles, X } from "lucide-react";
 
 import { DriveFileViewer } from "@/components/viewers/DriveFileViewer";
 import { ProductBody } from "@/components/viewers/ProductViewer";
@@ -43,9 +43,10 @@ export function itemKey(item: ViewerTarget): string {
  * the audience SEES the important things appear as the run makes them.
  *
  * Playing: each product holds for {@link SPOTLIGHT_MS} while playback waits,
- * then it closes and the replay carries on. Space pauses here; Space again
- * resumes. Driving by hand: it stays until
- * → (next product, then the next beat), ← (previous beat) or Esc.
+ * then it closes and the replay carries on. Space — or the Pause button in the
+ * footer — pauses; press either again to resume. A press is a press: holding
+ * Space down does nothing more (key auto-repeat is ignored). Driving by hand:
+ * it stays until → (next product, then the next beat), ← (previous beat) or Esc.
  *
  * Its keys are handled on the document in the CAPTURE phase so they win over
  * the replay bar's window-level shortcuts — Esc here closes the pop-up, it
@@ -76,6 +77,20 @@ export function Spotlight({ items, replay, onClose, photographed }: Props) {
     return () => window.clearTimeout(id);
   }, [autoplay, advance]);
 
+  // Pause holds here (stop the countdown, stop the replay); resume carries on.
+  // Space and the footer's Pause/Resume button both come through here.
+  const togglePause = useCallback(() => {
+    if (autoplay) {
+      setAutoplay(false);
+      if (replay.playing) replay.toggle();
+    } else {
+      setAutoplay(true);
+      // toggle() on the last beat starts over; there the countdown just
+      // closes the pop-up instead.
+      if (!replay.playing && replay.beat.index < replay.total - 1) replay.toggle();
+    }
+  }, [autoplay, replay]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -96,24 +111,18 @@ export function Spotlight({ items, replay, onClose, photographed }: Props) {
         onClose();
         replay.prev();
       } else if (e.key === " ") {
-        // Space toggles, as it does on the replay bar: pause holds here (stop
-        // the countdown, stop the replay); press again to carry on.
         e.preventDefault();
         e.stopPropagation();
-        if (autoplay) {
-          setAutoplay(false);
-          if (replay.playing) replay.toggle();
-        } else {
-          setAutoplay(true);
-          // toggle() on the last beat starts over; there the countdown just
-          // closes the pop-up instead.
-          if (!replay.playing && replay.beat.index < replay.total - 1) replay.toggle();
-        }
+        // One toggle per press — holding Space must not flip it back and forth.
+        if (e.repeat) return;
+        // Space on a focused button would also click it on keyup.
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+        togglePause();
       }
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [index, items.length, onClose, replay, autoplay]);
+  }, [index, items.length, onClose, replay, togglePause]);
 
   if (!item || !viewer) return null;
   const isDocument = item.type === "file";
@@ -208,8 +217,24 @@ export function Spotlight({ items, replay, onClose, photographed }: Props) {
               style={{ animation: `spotlight-progress ${SPOTLIGHT_MS}ms linear forwards` }}
             />
           )}
+          <button
+            type="button"
+            onClick={togglePause}
+            title={autoplay ? "Pause (space)" : "Resume (space)"}
+            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs text-foreground hover:bg-accent"
+          >
+            {autoplay ? (
+              <>
+                <Pause className="h-3 w-3" /> Pause
+              </>
+            ) : (
+              <>
+                <Play className="h-3 w-3" /> Resume
+              </>
+            )}
+          </button>
           <span>
-            {autoplay ? "Space to hold here" : "Space to resume · → next · ← back · Esc close"}
+            {autoplay ? "Space to pause" : "Space to resume · → next · ← back · Esc close"}
           </span>
           <button
             type="button"

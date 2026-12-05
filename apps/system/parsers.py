@@ -152,6 +152,21 @@ def _ts_to_json_array(text: str) -> str:
 
     text = _TS_TOKEN_RE.sub(lift, text)
 
+    # Fold string concatenation: `"a " + "b"` → one literal. TS allows it and
+    # the manifest uses it for long descriptions (ace 4cde3a2); left alone the
+    # `+` is not JSON and the WHOLE manifest parses as [].
+    concat = re.compile(r"\x00(\d+)\x00\s*\+\s*\x00(\d+)\x00")
+
+    def fold(m: re.Match[str]) -> str:
+        joined = json.loads(strings[int(m.group(1))]) + json.loads(strings[int(m.group(2))])
+        strings.append(json.dumps(joined))
+        return f"\x00{len(strings) - 1}\x00"
+
+    while True:
+        text, n = concat.subn(fold, text, count=1)
+        if not n:
+            break
+
     # Add quotes to bare keys: `  skillSlug:` → `  "skillSlug":`
     # Only match keys right after `{` or `,` (object-property syntax).
     text = re.sub(r"([\{,]\s*)(\w+)\s*:", r'\1"\2":', text)

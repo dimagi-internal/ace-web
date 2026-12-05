@@ -19,7 +19,8 @@ import type { Replay } from "./useReplay";
  * and jump anywhere with a click.
  *
  * Keyboard-first, because whoever drives this is usually talking over it:
- * → next, ← back, space play/pause, R start over, Esc leave. Shortcuts stand
+ * → next, ← back, space play/pause (one press pauses, the next resumes;
+ * holding it down does nothing more), R start over, Esc leave. Shortcuts stand
  * down while a dialog (a viewer) is open — its own keys win. What each step
  * built appears in the right rail as the cursor reaches it.
  */
@@ -35,6 +36,11 @@ export function ReplayBar({ replay }: { replay: Replay }) {
       if (document.querySelector('[role="dialog"]')) return;
       if (e.key === " ") {
         e.preventDefault();
+        // One toggle per press — key auto-repeat would flip it back and forth.
+        if (e.repeat) return;
+        // A focused button (e.g. the Pause you just clicked) would also click
+        // on keyup and undo the toggle.
+        if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
         replay.toggle();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();

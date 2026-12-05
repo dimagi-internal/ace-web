@@ -247,6 +247,41 @@ class TestParseArtifactManifest:
         assert result[0]["produced_by"] == "closeout"
         assert '"what shipped"' in result[0]["description"]
 
+    def test_concatenated_string_description(self):
+        """A description split with ``+`` across lines is valid TS and must
+        parse as one string. ace 4cde3a2 (2026-12-01) added the first one and
+        the whole real manifest parsed as [] (ace-web#941's CI)."""
+        ts = '''
+export const ARTIFACT_MANIFEST: readonly ArtifactEntry[] = [
+  {
+    path: '1-design/local-context.md',
+    producedBy: 'idea-to-pdd',
+    consumedBy: [],
+    phase: 'design',
+    required: false,
+    description:
+      "Local-context questions put to the partner — availability of the " +
+      'supplies, who\\'s on the ground, ' +
+      "and timing.",
+  },
+  {
+    path: 'run_state.yaml',
+    producedBy: 'ace-orchestrator',
+    consumedBy: [],
+    phase: 'design',
+    required: true,
+    description: 'Run state.',
+  },
+] as const;
+'''
+        result = parse_artifact_manifest(ts)
+        assert len(result) == 2
+        assert result[0]["description"] == (
+            "Local-context questions put to the partner — availability of the "
+            "supplies, who's on the ground, and timing."
+        )
+        assert result[1]["path"] == "run_state.yaml"
+
     def test_double_quoted_description_with_apostrophe(self):
         """Regression (ace-web#732): a DOUBLE-quoted TS description containing
         an apostrophe must not corrupt the entries that follow it.
