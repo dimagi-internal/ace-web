@@ -109,6 +109,16 @@ export const acePresenceRules: RouteRule[] = [
     build: (m) => ({ workspace: m[1], resource: "videos", subLocation: "Videos" }),
   },
 
+  // Simulations -------------------------------------------------------------
+  {
+    pattern: /^\/w\/([^/]+)\/simulations\/([^/]+)/,
+    build: (m) => ({ workspace: m[1], resource: `simulation:${m[2]}`, subLocation: "Simulation" }),
+  },
+  {
+    pattern: /^\/w\/([^/]+)\/simulations/,
+    build: (m) => ({ workspace: m[1], resource: "simulations", subLocation: "Simulations" }),
+  },
+
   // Chat (structure view + canopy-chat redirect page only — the legacy
   // ace-native `/chat/:slug` shape is a redirect with nothing to view, so
   // it's deliberately left unmatched; see module docstring). -------------

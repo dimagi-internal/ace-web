@@ -33,6 +33,45 @@
         ]
       }
     },
+    "/api/w/{workspace_slug}/opps/archived-runs": {
+      "get": {
+        "operationId": "apps_opps_api_list_archived_runs",
+        "summary": "List archived runs in workspace",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/w/{workspace_slug}/opps": {
       "get": {
         "operationId": "apps_opps_api_list_opps",
@@ -323,6 +362,16 @@
               "default": 50,
               "title": "Limit",
               "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "schema": {
+              "default": "exclude",
+              "title": "Archived",
+              "type": "string"
             },
             "required": false
           }
@@ -631,6 +680,100 @@
           }
         },
         "description": "``{run_id, outputs: [{id, phase, output_key, kind, title, url, file_id,\nreason, auth}], covered}``. ``refresh=true`` rebuilds the run from Drive\nfirst \u2014 what the capture skill asks after writing, so its report sees its\nown screenshots. Every output ace-web lists should be a file the\npage draws or have a screenshot; ``outputs`` is what isn't yet, and it is\nthe ACE plugin's ``output-preview-capture`` work list. ``output_key`` is the\nkey a ``_previews.yaml`` must name; ``auth`` which signed-in session opens\n``url``.",
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/w/{workspace_slug}/opps/{slug}/runs/{run_id}/archive": {
+      "post": {
+        "operationId": "apps_opps_api_archive_run",
+        "summary": "Archive run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "apps_opps_api_unarchive_run",
+        "summary": "Unarchive run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
         "tags": [
           "opps"
         ],
@@ -1788,6 +1931,249 @@
             }
           }
         },
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/w/{workspace_slug}/simulations": {
+      "get": {
+        "operationId": "apps_opps_simulations_api_list_simulations",
+        "summary": "List simulations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every simulation in the workspace's Drive, newest first.",
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/w/{workspace_slug}/simulations/{sim_id}": {
+      "get": {
+        "operationId": "apps_opps_simulations_api_get_simulation",
+        "summary": "One simulation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "sim_id",
+            "schema": {
+              "title": "Sim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "opp",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opp"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "description": "A simulation with every frame's panels and the event log.\n\n``response={200: dict}``: the panel shape is read from Drive YAML and\na thin schema would silently drop fields (CLAUDE.md \u00a7 Rich response\nshapes over strict Pydantic outputs).",
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/w/{workspace_slug}/simulations/{sim_id}/frames/{n}": {
+      "get": {
+        "operationId": "apps_opps_simulations_api_get_simulation_frame",
+        "summary": "One simulation frame",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "sim_id",
+            "schema": {
+              "title": "Sim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "schema": {
+              "title": "N",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "opp",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opp"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/w/{workspace_slug}/simulations/{sim_id}/files/{file_id}": {
+      "get": {
+        "operationId": "apps_opps_simulations_api_get_simulation_file",
+        "summary": "A simulation capture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "sim_id",
+            "schema": {
+              "title": "Sim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "schema": {
+              "title": "File Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "opp",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opp"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "description": "A file inside the simulation's own folder (captures, panel JSON).\nIds outside it 404 \u2014 the folder listing is the authorization boundary.",
         "tags": [
           "opps"
         ],

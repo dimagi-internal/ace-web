@@ -19,6 +19,8 @@ import RunComparePage from "./pages/RunComparePage";
 import { SessionStructurePage } from "./pages/SessionStructurePage";
 import SessionsPage from "./pages/SessionsPage";
 import SettingsPage from "./pages/SettingsPage";
+import SimulationListPage from "./pages/SimulationListPage";
+import SimulationViewerPage from "./pages/SimulationViewerPage";
 import SystemPage from "./pages/SystemPage";
 import UnscopedOppLinkPage from "./pages/UnscopedOppLinkPage";
 import VideoExplorerPage from "./pages/VideoExplorerPage";
@@ -72,6 +74,8 @@ export const router = createBrowserRouter(
             },
             { path: "opps/:slug/steps/:skill", element: <OppRunPage /> },
             { path: "sessions", element: <SessionsPage /> },
+            { path: "simulations", element: <SimulationListPage /> },
+            { path: "simulations/:simId", element: <SimulationViewerPage /> },
             { path: "videos", element: <VideosListPage /> },
             { path: "videos/library", element: <MediaLibraryPage /> },
             { path: "videos/templates", element: <TemplatesPage /> },
