@@ -596,7 +596,8 @@ export interface paths {
         };
         /**
          * List simulations
-         * @description Every simulation in the workspace's Drive, newest first.
+         * @description Every simulation in the workspace's Drive, newest first. ``?opp=<slug>``
+         *     narrows to one opp's (the opp page's Simulations list).
          */
         readonly get: operations["apps_opps_simulations_api_list_simulations"];
         readonly put?: never;
