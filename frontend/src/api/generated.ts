@@ -587,6 +587,88 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/w/{workspace_slug}/simulations": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * List simulations
+         * @description Every simulation in the workspace's Drive, newest first.
+         */
+        readonly get: operations["apps_opps_simulations_api_list_simulations"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/w/{workspace_slug}/simulations/{sim_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * One simulation
+         * @description A simulation with every frame's panels and the event log.
+         *
+         *     ``response={200: dict}``: the panel shape is read from Drive YAML and
+         *     a thin schema would silently drop fields (CLAUDE.md § Rich response
+         *     shapes over strict Pydantic outputs).
+         */
+        readonly get: operations["apps_opps_simulations_api_get_simulation"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/w/{workspace_slug}/simulations/{sim_id}/frames/{n}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** One simulation frame */
+        readonly get: operations["apps_opps_simulations_api_get_simulation_frame"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/w/{workspace_slug}/simulations/{sim_id}/files/{file_id}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * A simulation capture
+         * @description A file inside the simulation's own folder (captures, panel JSON).
+         *     Ids outside it 404 — the folder listing is the authorization boundary.
+         */
+        readonly get: operations["apps_opps_simulations_api_get_simulation_file"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/w/{workspace_slug}/sessions": {
         readonly parameters: {
             readonly query?: never;
@@ -5587,6 +5669,109 @@ export interface operations {
                 content: {
                     readonly "application/json": components["schemas"]["RunReleaseOut"];
                 };
+            };
+        };
+    };
+    readonly apps_opps_simulations_api_list_simulations: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    readonly apps_opps_simulations_api_get_simulation: {
+        readonly parameters: {
+            readonly query?: {
+                readonly opp?: string | null;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly sim_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    readonly apps_opps_simulations_api_get_simulation_frame: {
+        readonly parameters: {
+            readonly query?: {
+                readonly opp?: string | null;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly sim_id: string;
+                readonly n: number;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    readonly apps_opps_simulations_api_get_simulation_file: {
+        readonly parameters: {
+            readonly query?: {
+                readonly opp?: string | null;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly sim_id: string;
+                readonly file_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

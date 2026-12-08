@@ -1,0 +1,367 @@
+"""Time-based simulations: a programme shown as it looks at points in time.
+
+Spec: docs/specs/2026-12-08-time-based-simulation-design.md
+
+A simulation lives in Drive (the source of truth) beside the opp it plays
+forward::
+
+    ACE/<opp>/simulations/<sim-id>/
+      simulation.yaml          # identity, period, surfaces, frames, events
+      frames/<NN>-<slug>/
+        frame.yaml             # as_of (simulated), label, panels[]
+        <surface>.png          # desktop capture
+        <surface>.phone.png    # 390px capture, where the surface has one
+        <surface>.json         # the numbers the panel shows (frozen API output)
+
+This module only READS that layout. It never invents a value: a panel with
+no provenance label is reported as ``unlabelled`` (the viewer shows that
+loudly) rather than defaulted to "real", and a panel whose image file is
+missing keeps ``image_url: None`` rather than borrowing another frame's.
+
+Files are served through ``file_bytes``, which only resolves ids found while
+listing this simulation's own folder: the listing is the authorization
+boundary, the same rule as ``download_artifact_bytes``.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+
+import yaml
+
+log = logging.getLogger(__name__)
+
+SIMULATIONS_FOLDER = "simulations"
+SIMULATION_FILE = "simulation.yaml"
+FRAMES_FOLDER = "frames"
+FRAME_FILE = "frame.yaml"
+FOLDER_MIME = "application/vnd.google-apps.folder"
+
+PROVENANCES = ("real", "synthetic", "simulated")
+UNLABELLED = "unlabelled"
+
+_SIM_TIME = re.compile(r"^\s*W(?:eek)?\s*(\d+)\s*(?:,?\s*D(?:ay)?\s*(\d+))?\s*$", re.I)
+_IMAGE_MIME = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".json": "application/json",
+    ".yaml": "text/yaml",
+    ".yml": "text/yaml",
+    ".mp4": "video/mp4",
+}
+
+
+class SimulationNotFound(LookupError):
+    pass
+
+
+def sim_day(at: object) -> int | None:
+    """Day index of a simulated time label: ``"W2 D3"`` → 17 (week*7 + day).
+
+    ``"W0 D1"`` is day 1. A bare ``"W3"`` is the start of week 3 (day 21).
+    Returns None for anything that is not a simulated-time label, so an
+    unparseable time never gets placed on the scrubber by guesswork.
+    """
+    if isinstance(at, int) and not isinstance(at, bool):
+        return at
+    if not isinstance(at, str):
+        return None
+    m = _SIM_TIME.match(at)
+    if not m:
+        return None
+    week = int(m.group(1))
+    day = int(m.group(2)) if m.group(2) is not None else 0
+    return week * 7 + day
+
+
+def pretty_sim_time(at: object) -> str:
+    """``"W2 D3"`` → ``"Week 2, day 3 (simulated)"``. Simulated time is never
+    rendered as a real date."""
+    if isinstance(at, str):
+        m = _SIM_TIME.match(at)
+        if m:
+            if m.group(2) is None:
+                return f"Week {int(m.group(1))} (simulated)"
+            return f"Week {int(m.group(1))}, day {int(m.group(2))} (simulated)"
+        return at
+    return "" if at is None else str(at)
+
+
+def _provenance(value: object) -> str:
+    v = str(value or "").strip().lower()
+    return v if v in PROVENANCES else UNLABELLED
+
+
+def _yaml(text: str | bytes | None) -> dict:
+    if text is None:
+        return {}
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="replace")
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        log.warning("simulation: unreadable YAML", exc_info=True)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _is_folder(f) -> bool:
+    return getattr(f, "mime_type", "") == FOLDER_MIME
+
+
+def _read_text(drive, f) -> str | None:
+    try:
+        body = drive.get_content(f.id, f.mime_type).content
+    except Exception:  # noqa: BLE001 — one unreadable file costs one row
+        log.warning("simulation: could not read %s", getattr(f, "id", "?"), exc_info=True)
+        return None
+    return body.decode("utf-8", errors="replace") if isinstance(body, bytes) else body
+
+
+@dataclass
+class SimFolder:
+    """Where one simulation lives, and every file id found under it."""
+
+    opp_slug: str
+    sim_id: str
+    folder_id: str
+    yaml_file: object | None
+    frame_folders: list = field(default_factory=list)  # [(DriveFile folder, [children])]
+    file_ids: set[str] = field(default_factory=set)
+
+
+def _simulations_folders(drive, ace_root_id: str) -> list[tuple[str, object]]:
+    """[(opp_slug, simulations-folder)] for every opp under the ACE root."""
+    opp_folders = [f for f in drive.list_files(ace_root_id) if _is_folder(f)]
+    if not opp_folders:
+        return []
+    finder = getattr(drive, "find_in_folders", None)
+    out: list[tuple[str, object]] = []
+    if finder is not None:
+        found = finder([f.id for f in opp_folders], SIMULATIONS_FOLDER)
+        for opp in opp_folders:
+            hit = found.get(opp.id)
+            if hit is not None and _is_folder(hit):
+                out.append((opp.name, hit))
+        return out
+    for opp in opp_folders:
+        for f in drive.list_files(opp.id):
+            if f.name == SIMULATIONS_FOLDER and _is_folder(f):
+                out.append((opp.name, f))
+    return out
+
+
+def _sim_folders(drive, ace_root_id: str) -> list[SimFolder]:
+    sims: list[SimFolder] = []
+    for opp_slug, sims_folder in _simulations_folders(drive, ace_root_id):
+        for f in drive.list_files(sims_folder.id):
+            if not _is_folder(f):
+                continue
+            sims.append(SimFolder(opp_slug=opp_slug, sim_id=f.name, folder_id=f.id,
+                                  yaml_file=None))
+    return sims
+
+
+def _fill(drive, sim: SimFolder) -> SimFolder:
+    """List the simulation's folder and its frames (the authorization set)."""
+    children = drive.list_files(sim.folder_id)
+    frames_folder = None
+    for f in children:
+        sim.file_ids.add(f.id)
+        if f.name == SIMULATION_FILE:
+            sim.yaml_file = f
+        elif f.name == FRAMES_FOLDER and _is_folder(f):
+            frames_folder = f
+    if frames_folder is not None:
+        for ff in sorted(drive.list_files(frames_folder.id), key=lambda x: x.name):
+            if not _is_folder(ff):
+                continue
+            kids = drive.list_files(ff.id)
+            sim.file_ids.update(k.id for k in kids)
+            sim.frame_folders.append((ff, kids))
+    return sim
+
+
+def _summary(sim: SimFolder, doc: dict) -> dict:
+    period = doc.get("period") if isinstance(doc.get("period"), dict) else {}
+    frames = doc.get("frames") if isinstance(doc.get("frames"), list) else []
+    return {
+        "id": sim.sim_id,
+        "opp": sim.opp_slug,
+        "title": str(doc.get("title") or sim.sim_id),
+        "summary": str(doc.get("summary") or ""),
+        "period": {"start": str(period.get("start") or ""),
+                   "weeks": period.get("weeks") if isinstance(period.get("weeks"), int) else None},
+        "surfaces": [str(s) for s in (doc.get("surfaces") or []) if s],
+        "frame_count": len(frames) or len(sim.frame_folders),
+        "updated_at": getattr(sim.yaml_file, "modified_time", None),
+    }
+
+
+def list_simulations(drive, ace_root_id: str) -> list[dict]:
+    """Every simulation under the workspace's ACE root, newest first."""
+    out: list[dict] = []
+    for sim in _sim_folders(drive, ace_root_id):
+        children = drive.list_files(sim.folder_id)
+        sim.yaml_file = next((c for c in children if c.name == SIMULATION_FILE), None)
+        if sim.yaml_file is None:
+            continue  # a half-written folder is not a simulation yet
+        out.append(_summary(sim, _yaml(_read_text(drive, sim.yaml_file))))
+    out.sort(key=lambda s: s.get("updated_at") or "", reverse=True)
+    return out
+
+
+def find_simulation(drive, ace_root_id: str, sim_id: str, opp: str | None = None) -> SimFolder:
+    matches = [s for s in _sim_folders(drive, ace_root_id)
+               if s.sim_id == sim_id and (opp is None or s.opp_slug == opp)]
+    if not matches:
+        raise SimulationNotFound(sim_id)
+    if len(matches) > 1:
+        log.warning("simulation id %s exists under several opps: %s", sim_id,
+                    [m.opp_slug for m in matches])
+    return _fill(drive, matches[0])
+
+
+def _panel(raw: dict, files_by_name: dict, file_url) -> dict:
+    surface = str(raw.get("surface") or "")
+
+    def _url(name_key: str, default_name: str | None) -> str | None:
+        name = raw.get(name_key) or default_name
+        f = files_by_name.get(name) if name else None
+        return file_url(f.id) if f is not None else None
+
+    links = []
+    for link in raw.get("links") or []:
+        if isinstance(link, dict) and link.get("url"):
+            links.append({"label": str(link.get("label") or link["url"]),
+                          "url": str(link["url"])})
+    return {
+        "surface": surface,
+        "title": str(raw.get("title") or surface),
+        "provenance": _provenance(raw.get("provenance")),
+        "provenance_note": str(raw.get("provenance_note") or ""),
+        "image_url": _url("image", f"{surface}.png" if surface else None),
+        "phone_image_url": _url("phone_image", f"{surface}.phone.png" if surface else None),
+        "data_url": _url("data", f"{surface}.json" if surface else None),
+        "links": links,
+        "caption": str(raw.get("caption") or ""),
+        "captured_at": str(raw.get("captured_at") or ""),
+        "capture_note": str(raw.get("capture_note") or ""),
+        "highlights": [str(h) for h in (raw.get("highlights") or []) if h],
+    }
+
+
+def build_simulation(drive, sim: SimFolder, file_url) -> dict:
+    """The full viewer payload: identity, frames (with panels), events.
+
+    ``file_url(file_id) -> str`` builds the proxied URL for a file id.
+    """
+    doc = _yaml(_read_text(drive, sim.yaml_file)) if sim.yaml_file else {}
+    if not doc:
+        raise SimulationNotFound(sim.sim_id)
+    payload = _summary(sim, doc)
+
+    declared = [f for f in (doc.get("frames") or []) if isinstance(f, dict)]
+    declared_by_dir = {str(f.get("dir")): f for f in declared if f.get("dir")}
+    folders_by_name = {ff.name: (ff, kids) for ff, kids in sim.frame_folders}
+    order = [str(f.get("dir")) for f in declared if f.get("dir")] or sorted(folders_by_name)
+
+    frames: list[dict] = []
+    for idx, dir_name in enumerate(order):
+        meta = declared_by_dir.get(dir_name, {})
+        folder, kids = folders_by_name.get(dir_name, (None, []))
+        files_by_name = {k.name: k for k in kids}
+        frame_doc = {}
+        if FRAME_FILE in files_by_name:
+            frame_doc = _yaml(_read_text(drive, files_by_name[FRAME_FILE]))
+        as_of = frame_doc.get("as_of") or meta.get("as_of") or ""
+        panels = [
+            _panel(p, files_by_name, file_url)
+            for p in (frame_doc.get("panels") or [])
+            if isinstance(p, dict)
+        ]
+        frames.append({
+            "index": idx,
+            "dir": dir_name,
+            "as_of": str(as_of),
+            "as_of_label": pretty_sim_time(as_of),
+            "day": sim_day(as_of),
+            "label": str(frame_doc.get("label") or meta.get("label") or dir_name),
+            "summary": str(frame_doc.get("summary") or meta.get("summary") or ""),
+            "panels": panels,
+            "missing": folder is None,
+        })
+
+    events = []
+    for i, ev in enumerate(doc.get("events") or []):
+        if not isinstance(ev, dict) or not ev.get("text"):
+            continue
+        events.append({
+            "seq": i,
+            "at": str(ev.get("at") or ""),
+            "at_label": pretty_sim_time(ev.get("at")),
+            "day": sim_day(ev.get("at")),
+            "surface": str(ev.get("surface") or ""),
+            "text": str(ev["text"]),
+            "provenance": _provenance(ev.get("provenance")),
+            "frame": str(ev.get("frame") or ""),
+        })
+    _assign_events(frames, events)
+
+    payload["frames"] = frames
+    payload["events"] = events
+    payload["period_days"] = _period_days(payload, frames, events)
+    surfaces = list(payload["surfaces"])
+    for fr in frames:
+        for p in fr["panels"]:
+            if p["surface"] and p["surface"] not in surfaces:
+                surfaces.append(p["surface"])
+    payload["surfaces"] = surfaces
+    return payload
+
+
+def _assign_events(frames: list[dict], events: list[dict]) -> None:
+    """Each event lands on the first frame at or after it ("what changed since
+    the previous frame"). An explicit ``frame: <dir>`` wins; an event with no
+    placeable time and no frame is left unassigned (``frame_index: None``)."""
+    by_dir = {f["dir"]: f["index"] for f in frames}
+    for ev in events:
+        ev["frame_index"] = None
+        if ev["frame"] and ev["frame"] in by_dir:
+            ev["frame_index"] = by_dir[ev["frame"]]
+            continue
+        if ev["day"] is None:
+            continue
+        for fr in frames:
+            if fr["day"] is not None and ev["day"] <= fr["day"]:
+                ev["frame_index"] = fr["index"]
+                break
+    for fr in frames:
+        fr["event_seqs"] = [e["seq"] for e in events if e["frame_index"] == fr["index"]]
+
+
+def _period_days(payload: dict, frames: list[dict], events: list[dict]) -> int:
+    weeks = (payload.get("period") or {}).get("weeks")
+    days = [d for d in [f["day"] for f in frames] + [e["day"] for e in events] if d is not None]
+    span = max(days) if days else 0
+    if isinstance(weeks, int) and weeks > 0:
+        span = max(span, weeks * 7 + 7)
+    return max(span, 1)
+
+
+def file_bytes(drive, sim: SimFolder, file_id: str) -> tuple[bytes, str, str]:
+    """(bytes, content type, name) for a file inside this simulation only."""
+    if file_id not in sim.file_ids:
+        raise SimulationNotFound(file_id)
+    meta = drive.get_file(file_id)
+    name = getattr(meta, "name", "") or ""
+    ext = name[name.rfind("."):].lower() if "." in name else ""
+    ctype = _IMAGE_MIME.get(ext) or getattr(meta, "mime_type", "") or "application/octet-stream"
+    if ext in (".json", ".yaml", ".yml"):
+        body = _read_text(drive, meta) or ""
+        return body.encode("utf-8"), ctype, name
+    return drive.get_binary(file_id), ctype, name
