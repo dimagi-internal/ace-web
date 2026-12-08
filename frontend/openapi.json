@@ -1954,6 +1954,22 @@
               "type": "string"
             },
             "required": true
+          },
+          {
+            "in": "query",
+            "name": "opp",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opp"
+            },
+            "required": false
           }
         ],
         "responses": {
@@ -1970,7 +1986,7 @@
             }
           }
         },
-        "description": "Every simulation in the workspace's Drive, newest first.",
+        "description": "Every simulation in the workspace's Drive, newest first. ``?opp=<slug>``\nnarrows to one opp's (the opp page's Simulations list).",
         "tags": [
           "opps"
         ],
