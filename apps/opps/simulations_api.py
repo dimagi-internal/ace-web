@@ -1,6 +1,6 @@
 """Time-based simulations API.
 
-    GET /w/{workspace_slug}/simulations                         list
+    GET /w/{workspace_slug}/simulations[?opp=<slug>]            list (all, or one opp's)
     GET /w/{workspace_slug}/simulations/{sim_id}                simulation + frames + events
     GET /w/{workspace_slug}/simulations/{sim_id}/frames/{n}     one frame's panels
     GET /w/{workspace_slug}/simulations/{sim_id}/files/{file_id}  a capture (Drive proxy)
@@ -45,10 +45,19 @@ def _drive(workspace):
     return CachedDriveClient(inner, bypass=False), root
 
 
-def list_simulation_cards(workspace) -> list[dict]:
+def list_simulation_cards(workspace, opp: str | None = None) -> list[dict]:
     """Monkeypatch target for tests."""
     drive, root = _drive(workspace)
-    return sims.list_simulations(drive, root)
+    return sims.list_simulations(drive, root, opp=opp)
+
+
+def _opp_display_name(workspace, opp_slug: str) -> str | None:
+    """The opp's display name from its OppWorkspace row (cheap; no Drive read),
+    or None when the opp has no row."""
+    from apps.opps.models import OppWorkspace
+
+    return (OppWorkspace.objects.filter(workspace=workspace, slug=opp_slug)
+            .values_list("display_name", flat=True).first()) or None
 
 
 def load_simulation(workspace, sim_id: str, opp: str | None = None) -> dict | None:
@@ -61,9 +70,11 @@ def load_simulation(workspace, sim_id: str, opp: str | None = None) -> dict | No
         prefix = (getattr(dj_settings, "FORCE_SCRIPT_NAME", "") or "").rstrip("/")
         base = f"{prefix}/api/w/{workspace.slug}/simulations/{quote(sim_id)}/files/"
         suffix = f"?opp={quote(sim.opp_slug)}"
-        return sims.build_simulation(drive, sim, lambda fid: f"{base}{quote(fid)}{suffix}")
+        payload = sims.build_simulation(drive, sim, lambda fid: f"{base}{quote(fid)}{suffix}")
     except sims.SimulationNotFound:
         return None
+    payload["opp_display_name"] = _opp_display_name(workspace, payload["opp"])
+    return payload
 
 
 def load_simulation_file(workspace, sim_id: str, file_id: str, opp: str | None = None):
@@ -86,10 +97,12 @@ def _json(request: HttpRequest, payload) -> HttpResponse:
 def list_simulations(
     request: HttpRequest,
     workspace_slug: Annotated[str, Path()],
+    opp: str | None = None,
 ) -> HttpResponse:
-    """Every simulation in the workspace's Drive, newest first."""
+    """Every simulation in the workspace's Drive, newest first. ``?opp=<slug>``
+    narrows to one opp's (the opp page's Simulations list)."""
     workspace = resolve_workspace_for_member(request, workspace_slug)
-    return _json(request, {"simulations": list_simulation_cards(workspace)})
+    return _json(request, {"simulations": list_simulation_cards(workspace, opp=opp or None)})
 
 
 @router.get("/{sim_id}", response={200: dict}, summary="One simulation")

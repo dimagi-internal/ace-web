@@ -1,8 +1,12 @@
 /**
  * Time-based simulations API client.
  *
- * GET /api/w/{ws}/simulations                  list
+ * GET /api/w/{ws}/simulations[?opp=<slug>]    list (all, or one opp's)
  * GET /api/w/{ws}/simulations/{sim_id}         simulation + frames + events
+ *
+ * Schema v2 fields (links registry, frame taken_at/numbers/changes, panel
+ * snapshot + labelled links) are optional: a v1 simulation reads with them
+ * null / empty, and the viewer says "not recorded" rather than guessing.
  *
  * Server responses are `response={200: dict}` (the panel shape is read from
  * Drive YAML), so the generated types carry no body; hand-typed here.
@@ -16,9 +20,46 @@ import { apiClient } from "./apiClient";
  *  promoted to `real`. */
 export type Provenance = "real" | "synthetic" | "simulated" | "unlabelled";
 
+/** How a link was last found to open: `ok`, `needs_access` (the reader
+ *  needs a grant), `login_required`. Other strings are shown as given. */
+export type LinkStatus = "ok" | "needs_access" | "login_required" | (string & {});
+
 export interface SimulationLink {
   readonly label: string;
   readonly url: string;
+  /** v1 links carry none: the server reports `unlabelled`. */
+  readonly provenance: Provenance;
+  readonly access: string | null;
+  readonly status: LinkStatus | null;
+  readonly note: string | null;
+  readonly checked_at: string | null;
+}
+
+/** One entry in simulation.yaml's `links` registry. */
+export interface SimulationRegistryLink extends SimulationLink {
+  readonly group: string | null;
+}
+
+/** A panel's frozen snapshot. The only kind is `workflow_run`: a Labs
+ *  workflow saved run (the workflow page opened with `?run=<id>`). Panels for
+ *  the call, Connect, apps and phones have none; they are shown live. */
+export interface SimulationSnapshot {
+  readonly url: string | null;
+  readonly kind: "workflow_run";
+  readonly label: string | null;
+  readonly taken_at: string | null;
+}
+
+export interface SimulationNumber {
+  readonly label: string;
+  /** null = the producer named the number but recorded no value. */
+  readonly value: string | null;
+}
+
+export interface SimulationChange {
+  readonly surface: string;
+  readonly text: string;
+  readonly provenance: Provenance;
 }
 
 export interface SimulationPanel {
@@ -30,6 +71,7 @@ export interface SimulationPanel {
   readonly phone_image_url: string | null;
   readonly data_url: string | null;
   readonly links: readonly SimulationLink[];
+  readonly snapshot: SimulationSnapshot | null;
   readonly caption: string;
   readonly captured_at: string;
   readonly capture_note: string;
@@ -44,6 +86,10 @@ export interface SimulationFrame {
   readonly day: number | null;
   readonly label: string;
   readonly summary: string;
+  /** Real time the frame was frozen (v2), or null. */
+  readonly taken_at: string | null;
+  readonly numbers: readonly SimulationNumber[];
+  readonly changes: readonly SimulationChange[];
   readonly panels: readonly SimulationPanel[];
   readonly missing: boolean;
   readonly event_seqs: readonly number[];
@@ -57,6 +103,8 @@ export interface SimulationEvent {
   readonly surface: string;
   readonly text: string;
   readonly provenance: Provenance;
+  /** An explicit `frame: <dir>` pin from simulation.yaml ("" when unpinned). */
+  readonly frame: string;
   readonly frame_index: number | null;
 }
 
@@ -72,14 +120,20 @@ export interface SimulationSummary {
 }
 
 export interface Simulation extends SimulationSummary {
+  /** From the opp's ace-web row; null when it has none. */
+  readonly opp_display_name: string | null;
+  readonly links: readonly SimulationRegistryLink[];
   readonly frames: readonly SimulationFrame[];
   readonly events: readonly SimulationEvent[];
   readonly period_days: number;
 }
 
-export async function listSimulations(workspaceSlug: string): Promise<SimulationSummary[]> {
+export async function listSimulations(
+  workspaceSlug: string,
+  opp?: string | null,
+): Promise<SimulationSummary[]> {
   const { data, response } = await apiClient.GET("/api/w/{workspace_slug}/simulations", {
-    params: { path: { workspace_slug: workspaceSlug } },
+    params: { path: { workspace_slug: workspaceSlug }, query: opp ? { opp } : {} },
   });
   if (!response.ok) throw new Error(`Couldn't load simulations (${response.status}).`);
   return ((data as unknown as { simulations?: SimulationSummary[] })?.simulations ?? []).slice();
@@ -98,5 +152,52 @@ export async function fetchSimulation(
   });
   if (response.status === 404) throw new Error("This simulation doesn't exist in this workspace.");
   if (!response.ok) throw new Error(`Couldn't load this simulation (${response.status}).`);
-  return data as unknown as Simulation;
+  return normalizeSimulation(data as unknown as Simulation);
+}
+
+/** Fill the schema-v2 keys an older server (or a cached payload) omits with
+ *  their "absent" values — null or empty, never a guessed value — so the
+ *  viewer only ever deals with one shape. */
+export function normalizeSimulation(raw: Simulation): Simulation {
+  const link = <L extends SimulationLink>(l: L): L => ({
+    ...l,
+    provenance: l.provenance ?? "unlabelled",
+    access: l.access ?? null,
+    status: l.status ?? null,
+    note: l.note ?? null,
+    checked_at: l.checked_at ?? null,
+  });
+  return {
+    ...raw,
+    opp_display_name: raw.opp_display_name ?? null,
+    links: (raw.links ?? []).map((l) => ({ ...link(l), group: l.group ?? null })),
+    events: (raw.events ?? []).map((e) => ({ ...e, frame: e.frame ?? "" })),
+    frames: (raw.frames ?? []).map((f) => ({
+      ...f,
+      taken_at: f.taken_at ?? null,
+      numbers: f.numbers ?? [],
+      changes: f.changes ?? [],
+      panels: (f.panels ?? []).map((p) => ({
+        ...p,
+        links: (p.links ?? []).map(link),
+        snapshot: p.snapshot ?? null,
+      })),
+    })),
+  };
+}
+
+/** The workbench address of a simulation (and optionally a frame / panel).
+ *  Relative to the router basename (`/ace`). */
+export function simulationPath(
+  workspaceSlug: string,
+  opp: string,
+  simId: string,
+  at?: { frame?: number; panel?: string | null },
+): string {
+  const base = `/w/${workspaceSlug}/opps/${encodeURIComponent(opp)}/simulations/${encodeURIComponent(simId)}`;
+  const q = new URLSearchParams();
+  if (at?.frame !== undefined) q.set("frame", String(at.frame));
+  if (at?.panel) q.set("panel", at.panel);
+  const qs = q.toString();
+  return qs ? `${base}?${qs}` : base;
 }

@@ -1,13 +1,8 @@
 /**
- * Pure helpers behind the simulation viewer: where ticks sit on the scrubber,
- * which events belong to a frame, and one surface followed through time.
+ * Pure helpers behind the simulation workbench: where ticks sit on the
+ * scrubber, and what changed between one frame and the next.
  */
-import type {
-  Simulation,
-  SimulationEvent,
-  SimulationFrame,
-  SimulationPanel,
-} from "@/api/simulations";
+import type { Simulation, SimulationEvent } from "@/api/simulations";
 
 /** Percent along the track for a simulated day. Frames/events with no
  *  placeable day fall back to an even spread by index, so nothing is dropped
@@ -44,26 +39,59 @@ export function eventTicks(sim: Simulation): Tick[] {
   return out;
 }
 
-export function eventsForFrame(sim: Simulation, frameIndex: number): SimulationEvent[] {
-  return sim.events.filter((e) => e.frame_index === frameIndex);
-}
-
-export interface FollowedPanel {
-  readonly frame: SimulationFrame;
-  readonly panel: SimulationPanel | null;
-}
-
-/** One surface across every frame; a frame that doesn't show it says so
- *  (panel: null) rather than being skipped, so the time axis stays honest. */
-export function followSurface(sim: Simulation, surface: string): FollowedPanel[] {
-  return sim.frames.map((frame) => ({
-    frame,
-    panel: frame.panels.find((p) => p.surface === surface) ?? null,
-  }));
-}
-
 export function clampFrame(index: number, total: number): number {
   if (total <= 0) return 0;
   if (!Number.isFinite(index)) return 0;
   return Math.max(0, Math.min(total - 1, Math.trunc(index)));
+}
+
+/** One line of "what changed since the last frame": a logged event or a
+ *  frame-level `changes` entry (schema v2). */
+export interface FrameChange {
+  readonly key: string;
+  readonly kind: "event" | "change";
+  /** The event's simulated time; null for a frame `changes` entry. */
+  readonly at_label: string | null;
+  readonly surface: string;
+  readonly text: string;
+  readonly provenance: SimulationEvent["provenance"];
+}
+
+/**
+ * What changed since the last frame: the events strictly after the previous
+ * frame's `as_of`, up to and including this frame's, then the frame's own
+ * `changes`. An event pinned to a frame (`frame: <dir>`) stays on that frame;
+ * when either time can't be placed the server's assignment (`frame_index`)
+ * decides, so an unparseable time is never placed by guesswork.
+ */
+export function changesForFrame(sim: Simulation, frameIndex: number): FrameChange[] {
+  const frame = sim.frames[frameIndex];
+  if (!frame) return [];
+  const prev = frameIndex > 0 ? sim.frames[frameIndex - 1] : null;
+  const inWindow = (e: SimulationEvent): boolean => {
+    if (e.frame) return e.frame_index === frameIndex;
+    if (e.day === null || frame.day === null || (prev && prev.day === null)) {
+      return e.frame_index === frameIndex;
+    }
+    return (prev === null || e.day > (prev.day as number)) && e.day <= frame.day;
+  };
+  const out: FrameChange[] = sim.events.filter(inWindow).map((e) => ({
+    key: `e${e.seq}`,
+    kind: "event" as const,
+    at_label: e.at_label || null,
+    surface: e.surface,
+    text: e.text,
+    provenance: e.provenance,
+  }));
+  (frame.changes ?? []).forEach((c, i) => {
+    out.push({
+      key: `c${i}`,
+      kind: "change",
+      at_label: null,
+      surface: c.surface,
+      text: c.text,
+      provenance: c.provenance,
+    });
+  });
+  return out;
 }

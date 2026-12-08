@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clampFrame, dayPercent, eventTicks, eventsForFrame, followSurface, frameTicks } from "../timeline";
+import { changesForFrame, clampFrame, dayPercent, eventTicks, frameTicks } from "../timeline";
 import { SIM } from "./fixture";
 
 describe("simulation timeline", () => {
@@ -11,18 +11,22 @@ describe("simulation timeline", () => {
   });
 
   it("never places an event with no simulated day", () => {
-    expect(eventTicks(SIM).map((t) => t.index)).toEqual([0, 1]);
+    expect(eventTicks(SIM).map((t) => t.index)).toEqual([0, 1, 3, 4]);
     expect(dayPercent(null, 35)).toBeNull();
   });
 
-  it("lists the events that changed since the previous frame", () => {
-    expect(eventsForFrame(SIM, 1).map((e) => e.text)).toEqual(["4 firms responded"]);
-    expect(eventsForFrame(SIM, 2)).toEqual([]);
-  });
-
-  it("follows one surface and keeps frames that don't show it", () => {
-    const f = followSurface(SIM, "monitor");
-    expect(f.map((x) => x.panel?.surface ?? null)).toEqual([null, "monitor", "monitor"]);
+  it("what changed: events strictly after the previous frame, up to this one, then frame changes", () => {
+    // Frame 0 takes everything up to its day, plus the event pinned to it.
+    expect(changesForFrame(SIM, 0).map((c) => c.text)).toEqual(["Quarter drawn", "Pinned note"]);
+    // Frame 1: day 1 < d <= 10 — includes the event on its own day — then
+    // the frame's own `changes` (no simulated time of their own).
+    const f1 = changesForFrame(SIM, 1);
+    expect(f1.map((c) => c.text)).toEqual(["4 firms responded", "Monitor configured", "Monitor switched on"]);
+    expect(f1[2]).toMatchObject({ kind: "change", at_label: null, surface: "monitor" });
+    // Nothing after frame 1's day up to frame 2's; the unplaceable and the
+    // pinned event are never placed by their (missing or later) time.
+    expect(changesForFrame(SIM, 2)).toEqual([]);
+    expect(changesForFrame(SIM, 9)).toEqual([]);
   });
 
   it("clamps frame indexes", () => {

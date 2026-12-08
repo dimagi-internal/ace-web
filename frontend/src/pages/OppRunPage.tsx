@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ExternalLink, History } from "lucide-react";
+import { Clock, ExternalLink, History } from "lucide-react";
 
 import { archiveOppRun, getOpp, unarchiveOppRun } from "../api/opps";
 import { dropOpp } from "../api/oppCache";
@@ -19,6 +19,8 @@ import { useOppCostRollup } from "../hooks/useOppCostRollup";
 import { useOppSocket } from "../hooks/useOppSocket";
 import { useViewMode } from "../hooks/useViewMode";
 import { ClonedToBanner } from "@/components/opps/ClonedToBanner";
+import { OppSimulationsList, useOppSimulations } from "@/components/simulation/OppSimulations";
+import { simulationPath } from "@/api/simulations";
 import {
   LineageFilterBar,
   LineageProvider,
@@ -77,6 +79,9 @@ export default function OppRunPage() {
   const view = skill ? "phase" : tabView;
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const costRollup = useOppCostRollup(slug, workspaceSlug);
+  // The opp's time-based simulations: listed under the Runs table and linked
+  // from the tab row. Fetched beside the snapshot, never blocking it.
+  const simulations = useOppSimulations(workspaceSlug ?? "", slug);
   // Replay is started from the tab row but plays on the Phases view, so the
   // page owns it. Lazily fetched — costs nothing until someone presses it.
   const replay = useReplay(
@@ -341,7 +346,21 @@ export default function OppRunPage() {
             {replay.active ? "Back to replay" : "Replay this run"}
           </button>
         )}
-        <div className={replay.active && view === "phase" ? "ml-auto" : ""}>
+        {simulations && simulations.length > 0 && (
+          <Link
+            to={
+              simulations.length === 1
+                ? simulationPath(workspaceSlug ?? "", slug, simulations[0].id)
+                : `${runPath(loadedRunId)}?view=runs#simulations`
+            }
+            data-testid="opp-simulations-link"
+            className={`${replay.active && view === "phase" ? "ml-auto " : ""}flex items-center gap-1.5 px-3 text-xs text-muted-foreground transition hover:text-foreground`}
+          >
+            <Clock className="h-3 w-3" />
+            {simulations.length === 1 ? "Simulation" : `Simulations (${simulations.length})`}
+          </Link>
+        )}
+        <div className={replay.active && view === "phase" && !(simulations && simulations.length > 0) ? "ml-auto" : ""}>
           <ReleaseReadinessBadge readiness={snapshot.current_run.release_readiness} />
         </div>
         <a
@@ -379,6 +398,7 @@ export default function OppRunPage() {
               )
             }
           />
+          <OppSimulationsList workspaceSlug={workspaceSlug ?? ""} sims={simulations ?? []} />
         </div>
       )}
       {view === "phase" && (

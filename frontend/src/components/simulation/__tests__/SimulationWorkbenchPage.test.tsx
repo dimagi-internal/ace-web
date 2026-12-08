@@ -1,0 +1,183 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SIM } from "./fixture";
+
+vi.mock("@/api/simulations", async (orig) => ({
+  ...(await orig<typeof import("@/api/simulations")>()),
+  fetchSimulation: vi.fn(async () => SIM),
+  listSimulations: vi.fn(async () => []),
+}));
+
+import { OppSimulationsList } from "@/components/simulation/OppSimulations";
+import SimulationRedirectPage from "@/pages/SimulationRedirectPage";
+import SimulationWorkbenchPage from "@/pages/SimulationWorkbenchPage";
+
+const BASE = "/w/connect/opps/rutf-followup-survey/simulations/rutf-followup-4wk";
+
+function Probe() {
+  const loc = useLocation();
+  const nav = useNavigationType();
+  return <output data-testid="loc">{`${loc.pathname}${loc.search}|${nav}`}</output>;
+}
+
+function renderAt(url: string) {
+  return render(
+    <MemoryRouter initialEntries={[url]}>
+      <Routes>
+        <Route path="/w/:workspaceSlug/opps/:slug/simulations/:simId"
+          element={<><SimulationWorkbenchPage /><Probe /></>} />
+        <Route path="/w/:workspaceSlug/simulations/:simId" element={<SimulationRedirectPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const loc = () => screen.getByTestId("loc").textContent ?? "";
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    new Response(JSON.stringify({ visited: 106, groups: { a: 3 }, rows: [1, 2] }), { status: 200 })));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("SimulationWorkbenchPage", () => {
+  it("lays frames out as the rail, the frame in the middle, details on the right", async () => {
+    renderAt(`${BASE}?frame=1`);
+    await screen.findByTestId("sim-workbench");
+    const rail = screen.getAllByTestId("sim-rail-frame");
+    expect(rail).toHaveLength(3);
+    expect(rail.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true", "false"]);
+    expect(rail[1].textContent).toContain("Week 1, day 3 (simulated)");
+    expect(screen.getByTestId("sim-header-asof").textContent).toContain("Week 1, day 3 (simulated)");
+    expect(screen.getByText("RUTF follow-up survey")).toBeTruthy();
+    expect(within(screen.getByTestId("sim-panel-grid")).getAllByTestId("sim-panel")).toHaveLength(2);
+    // No panel selected: the right panel is the frame's.
+    const detail = screen.getByTestId("sim-frame-detail");
+    expect(detail.textContent).toContain("2026-12-09T01:23:45Z");
+    expect(within(detail).getByTestId("sim-numbers").textContent).toContain("106 of 207");
+    expect(within(detail).getByTestId("sim-numbers").textContent).toContain("not recorded");
+    expect(within(detail).getByTestId("sim-changed").textContent).toContain("4 firms responded");
+    expect(within(detail).getByTestId("sim-changed").textContent).toContain("Monitor switched on");
+  });
+
+  it("selecting a rail frame updates the query string by replace", async () => {
+    renderAt(`${BASE}?frame=1&panel=monitor`);
+    await screen.findByTestId("sim-workbench");
+    // Frame 3 also shows the monitor: the selected panel is kept.
+    fireEvent.click(screen.getAllByTestId("sim-rail-frame")[2]);
+    await waitFor(() => expect(loc()).toBe(`${BASE}?frame=2&panel=monitor|REPLACE`));
+    // Frame 1 has no monitor: back to the frame.
+    fireEvent.click(screen.getAllByTestId("sim-rail-frame")[0]);
+    await waitFor(() => expect(loc()).toBe(`${BASE}?frame=0|REPLACE`));
+    expect(screen.getByTestId("sim-header-asof").textContent).toContain("Week 0, day 1");
+  });
+
+  it("a ?frame=&panel= deep link opens the panel: frozen run, live links with badges, what changed", async () => {
+    renderAt(`${BASE}?frame=1&panel=monitor`);
+    const detail = await screen.findByTestId("sim-panel-detail");
+    const snap = within(detail).getByTestId("sim-snapshot");
+    const snapLink = within(snap).getByRole("link", { name: /Saved run 1000123/ });
+    expect(snapLink.getAttribute("href")).toBe("https://labs.example/workflow/77/?run=1000123");
+    expect(snap.textContent).toContain("Labs workflow saved run");
+
+    const live = within(detail).getByTestId("sim-live-links");
+    const row = within(live).getByTestId("sim-link");
+    expect(within(row).getByRole("link").getAttribute("href")).toBe("https://labs.example/monitor/");
+    expect(row.querySelector("[data-provenance]")?.getAttribute("data-provenance")).toBe("synthetic");
+    expect(row.querySelector("[data-link-status]")?.getAttribute("data-link-status")).toBe("login_required");
+    expect(row.textContent).toContain("Access: Labs users in program 10242");
+
+    // Only this surface's changes; the rest of the frame is one click away.
+    const changed = within(detail).getByTestId("sim-changed");
+    expect(changed.textContent).toContain("Monitor configured");
+    expect(changed.textContent).toContain("Monitor switched on");
+    expect(changed.textContent).not.toContain("4 firms responded");
+    expect(changed.textContent).toContain("1 other change in this frame");
+
+    // No numbers in the YAML: read from the panel's frozen data file.
+    await waitFor(() => expect(within(detail).getByTestId("sim-numbers").textContent).toContain("groups.a"));
+    expect(within(detail).getByTestId("sim-numbers").textContent).toContain("2 rows");
+  });
+
+  it("a panel with no saved run is shown live, and the deep link is only navigation", async () => {
+    renderAt(`${BASE}?frame=1&panel=study`);
+    const detail = await screen.findByTestId("sim-panel-detail");
+    const snap = within(detail).getByTestId("sim-snapshot");
+    expect(snap.textContent).toContain("shown live");
+    expect(within(snap).queryByRole("link", { name: /saved run/i })).toBeNull();
+    const self = within(detail).getByTestId("sim-permalink").getAttribute("href") ?? "";
+    expect(self.endsWith(`/ace${BASE}?frame=1&panel=study`)).toBe(true);
+  });
+
+  it("a v1 panel's links still render, badged unlabelled, with gaps said plainly", async () => {
+    renderAt(`${BASE}?frame=0&panel=study`);
+    const detail = await screen.findByTestId("sim-panel-detail");
+    const row = within(detail).getByTestId("sim-link");
+    expect(row.querySelector("[data-provenance]")?.textContent).toBe("no label");
+    expect(row.querySelector("[data-link-status]")?.textContent).toBe("status not recorded");
+    expect(row.textContent).toContain("Access: not recorded");
+    expect(within(detail).getByTestId("sim-snapshot").textContent).toContain("shown live");
+  });
+
+  it("clicking a panel selects it", async () => {
+    renderAt(`${BASE}?frame=1`);
+    await screen.findByTestId("sim-workbench");
+    const cards = within(screen.getByTestId("sim-panel-grid")).getAllByTestId("sim-panel");
+    fireEvent.click(cards[1]);
+    await waitFor(() => expect(loc()).toBe(`${BASE}?frame=1&panel=monitor|REPLACE`));
+    expect(cards[1].getAttribute("data-selected")).toBe("true");
+    expect(screen.getByTestId("sim-panel-detail")).toBeTruthy();
+  });
+
+  it("lists the link registry by group under All links", async () => {
+    renderAt(`${BASE}?frame=1`);
+    await screen.findByTestId("sim-workbench");
+    fireEvent.click(screen.getByRole("button", { name: /All links/ }));
+    const all = screen.getByTestId("sim-all-links");
+    expect(all.textContent).toContain("Labs");
+    expect(all.textContent).toContain("Connect");
+    const rows = within(all).getAllByTestId("sim-link");
+    expect(rows.map((r) => r.querySelector("[data-provenance]")?.getAttribute("data-provenance")))
+      .toEqual(["synthetic", "real"]);
+    expect(rows[1].textContent).toContain("needs access");
+  });
+
+  it("at phone width the rail collapses to a picker and the details stack below", async () => {
+    renderAt(`${BASE}?frame=0`);
+    await screen.findByTestId("sim-workbench");
+    const railCol = screen.getByTestId("sim-rail-column");
+    expect(railCol.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(railCol.className).toContain("lg:block");
+    const picker = screen.getByTestId("sim-frame-picker") as HTMLSelectElement;
+    expect(picker.closest(".lg\\:hidden")).toBeTruthy();
+    const cols = screen.getByTestId("sim-columns");
+    expect(cols.className).toContain("flex-col");
+    expect(cols.className).toContain("lg:flex-row");
+    expect(screen.getByTestId("sim-detail-column").className).toContain("w-full");
+    expect(screen.getByTestId("sim-workbench").className).toContain("overflow-x-hidden");
+    fireEvent.change(picker, { target: { value: "2" } });
+    await waitFor(() => expect(loc()).toBe(`${BASE}?frame=2|REPLACE`));
+  });
+});
+
+describe("the retired viewer address", () => {
+  it("redirects into the opp's workbench, keeping the frame", async () => {
+    renderAt("/w/connect/simulations/rutf-followup-4wk?frame=2&follow=monitor");
+    await waitFor(() => expect(loc()).toBe(`${BASE}?frame=2&panel=monitor|REPLACE`));
+  });
+});
+
+describe("OppSimulationsList", () => {
+  it("lists each simulation's title and period, linking to the workbench", () => {
+    render(
+      <MemoryRouter>
+        <OppSimulationsList workspaceSlug="connect" sims={[SIM]} />
+      </MemoryRouter>,
+    );
+    const link = screen.getByRole("link", { name: /RUTF follow-up: four weeks/ });
+    expect(link.getAttribute("href")).toBe(BASE);
+    expect(link.textContent).toContain("4 weeks, simulated · from week 0");
+  });
+});
