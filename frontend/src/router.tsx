@@ -20,7 +20,8 @@ import { SessionStructurePage } from "./pages/SessionStructurePage";
 import SessionsPage from "./pages/SessionsPage";
 import SettingsPage from "./pages/SettingsPage";
 import SimulationListPage from "./pages/SimulationListPage";
-import SimulationViewerPage from "./pages/SimulationViewerPage";
+import SimulationRedirectPage from "./pages/SimulationRedirectPage";
+import SimulationWorkbenchPage from "./pages/SimulationWorkbenchPage";
 import SystemPage from "./pages/SystemPage";
 import UnscopedOppLinkPage from "./pages/UnscopedOppLinkPage";
 import VideoExplorerPage from "./pages/VideoExplorerPage";
@@ -73,9 +74,13 @@ export const router = createBrowserRouter(
               element: <OppRunPage />,
             },
             { path: "opps/:slug/steps/:skill", element: <OppRunPage /> },
+            // A time-based simulation, inside the opp's workbench.
+            { path: "opps/:slug/simulations/:simId", element: <SimulationWorkbenchPage /> },
             { path: "sessions", element: <SessionsPage /> },
             { path: "simulations", element: <SimulationListPage /> },
-            { path: "simulations/:simId", element: <SimulationViewerPage /> },
+            // The standalone viewer is retired: its address resolves the
+            // simulation's opp and redirects into the opp's workbench.
+            { path: "simulations/:simId", element: <SimulationRedirectPage /> },
             { path: "videos", element: <VideosListPage /> },
             { path: "videos/library", element: <MediaLibraryPage /> },
             { path: "videos/templates", element: <TemplatesPage /> },

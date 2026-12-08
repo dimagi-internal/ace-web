@@ -5674,7 +5674,9 @@ export interface operations {
     };
     readonly apps_opps_simulations_api_list_simulations: {
         readonly parameters: {
-            readonly query?: never;
+            readonly query?: {
+                readonly opp?: string | null;
+            };
             readonly header?: never;
             readonly path: {
                 readonly workspace_slug: string;

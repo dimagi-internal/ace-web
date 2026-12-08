@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { listSimulations, type SimulationSummary } from "@/api/simulations";
+import { listSimulations, simulationPath, type SimulationSummary } from "@/api/simulations";
 import { EmptyState, ErrorState, LoadingSpinner } from "@/components/opps/LoadingStates";
 
 type LoadState =
@@ -41,7 +41,7 @@ export default function SimulationListPage() {
         <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="sim-list">
           {state.sims.map((s) => (
             <li key={`${s.opp}/${s.id}`}>
-              <Link to={`/w/${workspaceSlug}/simulations/${encodeURIComponent(s.id)}?opp=${encodeURIComponent(s.opp)}`}
+              <Link to={simulationPath(workspaceSlug, s.opp, s.id)}
                 className="block min-w-0 rounded-md border bg-card p-4 hover:border-primary">
                 <h2 className="break-words font-semibold">{s.title}</h2>
                 <p className="mt-1 text-xs text-muted-foreground">

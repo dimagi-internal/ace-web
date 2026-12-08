@@ -13,6 +13,12 @@ forward::
         <surface>.phone.png    # 390px capture, where the surface has one
         <surface>.json         # the numbers the panel shows (frozen API output)
 
+Schema v2 (backward compatible; every v2 field is optional and a v1 file
+reads unchanged) adds a top-level ``links`` registry, per-frame
+``taken_at`` / ``numbers`` / ``changes``, and per-panel ``snapshot`` plus
+labelled ``links`` (provenance, access, status). A v2 field that is absent
+is ``None`` (or an empty list), never a guessed default.
+
 This module only READS that layout. It never invents a value: a panel with
 no provenance label is reported as ``unlabelled`` (the viewer shows that
 loudly) rather than defaulted to "real", and a panel whose image file is
@@ -40,6 +46,9 @@ FOLDER_MIME = "application/vnd.google-apps.folder"
 
 PROVENANCES = ("real", "synthetic", "simulated")
 UNLABELLED = "unlabelled"
+# The only frozen snapshot is a Labs WORKFLOW saved run (a workflow page
+# opened with ``?run=<id>``). Calls, Connect, apps and phones are shown live.
+SNAPSHOT_KINDS = ("workflow_run",)
 
 _SIM_TIME = re.compile(r"^\s*W(?:eek)?\s*(\d+)\s*(?:,?\s*D(?:ay)?\s*(\d+))?\s*$", re.I)
 _IMAGE_MIME = {
@@ -96,6 +105,84 @@ def _provenance(value: object) -> str:
     return v if v in PROVENANCES else UNLABELLED
 
 
+def _opt_str(value: object) -> str | None:
+    """A non-empty string, or None. YAML timestamps arrive as datetimes; keep
+    their text rather than dropping them."""
+    if value is None or isinstance(value, (dict, list)):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _link(raw: object, *, with_group: bool = False) -> dict | None:
+    """One link, v1 (``{label, url}``) or v2 (plus provenance, access, status,
+    note, checked_at). A v1 link has no provenance and reads ``unlabelled``."""
+    if not isinstance(raw, dict) or not raw.get("url"):
+        return None
+    out = {
+        "label": str(raw.get("label") or raw["url"]),
+        "url": str(raw["url"]),
+        "provenance": _provenance(raw.get("provenance")),
+        "access": _opt_str(raw.get("access")),
+        "status": _opt_str(raw.get("status")),
+        "note": _opt_str(raw.get("note")),
+        "checked_at": _opt_str(raw.get("checked_at")),
+    }
+    if with_group:
+        out["group"] = _opt_str(raw.get("group"))
+    return out
+
+
+def _links(raw: object, *, with_group: bool = False) -> list[dict]:
+    if not isinstance(raw, list):
+        return []
+    return [x for x in (_link(r, with_group=with_group) for r in raw) if x is not None]
+
+
+def _numbers(raw: object) -> list[dict]:
+    """``[{label, value}]``; a row without a label is dropped, a missing value
+    stays None (the viewer says "not recorded")."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for n in raw:
+        if isinstance(n, dict) and _opt_str(n.get("label")):
+            v = n.get("value")
+            out.append({"label": str(n["label"]),
+                        "value": None if v is None else str(v)})
+    return out
+
+
+def _snapshot(raw: object) -> dict | None:
+    """A panel's frozen snapshot. The only kind is ``workflow_run``: a Labs
+    workflow saved run, opened with ``?run=<id>``. Any other (or no) kind is
+    not a snapshot and reads None; a missing url / label / taken_at stays
+    None rather than being supplied."""
+    if not isinstance(raw, dict):
+        return None
+    kind = (_opt_str(raw.get("kind")) or "").lower()
+    if kind not in SNAPSHOT_KINDS:
+        return None
+    return {
+        "url": _opt_str(raw.get("url")),
+        "kind": kind,
+        "label": _opt_str(raw.get("label")),
+        "taken_at": _opt_str(raw.get("taken_at")),
+    }
+
+
+def _changes(raw: object) -> list[dict]:
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for c in raw:
+        if isinstance(c, dict) and _opt_str(c.get("text")):
+            out.append({"surface": str(c.get("surface") or ""),
+                        "text": str(c["text"]),
+                        "provenance": _provenance(c.get("provenance"))})
+    return out
+
+
 def _yaml(text: str | bytes | None) -> dict:
     if text is None:
         return {}
@@ -134,9 +221,12 @@ class SimFolder:
     file_ids: set[str] = field(default_factory=set)
 
 
-def _simulations_folders(drive, ace_root_id: str) -> list[tuple[str, object]]:
-    """[(opp_slug, simulations-folder)] for every opp under the ACE root."""
-    opp_folders = [f for f in drive.list_files(ace_root_id) if _is_folder(f)]
+def _simulations_folders(drive, ace_root_id: str,
+                         opp: str | None = None) -> list[tuple[str, object]]:
+    """[(opp_slug, simulations-folder)] for every opp under the ACE root (or
+    just ``opp``'s, when given)."""
+    opp_folders = [f for f in drive.list_files(ace_root_id)
+                   if _is_folder(f) and (opp is None or f.name == opp)]
     if not opp_folders:
         return []
     finder = getattr(drive, "find_in_folders", None)
@@ -155,9 +245,9 @@ def _simulations_folders(drive, ace_root_id: str) -> list[tuple[str, object]]:
     return out
 
 
-def _sim_folders(drive, ace_root_id: str) -> list[SimFolder]:
+def _sim_folders(drive, ace_root_id: str, opp: str | None = None) -> list[SimFolder]:
     sims: list[SimFolder] = []
-    for opp_slug, sims_folder in _simulations_folders(drive, ace_root_id):
+    for opp_slug, sims_folder in _simulations_folders(drive, ace_root_id, opp):
         for f in drive.list_files(sims_folder.id):
             if not _is_folder(f):
                 continue
@@ -202,10 +292,11 @@ def _summary(sim: SimFolder, doc: dict) -> dict:
     }
 
 
-def list_simulations(drive, ace_root_id: str) -> list[dict]:
-    """Every simulation under the workspace's ACE root, newest first."""
+def list_simulations(drive, ace_root_id: str, opp: str | None = None) -> list[dict]:
+    """Every simulation under the workspace's ACE root (or one opp's), newest
+    first."""
     out: list[dict] = []
-    for sim in _sim_folders(drive, ace_root_id):
+    for sim in _sim_folders(drive, ace_root_id, opp):
         children = drive.list_files(sim.folder_id)
         sim.yaml_file = next((c for c in children if c.name == SIMULATION_FILE), None)
         if sim.yaml_file is None:
@@ -216,8 +307,7 @@ def list_simulations(drive, ace_root_id: str) -> list[dict]:
 
 
 def find_simulation(drive, ace_root_id: str, sim_id: str, opp: str | None = None) -> SimFolder:
-    matches = [s for s in _sim_folders(drive, ace_root_id)
-               if s.sim_id == sim_id and (opp is None or s.opp_slug == opp)]
+    matches = [s for s in _sim_folders(drive, ace_root_id, opp) if s.sim_id == sim_id]
     if not matches:
         raise SimulationNotFound(sim_id)
     if len(matches) > 1:
@@ -234,11 +324,6 @@ def _panel(raw: dict, files_by_name: dict, file_url) -> dict:
         f = files_by_name.get(name) if name else None
         return file_url(f.id) if f is not None else None
 
-    links = []
-    for link in raw.get("links") or []:
-        if isinstance(link, dict) and link.get("url"):
-            links.append({"label": str(link.get("label") or link["url"]),
-                          "url": str(link["url"])})
     return {
         "surface": surface,
         "title": str(raw.get("title") or surface),
@@ -247,7 +332,8 @@ def _panel(raw: dict, files_by_name: dict, file_url) -> dict:
         "image_url": _url("image", f"{surface}.png" if surface else None),
         "phone_image_url": _url("phone_image", f"{surface}.phone.png" if surface else None),
         "data_url": _url("data", f"{surface}.json" if surface else None),
-        "links": links,
+        "links": _links(raw.get("links")),
+        "snapshot": _snapshot(raw.get("snapshot")),
         "caption": str(raw.get("caption") or ""),
         "captured_at": str(raw.get("captured_at") or ""),
         "capture_note": str(raw.get("capture_note") or ""),
@@ -292,6 +378,9 @@ def build_simulation(drive, sim: SimFolder, file_url) -> dict:
             "day": sim_day(as_of),
             "label": str(frame_doc.get("label") or meta.get("label") or dir_name),
             "summary": str(frame_doc.get("summary") or meta.get("summary") or ""),
+            "taken_at": _opt_str(frame_doc.get("taken_at")),
+            "numbers": _numbers(frame_doc.get("numbers")),
+            "changes": _changes(frame_doc.get("changes")),
             "panels": panels,
             "missing": folder is None,
         })
@@ -314,6 +403,7 @@ def build_simulation(drive, sim: SimFolder, file_url) -> dict:
 
     payload["frames"] = frames
     payload["events"] = events
+    payload["links"] = _links(doc.get("links"), with_group=True)
     payload["period_days"] = _period_days(payload, frames, events)
     surfaces = list(payload["surfaces"])
     for fr in frames:

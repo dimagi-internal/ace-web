@@ -1,6 +1,6 @@
 # Time-based simulations: a programme shown as it looks at each point in time
 
-Status: design. Asked for by Jon Jackson (email, 2026-12-08): "similar to concepts in ACE and canopy
+Status: shipped (viewer in the opp workbench, schema v2 read). Asked for by Jon Jackson (email, 2026-12-08): "similar to concepts in ACE and canopy
 DDD, I want to build a first class concept of a time-based simulation … a complete simulation of this
 project over a 4 week period at various points, as it would look at that point (I think we can do this
 all with proper snapshots for the most part) … a good way to view a simulation which is a new first
@@ -78,19 +78,52 @@ frames are true snapshots rather than today's state relabelled. Simulated visits
 dated timestamps across the period (the followup simulator gains a `dates` spread). Captures are
 Playwright screenshots (desktop and 390px) plus the JSON behind each panel.
 
-## Viewing (ace-web)
+## Schema v2 (2026-12-09, backward compatible)
 
-- Routes: `/ace/w/<ws>/simulations` (list) and `/ace/w/<ws>/simulations/<sim-id>` (viewer), plus a
-  link from the opp/project page. API: `GET /api/w/{ws}/simulations`, `GET …/simulations/{id}` (the
-  simulation and frame index), `GET …/simulations/{id}/frames/{n}` (panels with image URLs served
-  through ace-web's Drive proxy).
-- The viewer: a **timeline scrubber** across the period with a tick per frame and per event (reusing
-  replay's `ReplayBar`/cursor patterns: play, pause, step, keyboard); a **surface grid** showing every
-  panel for the current frame, each with its provenance badge, caption and live link; a **"what changed"**
-  strip listing the events since the previous frame; a phone column that shows the `.phone.png`
-  captures when present; and a toggle to follow one surface across all frames.
-- Phone-width layout: the scrubber stays on top, panels stack, images scale; no sideways scroll.
-- Data is read from Drive and cached like opp snapshots (keyed on file ids; bump `_KEY_VERSION`).
+Every v2 field is optional; a v1 file reads unchanged. Absent means `null` / empty and the viewer says
+"not recorded" — never a guessed default.
+
+```yaml
+# simulation.yaml
+links:                    # the master registry, grouped
+  - {group: Labs, label: "Follow-up study plan 13994", url: "https://…", provenance: synthetic,
+     access: "Labs users in program 10242", status: ok, note: "…", checked_at: "…"}
+# frame.yaml
+taken_at: "2026-12-09T01:23:45Z"          # real time the frame was frozen
+numbers: [{label: Visited, value: "106 of 207"}]
+changes: [{surface: monitor, text: "…", provenance: simulated}]
+panels:
+  - surface: monitor      # …v1 fields…
+    snapshot: {url: "https://labs…/workflow/<id>/?run=<run-id>", kind: workflow_run, label: "…", taken_at: "…"}
+    links: [{label, url, provenance: real|synthetic|simulated, access, status: ok|needs_access|login_required, checked_at}]
+```
+
+The only frozen snapshots are Labs WORKFLOW saved runs (a workflow page opened with `?run=<id>`), so
+`snapshot.kind` is `workflow_run`; any other kind is read as no snapshot (Jon, 2026-12-08). Panels for
+the call, Connect, apps and phones have no snapshot: they are shown live, linked and labelled. The
+viewer's `?frame=&panel=` deep link is navigation, not a snapshot. A panel's numbers come from its data
+JSON. A v1 link has no provenance and is badged "no label" (`unlabelled`).
+
+## Viewing (ace-web): inside the opp workbench
+
+- Route: `/ace/w/<ws>/opps/<opp>/simulations/<sim-id>?frame=<n>&panel=<surface>`. Selecting a frame or
+  panel replaces the query (no history spam), so every frame and panel is a link. The old
+  `/ace/w/<ws>/simulations/<sim-id>` resolves the opp from the payload and redirects there;
+  `/ace/w/<ws>/simulations` (top nav) lists every simulation. The opp page links its simulations (tab
+  row, and a Simulations list under the Runs table).
+- API: `GET /api/w/{ws}/simulations[?opp=<slug>]`, `GET …/simulations/{id}` (adds
+  `opp_display_name` from the opp's ace-web row), `…/frames/{n}`, `…/files/{file_id}` (Drive proxy,
+  scoped to the simulation's folder).
+- Layout = the Phases workbench with frames for phases. Header: opp, "Simulation", title, period, the
+  current simulated time. The scrubber on top (play, step, ← → space, R). LEFT: the frames rail (one tile
+  per frame: simulated time + label; the current one's changes as sub-rows, others' as dots). MIDDLE:
+  the frame's summary and numbers, then its panels; clicking a panel selects it. RIGHT (StepDrawer
+  style): Detail — for the selected panel (default: the frame) provenance + notes, frozen run (or "shown live"),
+  captured files, live links (each with provenance badge, access note, status), numbers, and what
+  changed since the last frame (events strictly after the previous frame's `as_of` up to this one,
+  pinned events staying on their frame, plus the frame's `changes`); All links — the registry by group.
+- Phone width (390px): no sideways scroll; the rail becomes a frame picker above the content, the
+  details stack below it, and panels show their `.phone.png` capture where there is one.
 
 ## Build order
 

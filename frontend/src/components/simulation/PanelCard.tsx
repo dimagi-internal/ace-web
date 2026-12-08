@@ -15,11 +15,15 @@ export function PanelCard({
   panel,
   heading,
   highlight = false,
+  onSelect,
 }: {
   panel: SimulationPanel;
   /** Shown above the title, e.g. the frame's time when following a surface. */
   heading?: string;
   highlight?: boolean;
+  /** Workbench mode: clicking the card selects it (its links and files
+   *  move to the details panel), instead of opening the capture. */
+  onSelect?: () => void;
 }) {
   const desktop = panel.image_url;
   const phone = panel.phone_image_url;
@@ -27,15 +31,27 @@ export function PanelCard({
     <article
       data-testid="sim-panel"
       data-surface={panel.surface}
+      data-selected={onSelect ? String(highlight) : undefined}
+      onClick={onSelect}
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-md border bg-card",
         highlight && "ring-2 ring-primary",
+        onSelect && "cursor-pointer transition hover:border-primary/60",
       )}
     >
       <header className="flex min-w-0 items-start gap-2 border-b px-3 py-2">
         <div className="min-w-0 flex-1">
           {heading && <p className="text-[11px] text-muted-foreground">{heading}</p>}
-          <h3 className="truncate text-sm font-semibold" title={panel.title}>{panel.title}</h3>
+          {onSelect ? (
+            <button type="button" aria-pressed={highlight}
+              onClick={(e) => { e.stopPropagation(); onSelect(); }}
+              className="block max-w-full truncate text-left text-sm font-semibold hover:underline"
+              title={panel.title}>
+              {panel.title}
+            </button>
+          ) : (
+            <h3 className="truncate text-sm font-semibold" title={panel.title}>{panel.title}</h3>
+          )}
         </div>
         <ProvenanceBadge value={panel.provenance} />
       </header>
@@ -44,18 +60,16 @@ export function PanelCard({
         {desktop || phone ? (
           <>
             {desktop && (
-              <a href={desktop} target="_blank" rel="noreferrer"
-                className={cn("block", phone && "hidden sm:block")}>
+              <Img link={!onSelect} href={desktop} className={cn("block", phone && "hidden sm:block")}>
                 <img src={desktop} alt={`${panel.title} (desktop capture)`} loading="lazy"
                   className="block h-auto w-full max-w-full" />
-              </a>
+              </Img>
             )}
             {phone && (
-              <a href={phone} target="_blank" rel="noreferrer"
-                className={cn("block", desktop && "sm:hidden")}>
+              <Img link={!onSelect} href={phone} className={cn("block", desktop && "sm:hidden")}>
                 <img src={phone} alt={`${panel.title} (phone capture)`} loading="lazy"
                   className="mx-auto block h-auto w-full max-w-[390px]" />
-              </a>
+              </Img>
             )}
           </>
         ) : (
@@ -75,7 +89,7 @@ export function PanelCard({
             {[panel.provenance_note, panel.capture_note].filter(Boolean).join(" ")}
           </p>
         )}
-        <div className="mt-auto flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs">
+        {!onSelect && <div className="mt-auto flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs">
           {panel.links.map((l) => (
             <a key={l.url} href={l.url} target="_blank" rel="noreferrer"
               className="inline-flex items-center gap-1 text-primary hover:underline">
@@ -94,8 +108,20 @@ export function PanelCard({
               <Smartphone className="size-3" /> Phone view
             </a>
           )}
-        </div>
+        </div>}
       </div>
     </article>
+  );
+}
+
+/** A capture: a link to the full image, or (in workbench mode, where the
+ *  card itself is the click target) a plain box. */
+function Img({ link, href, className, children }: {
+  link: boolean; href: string; className: string; children: React.ReactNode;
+}) {
+  return link ? (
+    <a href={href} target="_blank" rel="noreferrer" className={className}>{children}</a>
+  ) : (
+    <div className={className}>{children}</div>
   );
 }
