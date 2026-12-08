@@ -83,7 +83,7 @@ export function SimulationScrubber({ sim, current, playing, onPick, onToggle }: 
           Frame {current + 1} of {total}
         </span>
         {frame && (
-          <p className="min-w-0 flex-1 text-sm">
+          <p className="min-w-0 basis-full text-sm sm:basis-0 sm:flex-1">
             <span className="font-medium" data-testid="sim-as-of">{frame.as_of_label}</span>
             <span className="text-muted-foreground"> · </span>
             <span>{frame.label}</span>
