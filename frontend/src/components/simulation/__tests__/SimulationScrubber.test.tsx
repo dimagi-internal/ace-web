@@ -38,9 +38,9 @@ describe("PanelCard", () => {
     expect(screen.getByAltText("Monitor (phone capture)")).toBeTruthy();
   });
 
-  it("says a step ran for real in one plain line, and says when there is no capture", () => {
-    render(<PanelCard panel={panel({ source: "Ran for real on 5 Dec: a test phone passed the quiz.", image_url: null, phone_image_url: null })} />);
-    expect(screen.getByTestId("sim-source").textContent).toBe("Ran for real on 5 Dec: a test phone passed the quiz.");
+  it("carries no provenance wording, and says when there is no capture", () => {
+    render(<PanelCard panel={panel({ source: "Real Labs page · simulated data", image_url: null, phone_image_url: null })} />);
+    expect(screen.queryByText(/simulated data/)).toBeNull();
     expect(screen.getByText("No capture for this frame.")).toBeTruthy();
   });
 });

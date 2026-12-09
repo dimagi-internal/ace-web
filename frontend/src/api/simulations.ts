@@ -88,6 +88,8 @@ export interface SimulationFrame {
   readonly day: number | null;
   readonly label: string;
   readonly summary: string;
+  /** What genuinely ran through a real system at this step, in one line; "" when nothing did. */
+  readonly ran_for_real?: string;
   /** Real time the frame was frozen (v2), or null. */
   readonly taken_at: string | null;
   readonly numbers: readonly SimulationNumber[];
