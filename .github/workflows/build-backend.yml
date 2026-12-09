@@ -68,7 +68,16 @@ jobs:
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Resolved ACE main → $SHA"
 
+      # ECR tags are immutable: a re-run must not push :<sha> again.
+      - name: Skip if :<sha> is already pushed
+        id: pushed
+        run: |
+          if aws ecr describe-images --repository-name "${{ env.ECR_REPOSITORY }}" --image-ids imageTag="${{ github.sha }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo ":${{ github.sha }} is already pushed."
+          fi
+
       - name: Build and push backend image
+        if: steps.pushed.outputs.skip != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
