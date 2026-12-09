@@ -37,7 +37,7 @@ export function WorkspaceSwitcher() {
       </span>
       <div className="relative inline-block">
         <select
-          className="appearance-none rounded border border-input bg-card px-3 py-1.5 pr-8 text-sm font-medium text-foreground hover:border-primary/60"
+          className="max-w-[8.5rem] truncate appearance-none rounded border border-input bg-card px-3 py-1.5 pr-8 text-sm font-medium text-foreground hover:border-primary/60 sm:max-w-none"
           value={current?.slug ?? ""}
           onChange={(e) => {
             const target = e.target.value;
