@@ -1,19 +1,16 @@
 import type { SimulationPanel } from "@/api/simulations";
 
-import { ProvenanceBadge } from "./ProvenanceBadge";
-
 /**
- * Where a panel came from, in words: "Real Labs page · simulated data (ACE generated the
- * firm responses)". A simulation written before panels carried a `source` falls back to
- * the old real / synthetic / simulated badge.
+ * The one provenance line a panel may carry: a plain sentence for a step that really ran
+ * through a live system ("Ran for real on 5 Dec: …"). Everything in a simulation is
+ * simulated, so there is no tag or badge for that (Jon, 2026-12-09: "the tag doesn't make
+ * sense to me, lets remove it"); a panel with no `source` shows nothing.
  */
 export function ProvenanceText({ panel, className }: { panel: SimulationPanel; className?: string }) {
-  if (panel.source) {
-    return (
-      <p className={className ?? "break-words text-xs text-muted-foreground"} data-testid="sim-source">
-        {panel.source}
-      </p>
-    );
-  }
-  return <ProvenanceBadge value={panel.provenance} />;
+  if (!panel.source) return null;
+  return (
+    <p className={className ?? "break-words text-xs text-muted-foreground"} data-testid="sim-source">
+      {panel.source}
+    </p>
+  );
 }

@@ -5,12 +5,9 @@ import { cn } from "@/lib/utils";
 
 import { realTime } from "./SimulationDetail";
 
-/** What a link shows, in words rather than a badge (Jon, 2026-12-09). */
-const PROVENANCE_WORDS: Record<string, string> = {
-  real: "real",
-  synthetic: "synthetic data",
-  simulated: "simulated data",
-};
+/** Only a link to something that really exists outside the simulation says so; nothing
+ *  else is tagged (Jon, 2026-12-09). */
+const PROVENANCE_WORDS: Record<string, string> = { real: "real" };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   ok: {
@@ -61,9 +58,11 @@ export function SimLinkRow({ link }: { link: SimulationLink }) {
           <span className="min-w-0 break-words">{link.label}</span>
         </a>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          <span data-provenance={link.provenance} className="text-[10px] text-muted-foreground">
-            {PROVENANCE_WORDS[link.provenance] ?? "no label"}
-          </span>
+          {PROVENANCE_WORDS[link.provenance] && (
+            <span data-provenance={link.provenance} className="text-[10px] text-muted-foreground">
+              {PROVENANCE_WORDS[link.provenance]}
+            </span>
+          )}
           <LinkStatusChip status={link.status} />
         </span>
       </div>

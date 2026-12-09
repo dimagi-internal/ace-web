@@ -28,9 +28,9 @@ describe("SimulationScrubber", () => {
 });
 
 describe("PanelCard", () => {
-  it("labels provenance and links the live object and the data", () => {
+  it("carries no tag, links the live object and the data", () => {
     render(<PanelCard panel={panel()} />);
-    expect(screen.getByText("simulated").getAttribute("data-provenance")).toBe("simulated");
+    expect(screen.queryByText("simulated")).toBeNull();
     expect(screen.getByRole("link", { name: /Open the monitor/ }).getAttribute("href"))
       .toBe("https://labs.example/monitor/");
     expect(screen.getByRole("link", { name: /Data/ })).toBeTruthy();
@@ -38,9 +38,9 @@ describe("PanelCard", () => {
     expect(screen.getByAltText("Monitor (phone capture)")).toBeTruthy();
   });
 
-  it("shows an unlabelled panel loudly, and says when there is no capture", () => {
-    render(<PanelCard panel={panel({ provenance: "unlabelled", image_url: null, phone_image_url: null })} />);
-    expect(screen.getByText("no label")).toBeTruthy();
+  it("says a step ran for real in one plain line, and says when there is no capture", () => {
+    render(<PanelCard panel={panel({ source: "Ran for real on 5 Dec: a test phone passed the quiz.", image_url: null, phone_image_url: null })} />);
+    expect(screen.getByTestId("sim-source").textContent).toBe("Ran for real on 5 Dec: a test phone passed the quiz.");
     expect(screen.getByText("No capture for this frame.")).toBeTruthy();
   });
 });

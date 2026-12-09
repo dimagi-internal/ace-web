@@ -141,14 +141,14 @@ export default function SimulationWorkbenchPage() {
           All simulations
         </Link>
       </div>
-      {/* One banner: the whole page is a simulation, so no date or panel repeats it. */}
-      <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground sm:px-4"
-        data-testid="sim-banner" role="note">
-        <p className="max-w-5xl break-words">
-          <span className="font-semibold">This is a simulation. </span>
-          {sim.banner || "The days are simulated. Each panel says what it shows and where its data came from."}
-        </p>
-      </div>
+      {/* A banner only when the simulation asks for one: the page is a simulation, so
+          nothing on it repeats that unless there is something specific to say. */}
+      {sim.banner && (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground sm:px-4"
+          data-testid="sim-banner" role="note">
+          <p className="max-w-5xl break-words">{sim.banner}</p>
+        </div>
+      )}
 
       <div className="border-b border-border px-3 py-2 sm:px-4">
         <SimulationScrubber sim={sim} current={current} playing={playing} onPick={pick} onToggle={toggle} />

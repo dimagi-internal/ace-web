@@ -64,7 +64,7 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(detail).getByTestId("sim-changed").textContent).toContain("Monitor switched on");
   });
 
-  it("reads as steps: a banner, a rail of titles with no bullets, provenance in words", async () => {
+  it("reads as steps: a banner when set, a rail of titles with no bullets, no tags", async () => {
     const { fetchSimulation } = await import("@/api/simulations");
     vi.mocked(fetchSimulation).mockResolvedValueOnce({
       ...SIM,
@@ -76,7 +76,6 @@ describe("SimulationWorkbenchPage", () => {
     });
     renderAt(`${BASE}?frame=1`);
     await screen.findByTestId("sim-workbench");
-    expect(screen.getByTestId("sim-banner").textContent).toContain("This is a simulation.");
     expect(screen.getByTestId("sim-banner").textContent).toContain("33 days");
     // The rail is the step titles: no event bullets under the current step.
     expect(screen.queryByTestId("sim-rail-events")).toBeNull();
@@ -88,6 +87,14 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(card).queryByText("SIMULATED")).toBeNull();
     // No "At phone width" column of copies.
     expect(screen.queryByLabelText("Phone captures")).toBeNull();
+  });
+
+  it("shows no banner and no tag when the simulation sets neither", async () => {
+    renderAt(`${BASE}?frame=1`);
+    await screen.findByTestId("sim-workbench");
+    expect(screen.queryByTestId("sim-banner")).toBeNull();
+    expect(screen.queryByTestId("sim-source")).toBeNull();
+    expect(document.querySelector("[data-provenance='simulated']")).toBeNull();
   });
 
   it("selecting a rail frame updates the query string by replace", async () => {
@@ -113,9 +120,8 @@ describe("SimulationWorkbenchPage", () => {
     const live = within(detail).getByTestId("sim-live-links");
     const row = within(live).getByTestId("sim-link");
     expect(within(row).getByRole("link").getAttribute("href")).toBe("https://labs.example/monitor/");
-    expect(row.querySelector("[data-provenance]")?.getAttribute("data-provenance")).toBe("synthetic");
-    // In words, not a badge.
-    expect(row.querySelector("[data-provenance]")?.textContent).toBe("synthetic data");
+    // No tag on a link to something inside the simulation; only "real" is ever said.
+    expect(row.querySelector("[data-provenance]")).toBeNull();
     expect(row.textContent).toContain("Checked 9 Dec 2026, 01:00 UTC");
     expect(row.querySelector("[data-link-status]")?.getAttribute("data-link-status")).toBe("login_required");
     expect(row.textContent).toContain("Access: Labs users in program 10242");
@@ -145,7 +151,7 @@ describe("SimulationWorkbenchPage", () => {
     renderAt(`${BASE}?frame=0&panel=study`);
     const detail = await screen.findByTestId("sim-panel-detail");
     const row = within(detail).getByTestId("sim-link");
-    expect(row.querySelector("[data-provenance]")?.textContent).toBe("no label");
+    expect(row.querySelector("[data-provenance]")).toBeNull();
     expect(row.querySelector("[data-link-status]")?.textContent).toBe("status not recorded");
     expect(row.textContent).toContain("Access: not recorded");
     expect(within(detail).getByTestId("sim-snapshot").textContent).toContain("as it is now");
@@ -169,8 +175,8 @@ describe("SimulationWorkbenchPage", () => {
     expect(all.textContent).toContain("Labs");
     expect(all.textContent).toContain("Connect");
     const rows = within(all).getAllByTestId("sim-link");
-    expect(rows.map((r) => r.querySelector("[data-provenance]")?.getAttribute("data-provenance")))
-      .toEqual(["synthetic", "real"]);
+    expect(rows.map((r) => r.querySelector("[data-provenance]")?.textContent ?? null))
+      .toEqual([null, "real"]);
     expect(rows[1].textContent).toContain("needs access");
   });
 
