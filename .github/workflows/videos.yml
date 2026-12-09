@@ -28,6 +28,10 @@ defaults:
   run:
     working-directory: video-production/connect-videos
 
+# Read-only unless a job asks for more (each job that writes declares its own).
+permissions:
+  contents: read
+
 jobs:
   check:
     name: tsc + vitest + bundle
@@ -35,10 +39,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
           cache: npm
