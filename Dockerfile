@@ -1,5 +1,11 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+# Pinned by release AND digest, not the floating `python:3.12-slim`: that tag
+# silently moved from bookworm to trixie (Aug 2025), so what OS a rebuild ran on
+# depended on the day it ran. Trixie is deliberate: it ships OpenSSL 3.5 (3.5.9
+# at this digest), the first that negotiates the post-quantum hybrid key
+# exchange X25519MLKEM768, and Python's ssl module links the system libssl.
+# Dependabot (docker ecosystem, .github/dependabot.yml) moves the digest.
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -140,7 +146,7 @@ RUN echo "playwright cache key: ${PLAYWRIGHT_REF}" \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv for fast, reproducible dep installs.
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
 
 WORKDIR /app
 

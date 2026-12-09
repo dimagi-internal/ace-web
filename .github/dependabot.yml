@@ -54,3 +54,22 @@ updates:
       prefix: chore
     labels:
       - dependencies
+
+  # The Dockerfiles' base images are pinned by digest (Dockerfile,
+  # Dockerfile.frontend), so nothing moves them by accident -- and nothing moves
+  # them at all without this. One grouped PR a week carries the base-image
+  # security rebuilds (python slim, uv, bun, nginx) instead of each rebuild
+  # picking up whatever the floating tag meant that day. CI does not build the
+  # image: a merge rebuilds :latest in ECR (build-backend.yml /
+  # build-frontend.yml) and a deploy is still a manual dispatch.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ['*']
+    commit-message:
+      prefix: chore
+    labels:
+      - dependencies
