@@ -141,19 +141,32 @@ def _ext(name: str) -> str:
     return name[name.rfind("."):].lower() if "." in name else ""
 
 
-def _fetch(drive, sim_folder, file_id: str) -> tuple[bytes, str, str, str]:
-    """(bytes, content type, name, modified) for one file in the simulation."""
-    meta = drive.get_file(file_id)
-    name = getattr(meta, "name", "") or ""
-    ext = _ext(name)
-    if ext in (".json", ".yaml", ".yml"):
-        body, ctype, name = sims.file_bytes(drive, sim_folder, file_id)
-    else:
-        reader = getattr(drive, "get_binary_threadsafe", None) or drive.get_binary
-        body = reader(file_id)
-        ctype = sims._IMAGE_MIME.get(ext) or getattr(meta, "mime_type", "") or \
-            "application/octet-stream"
-    return body, ctype, name, str(getattr(meta, "modified_time", "") or "")
+def _threadsafe_reader(drive):
+    """A bytes reader that is safe to call from several threads, or None.
+
+    The real Drive client shares ONE httplib2 transport across calls, and
+    concurrent use corrupts responses (drive_client.py § _thread_http);
+    only ``get_binary_threadsafe`` carries a per-thread transport. The
+    caching wrapper does not proxy it, so look through to the inner client."""
+    for candidate in (drive, getattr(drive, "_inner", None)):
+        reader = getattr(candidate, "get_binary_threadsafe", None)
+        if reader is not None:
+            return reader
+    return None
+
+
+def _listed_files(sim_folder) -> dict:
+    """{file id: DriveFile} for every file the simulation folder listing saw,
+    so syncing needs no per-file metadata call."""
+    out = {}
+    for _folder, kids in sim_folder.frame_folders:
+        for k in kids:
+            out[k.id] = k
+    return out
+
+
+def _content_type(name: str, mime: str) -> str:
+    return sims._IMAGE_MIME.get(_ext(name)) or mime or "application/octet-stream"
 
 
 def sync_from_drive(workspace, drive, ace_root_id: str, sim_id: str,
@@ -176,25 +189,29 @@ def sync_from_drive(workspace, drive, ace_root_id: str, sim_id: str,
     if existing is not None:
         known = {a.drive_file_id: a for a in existing.assets.all() if a.drive_file_id}
 
-    def modified(fid: str) -> str:
-        try:
-            return str(getattr(drive.get_file(fid), "modified_time", "") or "")
-        except Exception:  # noqa: BLE001 — unknown → re-copy
-            return ""
+    listed = _listed_files(folder)
+    reader = _threadsafe_reader(drive)
 
     def copy_one(fid: str) -> dict:
+        meta = listed.get(fid)
+        name = getattr(meta, "name", "") or ""
+        mod = str(getattr(meta, "modified_time", "") or "")
         prior = known.get(fid)
-        if prior is not None and prior.drive_modified and prior.drive_modified == modified(fid):
+        if prior is not None and prior.drive_modified and prior.drive_modified == mod:
             return {"fid": fid, "key": prior.key, "name": prior.name,
                     "ctype": prior.content_type, "size": prior.size,
-                    "modified": prior.drive_modified, "uploaded": False}
-        body, ctype, name, mod = _fetch(drive, folder, fid)
+                    "modified": mod, "uploaded": False}
+        body = (reader or drive.get_binary)(fid)
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        ctype = _content_type(name, getattr(meta, "mime_type", ""))
         key = f"{_prefix()}/{hashlib.sha256(body).hexdigest()}{_ext(name)}"
         store.put(key, body, ctype)
         return {"fid": fid, "key": key, "name": name, "ctype": ctype, "size": len(body),
                 "modified": mod, "uploaded": True}
 
-    with ThreadPoolExecutor(max_workers=_SYNC_WORKERS) as pool:
+    # Fan out only with a per-thread transport; otherwise one at a time.
+    with ThreadPoolExecutor(max_workers=_SYNC_WORKERS if reader else 1) as pool:
         copied = list(pool.map(copy_one, wanted))
     key_by_fid = {c["fid"]: c["key"] for c in copied}
 

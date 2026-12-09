@@ -353,6 +353,7 @@ def test_api_lists_one_opps_simulations_and_names_the_opp(api):
     payload = client.get("/api/w/test-workspace/simulations/v2-sim").json()
     assert payload["opp"] == "rutf-followup-survey"
     assert payload["opp_display_name"] is None  # no OppWorkspace row: not guessed
+    api[0].get("/api/w/test-workspace/simulations")  # the workspace exists from first touch
     ws = Workspace.objects.get(slug="test-workspace")
     OppWorkspace.objects.create(workspace=ws, slug="rutf-followup-survey",
                                 display_name="RUTF follow-up survey",
@@ -503,3 +504,54 @@ def test_images_go_direct_to_s3_but_panel_json_stays_same_origin(stored_api, mon
     assert "/api/w/test-workspace/simulations/rutf-followup-4wk/assets/" in panel["data_url"]
     r = client.get(panel["data_url"][panel["data_url"].index("/api/"):])
     assert r.status_code == 200 and r.json() == {"n": 605}
+
+
+def test_sync_never_shares_one_drive_transport_across_threads(api, drive, settings, tmp_path):
+    """Regression (CON-597 first live sync, HTTP 500 after 77 s): the caching
+    wrapper hid ``get_binary_threadsafe``, so 8 threads used the real client's
+    single httplib2 transport. Sync must read bytes through a per-thread
+    reader (looked up through the wrapper), take metadata from the listing,
+    and go one at a time when no per-thread reader exists."""
+    import threading
+    import time
+
+    from apps.opps import simulation_store as store
+    from apps.opps.drive_cache import CachedDriveClient
+    from apps.workspaces.models import Workspace
+
+    settings.MEDIA_ROOT = str(tmp_path)
+    api[0].get("/api/w/test-workspace/simulations")  # the workspace exists from first touch
+    ws = Workspace.objects.get(slug="test-workspace")
+    root = drive.folder_id("ACE")
+    state = {"active": 0, "peak": 0, "safe": 0}
+    lock = threading.Lock()
+    plain = drive.get_binary
+
+    def tracked(fid):
+        with lock:
+            state["active"] += 1
+            state["peak"] = max(state["peak"], state["active"])
+        time.sleep(0.02)
+        with lock:
+            state["active"] -= 1
+        return plain(fid)
+
+    drive.get_binary = tracked
+    orig_get_file = drive.get_file
+    drive.get_file = lambda fid: (_ for _ in ()).throw(AssertionError("per-file metadata call"))
+    try:
+        # No per-thread reader: strictly one at a time.
+        store.sync_from_drive(ws, CachedDriveClient(drive, bypass=True), root, "rutf-followup-4wk")
+        assert state["peak"] == 1
+
+        # A per-thread reader on the INNER client is found through the wrapper.
+        def safe(fid):
+            state["safe"] += 1
+            return plain(fid)
+        drive.get_binary_threadsafe = safe
+        from apps.opps.models import SimulationAsset
+        SimulationAsset.objects.all().delete()
+        store.sync_from_drive(ws, CachedDriveClient(drive, bypass=True), root, "rutf-followup-4wk")
+        assert state["safe"] == 3
+    finally:
+        drive.get_file = orig_get_file
