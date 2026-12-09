@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Camera, ExternalLink, FileJson, History, Link2, ListTree, Smartphone } from "lucide-react";
+import { ExternalLink, History, Link2, ListTree } from "lucide-react";
 
 import type {
   Simulation,
@@ -139,54 +139,71 @@ function FrameDetail({
   frame,
   changes,
   selfUrl,
-  onSelectPanel,
 }: {
   frame: SimulationFrame;
   changes: readonly FrameChange[];
   selfUrl: string;
   onSelectPanel: (surface: string) => void;
 }) {
+  const links = stepLinks(frame);
   return (
     <div data-testid="sim-frame-detail">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         Step {frame.index + 1} · {frame.as_of_label}
       </p>
       <h2 className="mt-1 break-words text-base font-semibold">{frame.label}</h2>
-      <ManageLinks frame={frame} />
+      {frame.summary && (
+        <p className="mt-1 break-words text-sm" data-testid="sim-what-happened">{frame.summary}</p>
+      )}
       <RanForReal frame={frame} />
       {frame.numbers.length > 0 && (
         <Section title="Numbers"><Numbers numbers={frame.numbers} /></Section>
       )}
+      <ManageLinks frame={frame} />
+      {links.length > 0 && (
+        <Section title="Live links" testid="sim-live-links">
+          <ul className="flex flex-col gap-1">{links.map((l) => <LinkLine key={l.url} link={l} />)}</ul>
+        </Section>
+      )}
       {changes.length > 0 && (
         <Section title="What changed" testid="sim-changed"><ChangeList changes={changes} /></Section>
       )}
-      <Section title="In this step">
-        {frame.panels.length ? (
-          <ul className="flex flex-col gap-1">
-            {frame.panels.map((p) => (
-              <li key={p.surface + p.title}>
-                <button type="button" onClick={() => onSelectPanel(p.surface)}
-                  className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-accent">
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{p.title}</span>
-                  </span>
-
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <span className="text-muted-foreground">None.</span>
-        )}
-      </Section>
-      {frame.taken_at && (
-        <p className="mt-4 text-[11px] text-muted-foreground">Captured {realTime(frame.taken_at)}</p>
-      )}
-      <Section title="Link to this step">
-        <Permalink url={selfUrl} label="This step in the workbench" />
-      </Section>
+      <p className="mt-4"><Permalink url={selfUrl} label="Link to this step" /></p>
     </div>
   );
+}
+
+/** One live link on one line: the label, and a short tag only when the reader can't open it. */
+function LinkLine({ link }: { link: { label: string; url: string; blocked?: string | null } }) {
+  return (
+    <li className="flex min-w-0 items-baseline gap-2 text-sm" data-testid="sim-link-line">
+      <a href={link.url} target="_blank" rel="noreferrer"
+        className="inline-flex min-w-0 items-baseline gap-1 text-primary hover:underline">
+        <ExternalLink className="size-3 shrink-0 self-center" />
+        <span className="min-w-0 truncate" title={link.label}>{link.label}</span>
+      </a>
+      {link.blocked && (
+        <span className="shrink-0 rounded border border-amber-600/50 px-1 text-[10px] text-amber-800 dark:text-amber-300"
+          data-testid="sim-link-blocked">
+          {link.blocked}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** The step's live links, once each: its panels' links, then its gallery pages. */
+export function stepLinks(frame: SimulationFrame): { label: string; url: string; blocked?: string | null }[] {
+  const seen = new Set((frame.manage_links ?? []).map((l) => l.url));
+  const out: { label: string; url: string; blocked?: string | null }[] = [];
+  const add = (label: string, url: string | null, blocked?: string | null) => {
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    out.push({ label, url, blocked });
+  };
+  for (const p of frame.panels) for (const l of p.links) add(l.label, l.url, l.blocked);
+  for (const g of frame.gallery ?? []) add(g.title, g.url, g.blocked);
+  return out;
 }
 
 function PanelDetail({
@@ -225,78 +242,25 @@ function PanelDetail({
         </Section>
       )}
 
-      <Section title="Saved copy" testid="sim-snapshot">
-        {snap ? (
-          <div className="flex min-w-0 flex-col gap-1">
-            {snap.url ? (
-              <a href={snap.url} target="_blank" rel="noreferrer"
-                className="inline-flex min-w-0 items-center gap-1 break-all text-primary hover:underline">
-                <History className="size-3.5 shrink-0" />
-                <span className="min-w-0 break-words">{snap.label ?? snap.url}</span>
-              </a>
-            ) : (
-              <p>{snap.label ?? "Saved run"}: link {NOT_RECORDED}</p>
-            )}
-            <span className="text-xs text-muted-foreground">
-              A Labs saved run: the page exactly as it stood at this step · taken{" "}
-              {realTime(snap.taken_at ?? frame.taken_at) || "at a time not recorded"}
-            </span>
-          </div>
-        ) : (
-          <p className="text-sm">
-            None kept. The links below open the real thing as it is now, not as it was at
-            this step.
-          </p>
-        )}
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          {panel.image_url && (
-            <a href={panel.image_url} target="_blank" rel="noreferrer"
-              className="inline-flex items-center gap-1 text-muted-foreground hover:underline">
-              <Camera className="size-3" /> Desktop capture
-            </a>
-          )}
-          {panel.phone_image_url && (
-            <a href={panel.phone_image_url} target="_blank" rel="noreferrer"
-              className="inline-flex items-center gap-1 text-muted-foreground hover:underline">
-              <Smartphone className="size-3" /> Phone capture
-            </a>
-          )}
-          {panel.data_url && (
-            <a href={panel.data_url} target="_blank" rel="noreferrer"
-              className="inline-flex items-center gap-1 text-muted-foreground hover:underline">
-              <FileJson className="size-3" /> Data file
-            </a>
-          )}
-        </div>
-        {panel.captured_at && (
-          <p className="mt-1 text-[11px] text-muted-foreground">Captured {realTime(panel.captured_at)}</p>
-        )}
-        {panel.phone_image_url && panel.image_url && (
-          <a href={panel.phone_image_url} target="_blank" rel="noreferrer"
-            className="mt-2 block w-[160px] overflow-hidden rounded-md border bg-card">
-            <img src={panel.phone_image_url} alt={`${panel.title} at phone width`} loading="lazy"
-              className="block h-auto w-full" />
+      {snap?.url && (
+        <Section title="Saved run" testid="sim-snapshot">
+          <a href={snap.url} target="_blank" rel="noreferrer"
+            className="inline-flex min-w-0 items-center gap-1 break-all text-primary hover:underline">
+            <History className="size-3.5 shrink-0" />
+            <span className="min-w-0 break-words">{snap.label ?? "Saved run"}</span>
           </a>
-        )}
-      </Section>
+        </Section>
+      )}
 
-      <Section title="Live links" testid="sim-live-links">
-        {panel.links.length ? (
-          <ul className="flex flex-col gap-1.5">
-            {panel.links.map((l) => <SimLinkRow key={l.url + l.label} link={l} />)}
-          </ul>
-        ) : (
-          NOT_RECORDED
-        )}
-      </Section>
+      {panel.links.length > 0 && (
+        <Section title="Live links" testid="sim-live-links">
+          <ul className="flex flex-col gap-1">{panel.links.map((l) => <LinkLine key={l.url + l.label} link={l} />)}</ul>
+        </Section>
+      )}
 
-      <Section title="Numbers">
-        {panel.data_url ? (
-          <DataNumbers url={panel.data_url} />
-        ) : (
-          NOT_RECORDED
-        )}
-      </Section>
+      {panel.data_url && (
+        <Section title="Numbers"><DataNumbers url={panel.data_url} /></Section>
+      )}
 
       {mine.length > 0 && (
         <Section title="What changed" testid="sim-changed"><ChangeList changes={mine} /></Section>
@@ -348,7 +312,7 @@ function DataNumbers({ url }: { url: string }) {
   }, [url]);
   if (state.kind === "loading") return <span className="text-xs text-muted-foreground">Reading the data file…</span>;
   if (state.kind === "error") return <span className="text-xs text-muted-foreground">Couldn't read the data file.</span>;
-  if (!state.rows.length) return NOT_RECORDED;
+  if (!state.rows.length) return null;
   return (
     <>
       <p className="mb-1 text-[11px] text-muted-foreground">From the panel's frozen data file</p>
@@ -416,7 +380,11 @@ function ManageLinks({ frame }: { frame: SimulationFrame }) {
         <a key={l.url} href={l.url} target="_blank" rel="noreferrer"
           className="block min-w-0 break-words rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5 text-sm font-medium text-primary hover:bg-primary/10">
           {l.label} ↗
-          {l.access && <span className="block text-[11px] font-normal text-muted-foreground">{l.access}</span>}
+          {l.blocked && (
+            <span className="ml-1.5 rounded border border-amber-600/50 px-1 text-[10px] font-normal text-amber-800 dark:text-amber-300">
+              {l.blocked}
+            </span>
+          )}
         </a>
       ))}
     </div>

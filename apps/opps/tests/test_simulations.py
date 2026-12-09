@@ -73,6 +73,21 @@ manage_links:
     access: "Connect org members"
   - {label: "no url"}
   - {label: "not a web link", url: "javascript:alert(1)"}
+gallery:
+  - title: "Connect: work areas"
+    url: "https://connect.example/a/org/microplanning/2554/"
+    image: "g-01.png"
+    blocked: "needs a Connect login"
+  - title: "Firm's list"
+    url: "https://labs.example/firm.csv"
+    kind: csv
+    preview: {columns: [id, lat, lon, extra1, extra2, extra3, extra4, extra5, extra6,
+                        extra7, extra8, extra9, extra10],
+              rows: [[HH-0001, 11.8, 13.1], [HH-0002, 11.9, null]],
+              total_rows: 86, note: "batch 1 only"}
+  - {title: "A kind the viewer does not know", kind: video}
+  - {url: "https://labs.example/no-title/"}
+  - {title: "Not a web link", url: "javascript:alert(1)"}
 taken_at: "2026-12-09T01:23:45Z"
 numbers: [{label: Visited, value: "106 of 207"}, {label: Refused}, {value: "orphan"}]
 changes:
@@ -113,7 +128,7 @@ def _tree():
                     "half-written": {"frames": {}},
                     "v2-sim": {
                         "simulation.yaml": SIM_V2_YAML,
-                        "frames": {"00-start": {"frame.yaml": FRAME_V2}},
+                        "frames": {"00-start": {"frame.yaml": FRAME_V2, "g-01.png": "png"}},
                     },
                 },
             },
@@ -171,7 +186,7 @@ def test_build_reads_frames_panels_and_provenance(drive):
     assert study["links"] == [{
         "label": "plan", "url": "https://labs.example/plan/13567/",
         "provenance": "unlabelled", "access": None, "status": None, "note": None,
-        "checked_at": None,
+        "checked_at": None, "blocked": None,
     }]
     assert study["snapshot"] is None and "numbers" not in study
     assert f0["taken_at"] is None and f0["numbers"] == [] and f0["changes"] == []
@@ -202,7 +217,7 @@ def test_build_reads_schema_v2_fields(drive):
         "group": "Labs", "label": "Follow-up study plan 13994",
         "url": "https://labs.example/plan/13994/", "provenance": "synthetic",
         "access": "Labs users in program 10242", "status": "ok", "note": "dated copy",
-        "checked_at": None,
+        "checked_at": None, "blocked": None,
     }
     assert connect["provenance"] == "real" and connect["access"] is None
     assert connect["status"] == "needs_access"
@@ -213,7 +228,17 @@ def test_build_reads_schema_v2_fields(drive):
     assert frame["manage_links"] == [{
         "label": "Upload and assign work areas",
         "url": "https://connect.example/a/org/microplanning/2554/",
-        "access": "Connect org members"}]
+        "access": "Connect org members", "blocked": None}]
+    page, csv, no_link = frame["gallery"]  # unknown kind and untitled entries are dropped
+    assert page["kind"] == "page" and page["image_url"] and page["preview"] is None
+    assert page["blocked"] == "needs a Connect login"
+    assert csv["kind"] == "csv" and csv["image_url"] is None
+    # A preview is a glimpse: at most 12 columns, cells as text, the true row count kept.
+    cols = csv["preview"]["columns"]
+    assert cols[:3] == ["id", "lat", "lon"] and len(cols) == 12
+    assert csv["preview"]["rows"] == [["HH-0001", "11.8", "13.1"], ["HH-0002", "11.9", ""]]
+    assert csv["preview"]["total_rows"] == 86 and csv["preview"]["note"] == "batch 1 only"
+    assert no_link["url"] is None  # a non-web url is never offered as a link
     assert frame["taken_at"] == "2026-12-09T01:23:45Z"
     # A number with no value stays None ("not recorded"); one with no label is dropped.
     assert frame["numbers"] == [{"label": "Visited", "value": "106 of 207"},
@@ -228,7 +253,8 @@ def test_build_reads_schema_v2_fields(drive):
     assert monitor["links"] == [{
         "label": "Live monitor", "url": "https://labs.example/monitor/",
         "provenance": "synthetic", "access": "Labs users in program 10242",
-        "status": "login_required", "note": None, "checked_at": "2026-12-09T01:00:00Z"}]
+        "status": "login_required", "note": None, "checked_at": "2026-12-09T01:00:00Z",
+        "blocked": None}]
     # Only a Labs workflow saved run is a frozen snapshot: a phone (or call,
     # Connect, app) panel is shown live, so any other kind reads as none.
     assert phone["snapshot"] is None

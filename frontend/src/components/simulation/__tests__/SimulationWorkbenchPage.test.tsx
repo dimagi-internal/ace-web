@@ -55,7 +55,9 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(screen.getByTestId("sim-panel-grid")).getAllByTestId("sim-panel")).toHaveLength(2);
     // No panel selected: the right panel is the frame's.
     const detail = screen.getByTestId("sim-frame-detail");
-    expect(detail.textContent).toContain("9 Dec 2026, 01:23 UTC");
+    // The right panel is short: no capture time, no per-link access sentences.
+    expect(detail.textContent).not.toContain("Captured");
+    expect(detail.textContent).not.toContain("Access:");
     expect(within(detail).getByTestId("sim-numbers").textContent).toContain("106 of 207");
     // A long value wraps; it never squeezes the label to a few letters a line.
     expect(within(detail).getByTestId("sim-numbers").className).toContain("minmax(7rem,1fr)");
@@ -94,9 +96,50 @@ describe("SimulationWorkbenchPage", () => {
     // The step's management pages sit at the top of its details, as links.
     const manage = within(screen.getByTestId("sim-frame-detail")).getByTestId("sim-manage-links");
     expect(manage.querySelector("a")?.getAttribute("href")).toBe("https://connect.example/a/org/microplanning/2554/");
-    expect(manage.textContent).toContain("Connect org members");
+    // Who can open it is not spelled out; only a short tag when the reader can't.
+    expect(manage.textContent).not.toContain("Connect org members");
     // No "At phone width" column of copies.
     expect(screen.queryByLabelText("Phone captures")).toBeNull();
+  });
+
+  it("shows every page a reviewer might open from the step: a titled gallery, enlarged on click", async () => {
+    const { fetchSimulation } = await import("@/api/simulations");
+    vi.mocked(fetchSimulation).mockResolvedValueOnce({
+      ...SIM,
+      frames: SIM.frames.map((f) => ({
+        ...f,
+        gallery: f.index === 1 ? [
+          { title: "Connect: work areas", url: "https://connect.example/wa/", kind: "page" as const,
+            image_url: "/img/g-wa.png", preview: null, note: "", blocked: "needs a Connect login" },
+          { title: "Firm's list", url: "https://labs.example/firm.csv", kind: "csv" as const, image_url: null,
+            preview: { columns: ["id", "lat", "lon"], rows: [["HH-0001", "11.8", "13.1"]], total_rows: 86,
+              note: "batch 1" }, note: "", blocked: null },
+        ] : [],
+      })),
+    });
+    renderAt(`${BASE}?frame=1`);
+    const gallery = await screen.findByTestId("sim-gallery");
+    const items = within(gallery).getAllByTestId("sim-gallery-item");
+    expect(items).toHaveLength(2);
+    // A page: its screenshot, its live link beside the title, a short tag when it can't be opened.
+    expect(within(items[0]).getByRole("img").getAttribute("src")).toBe("/img/g-wa.png");
+    expect(within(items[0]).getByRole("link", { name: /Open/ }).getAttribute("href")).toBe("https://connect.example/wa/");
+    expect(items[0].textContent).toContain("needs a Connect login");
+    // A download: its first rows instead of a screenshot.
+    const csv = within(items[1]).getByTestId("sim-csv-preview");
+    expect(csv.textContent).toContain("HH-0001");
+    expect(csv.textContent).toContain("First 1 of 86 rows");
+    // Click to enlarge; Escape closes.
+    fireEvent.click(within(items[0]).getByRole("button", { name: /Enlarge/ }));
+    const box = screen.getByTestId("sim-gallery-lightbox");
+    expect(within(box).getByRole("img").getAttribute("src")).toBe("/img/g-wa.png");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByTestId("sim-gallery-lightbox")).toBeNull();
+    // The right panel lists the same pages as one-line live links, tagged only when blocked.
+    const live = within(screen.getByTestId("sim-frame-detail")).getByTestId("sim-live-links");
+    const lines = within(live).getAllByTestId("sim-link-line");
+    expect(lines.map((l) => within(l).getByRole("link").getAttribute("href"))).toContain("https://connect.example/wa/");
+    expect(within(live).getAllByTestId("sim-link-blocked").map((t) => t.textContent)).toEqual(["needs a Connect login"]);
   });
 
   it("shows no banner and no tag when the simulation sets neither", async () => {
@@ -119,22 +162,20 @@ describe("SimulationWorkbenchPage", () => {
     expect(screen.getByTestId("sim-header-asof").textContent).toContain("Week 0, day 1");
   });
 
-  it("a ?frame=&panel= deep link opens the panel: frozen run, live links with badges, what changed", async () => {
+  it("a ?frame=&panel= deep link opens the panel: saved run, one-line live links, what changed", async () => {
     renderAt(`${BASE}?frame=1&panel=monitor`);
     const detail = await screen.findByTestId("sim-panel-detail");
     const snap = within(detail).getByTestId("sim-snapshot");
     const snapLink = within(snap).getByRole("link", { name: /Saved run 1000123/ });
     expect(snapLink.getAttribute("href")).toBe("https://labs.example/workflow/77/?run=1000123");
-    expect(snap.textContent).toContain("Labs saved run");
 
+    // One line per live link: the label, no access sentence, no check time.
     const live = within(detail).getByTestId("sim-live-links");
-    const row = within(live).getByTestId("sim-link");
+    const row = within(live).getByTestId("sim-link-line");
     expect(within(row).getByRole("link").getAttribute("href")).toBe("https://labs.example/monitor/");
-    // No tag on a link to something inside the simulation; only "real" is ever said.
-    expect(row.querySelector("[data-provenance]")).toBeNull();
-    expect(row.textContent).toContain("Checked 9 Dec 2026, 01:00 UTC");
-    expect(row.querySelector("[data-link-status]")?.getAttribute("data-link-status")).toBe("login_required");
-    expect(row.textContent).toContain("Access: Labs users in program 10242");
+    expect(row.textContent).not.toContain("Access");
+    expect(row.textContent).not.toContain("Checked");
+    expect(within(row).queryByTestId("sim-link-blocked")).toBeNull();
 
     // Only this surface's changes.
     const changed = within(detail).getByTestId("sim-changed");
@@ -150,21 +191,21 @@ describe("SimulationWorkbenchPage", () => {
   it("a panel with no saved run is shown live, and the deep link is only navigation", async () => {
     renderAt(`${BASE}?frame=1&panel=study`);
     const detail = await screen.findByTestId("sim-panel-detail");
-    const snap = within(detail).getByTestId("sim-snapshot");
-    expect(snap.textContent).toContain("as it is now");
-    expect(within(snap).queryByRole("link", { name: /saved run/i })).toBeNull();
+    // No "Saved copy: None kept" line: a panel without a saved run simply has none.
+    expect(within(detail).queryByTestId("sim-snapshot")).toBeNull();
+    expect(detail.textContent).not.toContain("None kept");
     const self = within(detail).getByTestId("sim-permalink").getAttribute("href") ?? "";
     expect(self.endsWith(`/ace${BASE}?frame=1&panel=study`)).toBe(true);
   });
 
-  it("a v1 panel's links still render, badged unlabelled, with gaps said plainly", async () => {
+  it("a v1 panel's links still render, one line each, with no 'not recorded' filler", async () => {
     renderAt(`${BASE}?frame=0&panel=study`);
     const detail = await screen.findByTestId("sim-panel-detail");
-    const row = within(detail).getByTestId("sim-link");
-    expect(row.querySelector("[data-provenance]")).toBeNull();
-    expect(row.querySelector("[data-link-status]")?.textContent).toBe("status not recorded");
-    expect(row.textContent).toContain("Access: not recorded");
-    expect(within(detail).getByTestId("sim-snapshot").textContent).toContain("as it is now");
+    const row = within(detail).getByTestId("sim-link-line");
+    expect(within(row).getByRole("link").getAttribute("href")).toBe("https://labs.example/plan/13567/");
+    // Nothing said about what wasn't recorded.
+    expect(detail.textContent).not.toContain("not recorded");
+    expect(within(detail).queryByTestId("sim-snapshot")).toBeNull();
   });
 
   it("clicking a panel selects it", async () => {

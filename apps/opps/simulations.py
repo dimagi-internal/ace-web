@@ -128,6 +128,8 @@ def _link(raw: object, *, with_group: bool = False) -> dict | None:
         "status": _opt_str(raw.get("status")),
         "note": _opt_str(raw.get("note")),
         "checked_at": _opt_str(raw.get("checked_at")),
+        # A short tag shown only when the reader can NOT open it ("needs an HQ login").
+        "blocked": _opt_str(raw.get("blocked")),
     }
     if with_group:
         out["group"] = _opt_str(raw.get("group"))
@@ -184,7 +186,61 @@ def _manage_links(raw: object) -> list[dict]:
             continue
         label, url = _opt_str(link.get("label")), _opt_str(link.get("url"))
         if label and url and url.startswith(("https://", "http://")):
-            out.append({"label": label, "url": url, "access": _opt_str(link.get("access")) or ""})
+            out.append({"label": label, "url": url, "access": _opt_str(link.get("access")) or "",
+                        "blocked": _opt_str(link.get("blocked"))})
+    return out
+
+
+GALLERY_KINDS = ("page", "csv")
+#: A CSV preview is a glimpse, never the file: at most this many rows and columns reach the viewer.
+PREVIEW_MAX_ROWS = 12
+PREVIEW_MAX_COLS = 12
+
+
+def _preview(raw: object) -> dict | None:
+    """A download's first rows: ``{columns, rows, total_rows, note}``, bounded."""
+    if not isinstance(raw, dict):
+        return None
+    cols = [str(c) for c in (raw.get("columns") or [])][:PREVIEW_MAX_COLS]
+    rows = []
+    for r in (raw.get("rows") or [])[:PREVIEW_MAX_ROWS]:
+        if isinstance(r, list):
+            rows.append(["" if v is None else str(v) for v in r[: len(cols)]])
+    total = raw.get("total_rows")
+    return {
+        "columns": cols,
+        "rows": rows,
+        "total_rows": int(total) if isinstance(total, int) else len(rows),
+        "note": str(raw.get("note") or ""),
+    }
+
+
+def _gallery(raw: object, files_by_name: dict, file_url) -> list[dict]:
+    """Every page a reviewer might click into from the step, captured when the simulation reached
+    it: ``{title, url, kind: page|csv, image_url, preview, note, blocked}``. A page carries a
+    screenshot (``image``, a file in the frame folder); a download carries a ``preview`` of its
+    first rows instead."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for g in raw:
+        if not isinstance(g, dict) or not _opt_str(g.get("title")):
+            continue
+        kind = str(g.get("kind") or "page").lower()
+        if kind not in GALLERY_KINDS:
+            continue
+        name = _opt_str(g.get("image"))
+        f = files_by_name.get(name) if name else None
+        url = _opt_str(g.get("url"))
+        out.append({
+            "title": str(g["title"]),
+            "url": url if url and url.startswith(("https://", "http://")) else None,
+            "kind": kind,
+            "image_url": file_url(f.id) if f is not None else None,
+            "preview": _preview(g.get("preview")) if kind == "csv" else None,
+            "note": str(g.get("note") or ""),
+            "blocked": _opt_str(g.get("blocked")),
+        })
     return out
 
 
@@ -405,6 +461,8 @@ def build_simulation(drive, sim: SimFolder, file_url) -> dict:
             "ran_for_real": str(frame_doc.get("ran_for_real") or ""),
             # Where a person does or watches the step's work, shown at the top of the step.
             "manage_links": _manage_links(frame_doc.get("manage_links")),
+            # The pages a reviewer might click into from the step, each captured at the step.
+            "gallery": _gallery(frame_doc.get("gallery"), files_by_name, file_url),
             "taken_at": _opt_str(frame_doc.get("taken_at")),
             "numbers": _numbers(frame_doc.get("numbers")),
             "changes": _changes(frame_doc.get("changes")),
