@@ -100,11 +100,12 @@ function Section({ title, children, testid }: { title: string; children: React.R
 
 function Numbers({ numbers }: { numbers: readonly SimulationNumber[] }) {
   return (
-    <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm" data-testid="sim-numbers">
+    // A label keeps at least 7rem: a long value (an LQAS summary) wraps instead of squeezing it.
+    <dl className="grid grid-cols-[minmax(7rem,1fr)_minmax(0,auto)] gap-x-3 gap-y-1 text-sm" data-testid="sim-numbers">
       {numbers.map((n) => (
         <div key={n.label} className="contents">
           <dt className="min-w-0 break-words text-muted-foreground">{n.label}</dt>
-          <dd className="text-right font-medium tabular-nums">{n.value ?? NOT_RECORDED}</dd>
+          <dd className="min-w-0 break-words text-right font-medium tabular-nums">{n.value ?? NOT_RECORDED}</dd>
         </div>
       ))}
     </dl>
