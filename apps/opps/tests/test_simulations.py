@@ -51,6 +51,7 @@ panels:
 
 SIM_V2_YAML = """\
 id: v2-sim
+banner: "A simulation: nothing here happened to real people."
 title: "Schema v2"
 period: {start: "week 0", weeks: 2}
 frames:
@@ -83,6 +84,7 @@ panels:
   - surface: phone
     title: Phone
     provenance: real
+    source: "Real Connect app · real data (5 Dec test run)"
     snapshot: {kind: capture, url: "https://example/whatever"}
 """
 
@@ -131,7 +133,12 @@ def test_sim_day_parses_simulated_time():
     assert sims.sim_day("W2 D5") == 19
     assert sims.sim_day("Week 3") == 21
     assert sims.sim_day("2026-12-08") is None
-    assert sims.pretty_sim_time("W2 D3") == "Week 2, day 3 (simulated)"
+    assert sims.sim_day("Day 8") == 8
+    assert sims.sim_day("day 33") == 33
+    # One plain day number; the page says once, at the top, that it is a simulation.
+    assert sims.pretty_sim_time("W2 D3") == "Day 17"
+    assert sims.pretty_sim_time("Day 8") == "Day 8"
+    assert "simulated" not in sims.pretty_sim_time("W0 D1")
 
 
 def test_list_finds_simulations_and_skips_half_written(drive):
@@ -147,7 +154,7 @@ def test_build_reads_frames_panels_and_provenance(drive):
     sim = sims.find_simulation(drive, drive.folder_id("ACE"), "rutf-followup-4wk")
     payload = sims.build_simulation(drive, sim, _url)
     f0, f1 = payload["frames"]
-    assert f0["as_of_label"] == "Week 0, day 1 (simulated)"
+    assert f0["as_of_label"] == "Day 1"
     study, monitor = f0["panels"]
     assert study["provenance"] == "synthetic"
     assert study["image_url"].startswith("/f/") and study["phone_image_url"].startswith("/f/")
@@ -182,6 +189,7 @@ def test_list_narrows_to_one_opp(drive):
 def test_build_reads_schema_v2_fields(drive):
     sim = sims.find_simulation(drive, drive.folder_id("ACE"), "v2-sim")
     payload = sims.build_simulation(drive, sim, _url)
+    assert payload["banner"] == "A simulation: nothing here happened to real people."
     labs, connect = payload["links"]  # the url-less entry is dropped
     assert labs == {
         "group": "Labs", "label": "Follow-up study plan 13994",
@@ -211,6 +219,9 @@ def test_build_reads_schema_v2_fields(drive):
     # Only a Labs workflow saved run is a frozen snapshot: a phone (or call,
     # Connect, app) panel is shown live, so any other kind reads as none.
     assert phone["snapshot"] is None
+    # Provenance in words, as written; absent stays "".
+    assert phone["source"] == "Real Connect app · real data (5 Dec test run)"
+    assert monitor["source"] == ""
 
 
 def test_events_land_on_the_first_frame_at_or_after_them(drive):

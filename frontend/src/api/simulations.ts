@@ -67,6 +67,8 @@ export interface SimulationPanel {
   readonly title: string;
   readonly provenance: Provenance;
   readonly provenance_note: string;
+  /** Provenance in words ("Real Labs page · simulated data (…)"); "" on older simulations. */
+  readonly source?: string;
   readonly image_url: string | null;
   readonly phone_image_url: string | null;
   readonly data_url: string | null;
@@ -113,6 +115,8 @@ export interface SimulationSummary {
   readonly opp: string;
   readonly title: string;
   readonly summary: string;
+  /** One line saying the whole thing is a simulation; "" on older simulations. */
+  readonly banner?: string;
   readonly period: { readonly start: string; readonly weeks: number | null };
   readonly surfaces: readonly string[];
   readonly frame_count: number;

@@ -10,7 +10,7 @@ describe("SimulationScrubber", () => {
     const onPick = vi.fn();
     render(<SimulationScrubber sim={SIM} current={1} playing={false} onPick={onPick} onToggle={() => {}} />);
     expect(screen.getByTestId("sim-as-of").textContent).toBe("Week 1, day 3 (simulated)");
-    expect(screen.getByText("Frame 2 of 3")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 3")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Week 4, day 5/ }));
     expect(onPick).toHaveBeenCalledWith(2);
   });

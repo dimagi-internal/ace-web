@@ -51,6 +51,8 @@ UNLABELLED = "unlabelled"
 SNAPSHOT_KINDS = ("workflow_run",)
 
 _SIM_TIME = re.compile(r"^\s*W(?:eek)?\s*(\d+)\s*(?:,?\s*D(?:ay)?\s*(\d+))?\s*$", re.I)
+# A step's time as a plain day number: "Day 8" (day 1 is the first day of the simulation).
+_SIM_DAY = re.compile(r"^\s*Day\s*(\d+)\s*$", re.I)
 _IMAGE_MIME = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -79,6 +81,9 @@ def sim_day(at: object) -> int | None:
         return at
     if not isinstance(at, str):
         return None
+    d = _SIM_DAY.match(at)
+    if d:
+        return int(d.group(1))
     m = _SIM_TIME.match(at)
     if not m:
         return None
@@ -88,15 +93,11 @@ def sim_day(at: object) -> int | None:
 
 
 def pretty_sim_time(at: object) -> str:
-    """``"W2 D3"`` → ``"Week 2, day 3 (simulated)"``. Simulated time is never
-    rendered as a real date."""
-    if isinstance(at, str):
-        m = _SIM_TIME.match(at)
-        if m:
-            if m.group(2) is None:
-                return f"Week {int(m.group(1))} (simulated)"
-            return f"Week {int(m.group(1))}, day {int(m.group(2))} (simulated)"
-        return at
+    """A simulated time as the reader sees it: ``"Day 17"``, whether it was written ``"Day 17"``
+    or ``"W2 D3"``. Never a real date; the page says once, at the top, that it is a simulation."""
+    day = sim_day(at)
+    if day is not None:
+        return f"Day {day}"
     return "" if at is None else str(at)
 
 
@@ -284,6 +285,8 @@ def _summary(sim: SimFolder, doc: dict) -> dict:
         "opp": sim.opp_slug,
         "title": str(doc.get("title") or sim.sim_id),
         "summary": str(doc.get("summary") or ""),
+        # One line at the top of the viewer saying the whole thing is a simulation.
+        "banner": str(doc.get("banner") or ""),
         "period": {"start": str(period.get("start") or ""),
                    "weeks": period.get("weeks") if isinstance(period.get("weeks"), int) else None},
         "surfaces": [str(s) for s in (doc.get("surfaces") or []) if s],
@@ -329,6 +332,9 @@ def _panel(raw: dict, files_by_name: dict, file_url) -> dict:
         "title": str(raw.get("title") or surface),
         "provenance": _provenance(raw.get("provenance")),
         "provenance_note": str(raw.get("provenance_note") or ""),
+        # Provenance in words: what the page is and where its data came from, e.g.
+        # "Real Labs page · simulated data (ACE generated the firm responses)".
+        "source": str(raw.get("source") or ""),
         "image_url": _url("image", f"{surface}.png" if surface else None),
         "phone_image_url": _url("phone_image", f"{surface}.phone.png" if surface else None),
         "data_url": _url("data", f"{surface}.json" if surface else None),
