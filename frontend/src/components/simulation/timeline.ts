@@ -21,10 +21,15 @@ export interface Tick {
 
 export function frameTicks(sim: Simulation): Tick[] {
   const n = sim.frames.length;
+  const even = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * 100);
+  // Discrete steps can share a day (two on day 1): placing them by day would stack their
+  // ticks and hide one, so steps that share a day are spaced evenly instead.
+  const days = sim.frames.map((f) => f.day);
+  const shared = days.some((d, i) => d !== null && days.indexOf(d) !== i);
   return sim.frames.map((f, i) => ({
     kind: "frame" as const,
     index: f.index,
-    pct: dayPercent(f.day, sim.period_days) ?? (n <= 1 ? 0 : (i / (n - 1)) * 100),
+    pct: shared ? even(i) : (dayPercent(f.day, sim.period_days) ?? even(i)),
     label: `${f.as_of_label}: ${f.label}`,
   }));
 }

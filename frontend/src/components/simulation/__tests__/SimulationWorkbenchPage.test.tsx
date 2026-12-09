@@ -55,7 +55,7 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(screen.getByTestId("sim-panel-grid")).getAllByTestId("sim-panel")).toHaveLength(2);
     // No panel selected: the right panel is the frame's.
     const detail = screen.getByTestId("sim-frame-detail");
-    expect(detail.textContent).toContain("2026-12-09T01:23:45Z");
+    expect(detail.textContent).toContain("9 Dec 2026, 01:23 UTC");
     expect(within(detail).getByTestId("sim-numbers").textContent).toContain("106 of 207");
     // A long value wraps; it never squeezes the label to a few letters a line.
     expect(within(detail).getByTestId("sim-numbers").className).toContain("minmax(7rem,1fr)");
