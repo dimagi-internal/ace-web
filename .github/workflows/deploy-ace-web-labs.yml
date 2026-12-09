@@ -31,6 +31,11 @@ env:
   ECR_REPO_BACKEND: labs-jj-ace-web
   ECR_REPO_FRONTEND: labs-jj-ace-web-frontend
   TASK_FAMILY: labs-jj-ace-web
+  # ECR tags are immutable (only latest and buildcache move), so each deploy
+  # run's images get a tag of their own: the backend bakes in the ACE plugin's
+  # HEAD at build time, so a second deploy of one commit is a different image.
+  # A re-run of this run reuses what an earlier attempt pushed.
+  IMAGE_TAG: ${{ github.sha }}-r${{ github.run_id }}
 
 permissions:
   id-token: write
@@ -82,6 +87,13 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
+      - name: Skip if an earlier attempt of this run pushed it
+        id: pushed
+        run: |
+          if aws ecr describe-images --repository-name "${{ env.ECR_REPO_BACKEND }}" --image-ids imageTag="${{ env.IMAGE_TAG }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "${{ env.IMAGE_TAG }} is already pushed."
+          fi
+
       - name: Resolve ACE plugin HEAD SHA
         id: ace-ref
         run: |
@@ -89,6 +101,7 @@ jobs:
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
+        if: steps.pushed.outputs.skip != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -99,7 +112,7 @@ jobs:
             ACE_REF=${{ steps.ace-ref.outputs.sha }}
           tags: |
             ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:latest
-            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:${{ env.IMAGE_TAG }}
           cache-from: type=registry,ref=${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:buildcache
           cache-to: type=registry,ref=${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:buildcache,mode=max
 
@@ -120,7 +133,15 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
+      - name: Skip if an earlier attempt of this run pushed it
+        id: pushed
+        run: |
+          if aws ecr describe-images --repository-name "${{ env.ECR_REPO_FRONTEND }}" --image-ids imageTag="${{ env.IMAGE_TAG }}" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "${{ env.IMAGE_TAG }} is already pushed."
+          fi
+
       - name: Build and push
+        if: steps.pushed.outputs.skip != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
@@ -131,7 +152,7 @@ jobs:
             VITE_BASE_PATH=/ace/
           tags: |
             ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_FRONTEND }}:latest
-            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_FRONTEND }}:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_FRONTEND }}:${{ env.IMAGE_TAG }}
           cache-from: type=registry,ref=${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_FRONTEND }}:buildcache
           cache-to: type=registry,ref=${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_FRONTEND }}:buildcache,mode=max
 
@@ -166,8 +187,8 @@ jobs:
           aws ecs describe-task-definition --task-definition "${{ env.ECS_SERVICE }}" \
             --query 'taskDefinition' --output json > /tmp/live.json
 
-          jq --arg backend "${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:${{ github.sha }}" \
-             --arg frontend "${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_FRONTEND }}:${{ github.sha }}" \
+          jq --arg backend "${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:${{ env.IMAGE_TAG }}" \
+             --arg frontend "${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_FRONTEND }}:${{ env.IMAGE_TAG }}" \
              'del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
                   .compatibilities, .registeredAt, .registeredBy) |
               (.containerDefinitions[] | select(.name=="api") | .image) = $backend |
@@ -238,9 +259,30 @@ jobs:
             --template-file deploy/aws/ace-web.cfn.yaml \
             --capabilities CAPABILITY_IAM \
             --no-fail-on-empty-changeset \
-            --parameter-overrides ImageTag="${{ github.sha }}"
+            --parameter-overrides ImageTag="${{ env.IMAGE_TAG }}"
           echo "Rollout complete — new tasks running and healthy."
 
+      - name: Deployment summary
+        run: |
+          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Ref | \`${{ github.ref_name }}\` @ \`${{ github.sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Task definition | \`${{ steps.register-task.outputs.task-def-arn }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Migrations run   | \`${{ inputs.run_migrations }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Service          | \`${{ env.ECS_SERVICE }}\` |" >> "$GITHUB_STEP_SUMMARY"
+
+  # Its own job so ACE_WEB_DEPLOY_PAT can live in the main-only `labs`
+  # environment, readable by no other branch's workflow. It holds no AWS role,
+  # so the deploy role's trust (main only) is unchanged.
+  resume:
+    name: Auto-resume interrupted runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: deploy
+    environment: labs
+    steps:
       - name: Auto-resume runs killed by this deploy (self-heal)
         # The hard cutover above drains the tasks driving live ACE opp runs,
         # leaving their assistant turns stuck mid-stream. Now that the new
@@ -282,14 +324,3 @@ jobs:
           else
             echo "::warning::Auto-resume returned HTTP $HTTP (deploy still succeeded — new code is live). Check service logs / resume manually."
           fi
-
-      - name: Deployment summary
-        run: |
-          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Ref | \`${{ github.ref_name }}\` @ \`${{ github.sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Task definition | \`${{ steps.register-task.outputs.task-def-arn }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Migrations run   | \`${{ inputs.run_migrations }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Service          | \`${{ env.ECS_SERVICE }}\` |" >> "$GITHUB_STEP_SUMMARY"
