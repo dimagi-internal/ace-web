@@ -7,6 +7,7 @@ import { ErrorState, LoadingSpinner } from "@/components/opps/LoadingStates";
 import { FramePicker, FrameRail } from "@/components/simulation/FrameRail";
 import { PanelCard } from "@/components/simulation/PanelCard";
 import { SimulationDetail } from "@/components/simulation/SimulationDetail";
+import { StepGallery } from "@/components/simulation/StepGallery";
 import { SimulationScrubber } from "@/components/simulation/SimulationScrubber";
 import { clampFrame } from "@/components/simulation/timeline";
 
@@ -171,21 +172,10 @@ export default function SimulationWorkbenchPage() {
               Step {current + 1} of {total} · {frame.as_of_label}
             </p>
             <h2 className="mt-1 break-words text-lg font-semibold">{frame.label}</h2>
-            {frame.summary && <p className="mt-1 max-w-3xl break-words text-sm">{frame.summary}</p>}
-            {frame.numbers.length > 0 && (
-              <ul className="mt-2 flex flex-wrap gap-2" data-testid="sim-frame-numbers">
-                {frame.numbers.map((n) => (
-                  <li key={n.label} className="rounded-md border bg-card px-2 py-1 text-xs">
-                    <span className="text-muted-foreground">{n.label}: </span>
-                    <span className="font-medium tabular-nums">{n.value ?? "not recorded"}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
           </header>
-          <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-4 2xl:flex-row">
-            <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2"
-              data-testid="sim-panel-grid">
+          <div className="flex min-w-0 flex-col gap-5 p-3 sm:p-4">
+            {/* The step's main page(s), full width; what happened and the numbers are on the right. */}
+            <div className="grid min-w-0 grid-cols-1 gap-3" data-testid="sim-panel-grid">
               {frame.panels.length === 0 && (
                 <p className="text-sm text-muted-foreground">This step has no panels.</p>
               )}
@@ -198,6 +188,7 @@ export default function SimulationWorkbenchPage() {
                   }} />
               ))}
             </div>
+            <StepGallery items={frame.gallery ?? []} />
           </div>
         </section>
 

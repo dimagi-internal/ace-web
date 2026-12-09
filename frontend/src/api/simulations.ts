@@ -33,6 +33,8 @@ export interface SimulationLink {
   readonly status: LinkStatus | null;
   readonly note: string | null;
   readonly checked_at: string | null;
+  /** A short tag shown only when the reader can NOT open it ("needs an HQ login"); else null. */
+  readonly blocked?: string | null;
 }
 
 /** One entry in simulation.yaml's `links` registry. */
@@ -85,6 +87,28 @@ export interface SimulationManageLink {
   readonly url: string;
   /** Who can open it ("Members of ACE's Connect org (Jon: admin)"). */
   readonly access: string;
+  /** A short tag shown only when the reader can NOT open it; else null. */
+  readonly blocked?: string | null;
+}
+
+/** A download's first rows, shown instead of a screenshot. */
+export interface SimulationPreview {
+  readonly columns: readonly string[];
+  readonly rows: readonly (readonly string[])[];
+  readonly total_rows: number;
+  readonly note: string;
+}
+
+/** A page a reviewer might click into from the step, captured when the simulation reached it. */
+export interface SimulationGalleryItem {
+  readonly title: string;
+  /** The live page or download; null when there is none to open. */
+  readonly url: string | null;
+  readonly kind: "page" | "csv";
+  readonly image_url: string | null;
+  readonly preview: SimulationPreview | null;
+  readonly note: string;
+  readonly blocked: string | null;
 }
 
 export interface SimulationFrame {
@@ -100,6 +124,8 @@ export interface SimulationFrame {
   /** Where a person does or watches this step's work (Connect's work-area, assignment and visits
    * pages; the Labs monitor run). */
   readonly manage_links?: readonly SimulationManageLink[];
+  /** Every page a reviewer might click into from the step, each captured at the step. */
+  readonly gallery?: readonly SimulationGalleryItem[];
   /** Real time the frame was frozen (v2), or null. */
   readonly taken_at: string | null;
   readonly numbers: readonly SimulationNumber[];
