@@ -2200,6 +2200,136 @@
         ]
       }
     },
+    "/api/w/{workspace_slug}/simulations/{sim_id}/assets/{name}": {
+      "get": {
+        "operationId": "apps_opps_simulations_api_get_simulation_asset",
+        "summary": "A stored simulation capture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "sim_id",
+            "schema": {
+              "title": "Sim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "opp",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opp"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "description": "A capture held in ace-web storage, for stores without direct URLs\n(dev/test). Only assets recorded against THIS simulation resolve.",
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/w/{workspace_slug}/simulations/{sim_id}/sync": {
+      "post": {
+        "operationId": "apps_opps_simulations_api_sync_simulation",
+        "summary": "Store a simulation in ace-web",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "sim_id",
+            "schema": {
+              "title": "Sim Id",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "opp",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Opp"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "description": "Copy the simulation ACE wrote to Drive into ace-web's own storage\n(Postgres + object storage). Idempotent; re-run after every capture.\nNeeds ``content.write`` in the workspace.",
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/w/{workspace_slug}/sessions": {
       "get": {
         "operationId": "apps_sessions_api_list_sessions",
