@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django_cryptography.fields import encrypt
 
+from apps.common.field_keys import keyring
+
 
 class SystemConfig(models.Model):
     """Simple key-value store for system-level configuration.
@@ -34,7 +36,8 @@ class UserCredential(models.Model):
         on_delete=models.CASCADE,
         related_name="cli_credential",
     )
-    blob_encrypted = encrypt(models.TextField())
+    # Keyed from FIELD_ENCRYPTION_KEY, not SECRET_KEY (apps/common/field_keys.py).
+    blob_encrypted = keyring(encrypt(models.TextField()))
     token_prefix = models.CharField(max_length=32)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     last_validated_at = models.DateTimeField(null=True, blank=True)
