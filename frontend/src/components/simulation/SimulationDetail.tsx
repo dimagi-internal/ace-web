@@ -10,7 +10,6 @@ import type {
 } from "@/api/simulations";
 import { cn } from "@/lib/utils";
 
-import { ProvenanceBadge } from "./ProvenanceBadge";
 import { ProvenanceText } from "./ProvenanceText";
 import { SimLinkRow } from "./SimLinkRow";
 import { changesForFrame, type FrameChange } from "./timeline";
@@ -122,7 +121,6 @@ function ChangeList({ changes }: { changes: readonly FrameChange[] }) {
             <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{c.at_label}</span>
           )}
           <span className="min-w-0 flex-1 break-words">{c.text}</span>
-          <ProvenanceBadge value={c.provenance} />
         </li>
       ))}
     </ul>
@@ -172,7 +170,7 @@ function FrameDetail({
                     <span className="truncate">{p.title}</span>
                     {p.source && <span className="truncate text-[11px] text-muted-foreground">{p.source}</span>}
                   </span>
-                  {!p.source && <ProvenanceBadge value={p.provenance} />}
+
                 </button>
               </li>
             ))}
@@ -215,19 +213,19 @@ function PanelDetail({
       </button>
       <div className="mt-1 flex min-w-0 items-start gap-2">
         <h2 className="min-w-0 flex-1 break-words text-base font-semibold">{panel.title}</h2>
-        {!panel.source && <ProvenanceBadge value={panel.provenance} />}
+
       </div>
       {panel.caption && <p className="mt-1 break-words text-sm">{panel.caption}</p>}
 
-      <Section title="Where this comes from">
-        {panel.source && <ProvenanceText panel={panel} className="break-words font-medium" />}
-        {(panel.provenance_note || !panel.source) && (
-          <p className="break-words">{panel.provenance_note || NOT_RECORDED}</p>
-        )}
-        {panel.capture_note && (
-          <p className="mt-1 break-words text-xs text-muted-foreground">{panel.capture_note}</p>
-        )}
-      </Section>
+      {(panel.source || panel.provenance_note || panel.capture_note) && (
+        <Section title="Where this comes from">
+          <ProvenanceText panel={panel} className="break-words font-medium" />
+          {panel.provenance_note && <p className="break-words">{panel.provenance_note}</p>}
+          {panel.capture_note && (
+            <p className="mt-1 break-words text-xs text-muted-foreground">{panel.capture_note}</p>
+          )}
+        </Section>
+      )}
 
       <Section title="Saved copy" testid="sim-snapshot">
         {snap ? (

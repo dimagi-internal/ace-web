@@ -52,9 +52,8 @@ export function PanelCard({
           ) : (
             <h3 className="truncate text-sm font-semibold" title={panel.title}>{panel.title}</h3>
           )}
-          {panel.source && <ProvenanceText panel={panel} />}
+          <ProvenanceText panel={panel} />
         </div>
-        {!panel.source && <ProvenanceText panel={panel} />}
       </header>
 
       <div className="bg-muted/30">
