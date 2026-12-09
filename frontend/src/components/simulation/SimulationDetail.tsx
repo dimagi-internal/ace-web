@@ -224,9 +224,9 @@ function PanelDetail({
         {(panel.provenance_note || !panel.source) && (
           <p className="break-words">{panel.provenance_note || NOT_RECORDED}</p>
         )}
-        <p className="mt-1 break-words text-xs text-muted-foreground">
-          Capture note: {panel.capture_note || NOT_RECORDED}
-        </p>
+        {panel.capture_note && (
+          <p className="mt-1 break-words text-xs text-muted-foreground">{panel.capture_note}</p>
+        )}
       </Section>
 
       <Section title="Saved copy" testid="sim-snapshot">

@@ -3,7 +3,14 @@ import { ExternalLink } from "lucide-react";
 import type { LinkStatus, SimulationLink } from "@/api/simulations";
 import { cn } from "@/lib/utils";
 
-import { ProvenanceBadge } from "./ProvenanceBadge";
+import { realTime } from "./SimulationDetail";
+
+/** What a link shows, in words rather than a badge (Jon, 2026-12-09). */
+const PROVENANCE_WORDS: Record<string, string> = {
+  real: "real",
+  synthetic: "synthetic data",
+  simulated: "simulated data",
+};
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   ok: {
@@ -54,7 +61,9 @@ export function SimLinkRow({ link }: { link: SimulationLink }) {
           <span className="min-w-0 break-words">{link.label}</span>
         </a>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          <ProvenanceBadge value={link.provenance} />
+          <span data-provenance={link.provenance} className="text-[10px] text-muted-foreground">
+            {PROVENANCE_WORDS[link.provenance] ?? "no label"}
+          </span>
           <LinkStatusChip status={link.status} />
         </span>
       </div>
@@ -63,7 +72,7 @@ export function SimLinkRow({ link }: { link: SimulationLink }) {
       </p>
       {link.note && <p className="mt-0.5 break-words text-muted-foreground">{link.note}</p>}
       {link.checked_at && (
-        <p className="mt-0.5 text-[10px] text-muted-foreground/80">Checked {link.checked_at}</p>
+        <p className="mt-0.5 text-[10px] text-muted-foreground/80">Checked {realTime(link.checked_at)}</p>
       )}
     </li>
   );
