@@ -174,7 +174,8 @@ def _snapshot(raw: object) -> dict | None:
 
 def _manage_links(raw: object) -> list[dict]:
     """``[{label, url, access}]``: where a person does or watches this step's work (Connect's
-    work-area, assignment and visits pages; the Labs monitor run). Only http(s) links with a label."""
+    work-area, assignment and visits pages; the Labs monitor run). Only http(s) links with a
+    label."""
     if not isinstance(raw, list):
         return []
     out = []
