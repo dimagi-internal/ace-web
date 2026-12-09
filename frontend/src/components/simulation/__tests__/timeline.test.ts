@@ -36,3 +36,23 @@ describe("simulation timeline", () => {
     expect(clampFrame(1, 0)).toBe(0);
   });
 });
+
+describe("steps that share a day", () => {
+  it("are spaced evenly so no tick hides another", async () => {
+    const { frameTicks } = await import("../timeline");
+    const { SIM } = await import("./fixture");
+    const sim = { ...SIM, frames: SIM.frames.map((f, i) => ({ ...f, day: i === 2 ? 10 : 1 })) };
+    const pcts = frameTicks(sim).map((t) => t.pct);
+    expect(new Set(pcts).size).toBe(pcts.length);
+    expect(pcts).toEqual([0, 50, 100]);
+  });
+});
+
+describe("realTime", () => {
+  it("reads an ISO time as a date and UTC clock time", async () => {
+    const { realTime } = await import("../SimulationDetail");
+    expect(realTime("2026-12-09T12:50:05.716000+00:00")).toBe("9 Dec 2026, 12:50 UTC");
+    expect(realTime("not a time")).toBe("not a time");
+    expect(realTime(null)).toBe("");
+  });
+});

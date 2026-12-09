@@ -155,7 +155,6 @@ function FrameDetail({
         Step {frame.index + 1} · {frame.as_of_label}
       </p>
       <h2 className="mt-1 break-words text-base font-semibold">{frame.label}</h2>
-      {frame.summary && <p className="mt-1 break-words text-sm">{frame.summary}</p>}
       {frame.numbers.length > 0 && (
         <Section title="Numbers"><Numbers numbers={frame.numbers} /></Section>
       )}
@@ -183,7 +182,7 @@ function FrameDetail({
         )}
       </Section>
       {frame.taken_at && (
-        <p className="mt-4 text-[11px] text-muted-foreground">Captured {frame.taken_at} (real time)</p>
+        <p className="mt-4 text-[11px] text-muted-foreground">Captured {realTime(frame.taken_at)}</p>
       )}
       <Section title="Link to this step">
         <Permalink url={selfUrl} label="This step in the workbench" />
@@ -244,7 +243,7 @@ function PanelDetail({
             )}
             <span className="text-xs text-muted-foreground">
               A Labs saved run: the page exactly as it stood at this step · taken{" "}
-              {snap.taken_at ?? frame.taken_at ?? "at a time not recorded"}
+              {realTime(snap.taken_at ?? frame.taken_at) || "at a time not recorded"}
             </span>
           </div>
         ) : (
@@ -274,7 +273,7 @@ function PanelDetail({
           )}
         </div>
         {panel.captured_at && (
-          <p className="mt-1 text-[11px] text-muted-foreground">Captured {panel.captured_at}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">Captured {realTime(panel.captured_at)}</p>
         )}
         {panel.phone_image_url && panel.image_url && (
           <a href={panel.phone_image_url} target="_blank" rel="noreferrer"
@@ -397,4 +396,14 @@ function AllLinks({ sim }: { sim: Simulation }) {
       ))}
     </div>
   );
+}
+
+/** A real capture time, readably: "9 Dec 2026, 12:50 UTC". An unparseable value is shown as written. */
+export function realTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  return `${date}, ${time} UTC`;
 }
