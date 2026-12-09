@@ -217,6 +217,11 @@ Resources:
               Value: "Agent-Ace"
             - Name: AWS_REGION
               Value: "us-east-1"
+            # Simulation captures (apps/opps/simulation_store.py): the labs media
+            # bucket, under media/ — the task role's Get/Put grant is
+            # connect-labs infra/labs-media.yml. Browsers fetch them by presigned URL.
+            - Name: SIMULATION_ASSETS_BUCKET
+              Value: "labs-jj-exports-dev-858923557655-us-east-1-an"
             # Outbound email (invite links) through SES's API as the task role.
             # labs-jj-ecs-task-role already holds ses:SendEmail on the
             # labs.connect.dimagi.com identity + labs-jj-email configuration set

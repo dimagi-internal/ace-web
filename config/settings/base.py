@@ -467,3 +467,12 @@ LOGGING = {
         "level": env("ACE_LOG_LEVEL", default="INFO"),
     },
 }
+
+# Simulations: captures live in object storage, rows in Postgres
+# (docs/specs/2026-12-09-simulation-first-class-storage.md). In AWS this is the
+# labs media bucket — private; labs-jj-ecs-task-role (ace-web's task role too)
+# holds s3:GetObject/PutObject on media/* (connect-labs infra/labs-media.yml).
+# Unset → Django default storage, served through ace-web (dev, tests).
+SIMULATION_ASSETS_BUCKET = env("SIMULATION_ASSETS_BUCKET", default="")
+SIMULATION_ASSETS_PREFIX = env("SIMULATION_ASSETS_PREFIX", default="media/ace-web/simulations")
+AWS_REGION = env("AWS_REGION", default="us-east-1")

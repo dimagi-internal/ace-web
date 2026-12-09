@@ -93,3 +93,71 @@ class ArchivedRun(models.Model):
         db_table = "opp_archived_runs"
         unique_together = [("workspace", "opp_slug", "run_id")]
         ordering = ["-archived_at"]
+
+
+class Simulation(models.Model):
+    """A time-based simulation, stored first-class (no Drive read on view).
+
+    ``payload`` is the viewer payload ``apps.opps.simulations.build_simulation``
+    produces, minus the per-step rows (``SimulationStep``), with every capture
+    reference written as an ``asset:<key>`` token that the read path turns into
+    a URL. Drive stays the authoring export ACE writes; ``POST .../sync``
+    copies it here. Spec: docs/specs/2026-12-09-simulation-first-class-storage.md
+    """
+
+    workspace = models.ForeignKey(
+        "ace_workspaces.Workspace", on_delete=models.CASCADE, related_name="simulations")
+    opp_slug = models.CharField(max_length=64)
+    sim_id = models.CharField(max_length=128)
+    title = models.CharField(max_length=300, blank=True, default="")
+    payload = models.JSONField(default=dict)
+    source_folder_id = models.CharField(max_length=128, blank=True, default="")
+    source_updated_at = models.CharField(max_length=64, blank=True, default="")
+    synced_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "opp_simulations"
+        unique_together = [("workspace", "opp_slug", "sim_id")]
+        indexes = [models.Index(fields=["workspace", "sim_id"])]
+
+    def __str__(self):
+        return f"{self.workspace_id}/{self.opp_slug}/{self.sim_id}"
+
+
+class SimulationStep(models.Model):
+    """One step (frame) of a stored simulation: its time, label, panels,
+    gallery, links and numbers, as the viewer reads them."""
+
+    simulation = models.ForeignKey(Simulation, on_delete=models.CASCADE, related_name="steps")
+    index = models.PositiveIntegerField()
+    dir = models.CharField(max_length=200)
+    label = models.CharField(max_length=500, blank=True, default="")
+    day = models.IntegerField(null=True, blank=True)
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        db_table = "opp_simulation_steps"
+        unique_together = [("simulation", "index")]
+        ordering = ["index"]
+
+
+class SimulationAsset(models.Model):
+    """A capture (image, panel JSON) in object storage. ``key`` is content
+    addressed (sha256), so an object never changes and is served with a
+    one-year immutable cache header. ``drive_file_id`` + ``drive_modified``
+    let a re-sync skip files it already holds."""
+
+    simulation = models.ForeignKey(Simulation, on_delete=models.CASCADE, related_name="assets")
+    key = models.CharField(max_length=300)
+    name = models.CharField(max_length=300, blank=True, default="")
+    content_type = models.CharField(max_length=100, default="application/octet-stream")
+    size = models.BigIntegerField(default=0)
+    drive_file_id = models.CharField(max_length=128, blank=True, default="")
+    drive_modified = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        db_table = "opp_simulation_assets"
+        # One row per Drive file; two files with the same bytes share a key.
+        unique_together = [("simulation", "drive_file_id")]
+        indexes = [models.Index(fields=["simulation", "key"])]

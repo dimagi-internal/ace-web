@@ -4,6 +4,12 @@
     GET /w/{workspace_slug}/simulations/{sim_id}                simulation + frames + events
     GET /w/{workspace_slug}/simulations/{sim_id}/frames/{n}     one frame's panels
     GET /w/{workspace_slug}/simulations/{sim_id}/files/{file_id}  a capture (Drive proxy)
+    GET /w/{workspace_slug}/simulations/{sim_id}/assets/{name}    a stored capture (dev/test)
+    POST /w/{workspace_slug}/simulations/{sim_id}/sync          copy Drive → ace-web storage
+
+A synced simulation (docs/specs/2026-12-09-simulation-first-class-storage.md)
+is read from Postgres, its captures from object storage; one never synced still
+reads from Drive.
 
 Spec: docs/specs/2026-12-08-time-based-simulation-design.md. Members only
 (``resolve_workspace_for_member``), like every other opp read. Tagged
@@ -22,13 +28,15 @@ from apps.api.deps import resolve_workspace_for_member
 from apps.api.errors import TYPE_NOT_FOUND, ProblemError
 from apps.api.etag import compute_etag, maybe_not_modified
 
+from . import simulation_store as store
 from . import simulations as sims
 
 router = Router(auth=session_auth, tags=["opps"])
 
 
-def _drive(workspace):
-    """(cached drive client, ACE root id), or a 404 when Drive isn't set up."""
+def _drive(workspace, *, fresh: bool = False):
+    """(drive client, ACE root id), or a 404 when Drive isn't set up. ``fresh``
+    bypasses the read cache (a sync must see the latest modified times)."""
     from apps.opps import access
     from apps.opps.drive_cache import CachedDriveClient
     from apps.opps.drive_client import get_drive_client
@@ -42,11 +50,14 @@ def _drive(workspace):
     except ServiceAccountNotFound as exc:
         raise ProblemError(404, "Drive is not configured", type_=TYPE_NOT_FOUND,
                            detail=str(exc)) from exc
-    return CachedDriveClient(inner, bypass=False), root
+    return CachedDriveClient(inner, bypass=fresh), root
 
 
 def list_simulation_cards(workspace, opp: str | None = None) -> list[dict]:
-    """Monkeypatch target for tests."""
+    """Stored simulations; Drive only when none have been synced for this scope."""
+    stored_cards = store.list_stored(workspace, opp=opp)
+    if stored_cards:
+        return stored_cards
     drive, root = _drive(workspace)
     return sims.list_simulations(drive, root, opp=opp)
 
@@ -60,8 +71,23 @@ def _opp_display_name(workspace, opp_slug: str) -> str | None:
             .values_list("display_name", flat=True).first()) or None
 
 
+def _prefix() -> str:
+    from django.conf import settings as dj_settings
+
+    return (getattr(dj_settings, "FORCE_SCRIPT_NAME", "") or "").rstrip("/")
+
+
 def load_simulation(workspace, sim_id: str, opp: str | None = None) -> dict | None:
-    """The viewer payload, or None. Monkeypatch target for tests."""
+    """The viewer payload, or None: from storage when synced, else Drive."""
+    row = store.stored(workspace, sim_id, opp=opp)
+    if row is not None:
+        base = f"{_prefix()}/api/w/{workspace.slug}/simulations/{quote(sim_id)}/assets/"
+        suffix = f"?opp={quote(row.opp_slug)}"
+        payload = store.build_payload(
+            row, lambda key: f"{base}{quote(key.rsplit('/', 1)[-1])}{suffix}")
+        payload["opp_display_name"] = _opp_display_name(workspace, payload.get("opp") or "")
+        payload["storage"] = "ace-web"
+        return payload
     drive, root = _drive(workspace)
     try:
         sim = sims.find_simulation(drive, root, sim_id, opp=opp)
@@ -74,6 +100,7 @@ def load_simulation(workspace, sim_id: str, opp: str | None = None) -> dict | No
     except sims.SimulationNotFound:
         return None
     payload["opp_display_name"] = _opp_display_name(workspace, payload["opp"])
+    payload["storage"] = "drive"
     return payload
 
 
@@ -162,3 +189,46 @@ def get_simulation_file(
     # Captures are frozen once written; a re-capture gets a new file id.
     response["Cache-Control"] = "private, max-age=3600"
     return response
+
+
+@router.get("/{sim_id}/assets/{name}", summary="A stored simulation capture")
+def get_simulation_asset(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    sim_id: Annotated[str, Path()],
+    name: Annotated[str, Path()],
+    opp: str | None = None,
+) -> HttpResponse:
+    """A capture held in ace-web storage, for stores without direct URLs
+    (dev/test). Only assets recorded against THIS simulation resolve."""
+    workspace = resolve_workspace_for_member(request, workspace_slug)
+    row = store.stored(workspace, sim_id, opp=opp)
+    asset = row.assets.filter(key__endswith=f"/{name}").first() if row else None
+    if asset is None:
+        raise ProblemError(404, "File not found in this simulation", type_=TYPE_NOT_FOUND)
+    body, ctype, fname = store.asset_bytes(row, asset.key)
+    response = HttpResponse(body, content_type=ctype)
+    response["X-Artifact-Name"] = quote(fname)
+    response["Cache-Control"] = "private, max-age=31536000, immutable"
+    return response
+
+
+@router.post("/{sim_id}/sync", response={200: dict}, summary="Store a simulation in ace-web")
+def sync_simulation(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    sim_id: Annotated[str, Path()],
+    opp: str | None = None,
+) -> HttpResponse:
+    """Copy the simulation ACE wrote to Drive into ace-web's own storage
+    (Postgres + object storage). Idempotent; re-run after every capture.
+    Needs ``content.write`` in the workspace."""
+    from apps.api.deps import resolve_workspace_for
+
+    workspace = resolve_workspace_for(request, workspace_slug, "content.write")
+    drive, root = _drive(workspace, fresh=True)
+    try:
+        row, report = store.sync_from_drive(workspace, drive, root, sim_id, opp=opp or None)
+    except sims.SimulationNotFound as exc:
+        raise ProblemError(404, "Simulation not found", type_=TYPE_NOT_FOUND) from exc
+    return JsonResponse({"id": row.sim_id, "opp": row.opp_slug, **report})

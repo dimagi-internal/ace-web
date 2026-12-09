@@ -371,3 +371,135 @@ def test_api_unknown_simulation_404s(api):
 def test_api_requires_login(db):
     r = Client().get("/api/w/test-workspace/simulations")
     assert r.status_code in (401, 403)
+
+
+# --- First-class storage (docs/specs/2026-12-09-simulation-first-class-storage.md) ---
+
+
+@pytest.fixture
+def stored_api(api, settings, tmp_path):
+    settings.SIMULATION_ASSETS_BUCKET = ""
+    settings.MEDIA_ROOT = str(tmp_path)
+    return api
+
+
+def test_sync_copies_the_simulation_and_the_view_never_touches_drive(stored_api, monkeypatch):
+    from apps.opps.models import Simulation, SimulationAsset
+
+    client, drive = stored_api
+    before = client.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()
+    assert before["storage"] == "drive"
+
+    r = client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    assert r.status_code == 200, r.content
+    report = r.json()
+    # Three captures copied; study.png and study.phone.png share bytes, so two objects.
+    assert report["steps"] == 2 and report["uploaded"] == 3 and report["assets"] == 2
+    sim = Simulation.objects.get(sim_id="rutf-followup-4wk")
+    assert sim.steps.count() == 2
+    # Content addressed: study.png and study.phone.png have the same bytes → one object.
+    assert {a.key.rsplit(".", 1)[-1] for a in SimulationAsset.objects.all()} == {"png", "json"}
+
+    # From here on Drive is never read for this simulation.
+    def boom(*a, **k):
+        raise AssertionError("Drive was read")
+    monkeypatch.setattr("apps.opps.drive_client.get_drive_client", boom)
+    after = client.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()
+    assert after["storage"] == "ace-web"
+    strip = lambda p: {k: v for k, v in p.items() if k not in ("storage",)}  # noqa: E731
+    # Same viewer payload, except where the captures come from.
+    f_before, f_after = before["frames"][0], after["frames"][0]
+    assert f_after["label"] == f_before["label"]
+    assert [p["title"] for p in f_after["panels"]] == [p["title"] for p in f_before["panels"]]
+    assert after["events"] == before["events"] and after["period_days"] == before["period_days"]
+    assert strip(after).keys() == strip(before).keys()
+    img = f_after["panels"][0]["image_url"]
+    assert "/assets/" in img and f_after["panels"][1]["image_url"] is None
+    r = client.get(img[img.index("/api/"):])
+    assert r.status_code == 200 and r.content == PNG and r["Content-Type"] == "image/png"
+    assert "immutable" in r["Cache-Control"]
+    assert client.get("/api/w/test-workspace/simulations/rutf-followup-4wk/frames/1").json()[
+        "events"][0]["text"] == "4 firms responded"
+    cards = client.get("/api/w/test-workspace/simulations").json()["simulations"]
+    assert [c["id"] for c in cards] == ["rutf-followup-4wk"]
+    assert cards[0]["frame_count"] == 2
+
+
+def test_resync_skips_unchanged_captures(stored_api):
+    client, drive = stored_api
+    base = "ACE/rutf-followup-survey/simulations/rutf-followup-4wk/frames/00-setup/"
+    for name in ("study.png", "study.phone.png", "study.json"):
+        drive.set_modified_time(base + name, "2026-12-09T10:00:00Z")
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    again = client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync").json()
+    assert again["uploaded"] == 0 and again["assets"] == 2
+    # A capture that changed in Drive is copied again.
+    drive.set_modified_time(base + "study.png", "2026-12-09T11:00:00Z")
+    third = client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync").json()
+    assert third["uploaded"] == 1
+
+
+def test_an_asset_resolves_only_inside_its_own_simulation(stored_api):
+    client, _ = stored_api
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    client.post("/api/w/test-workspace/simulations/v2-sim/sync")
+    v2 = client.get("/api/w/test-workspace/simulations/v2-sim").json()
+    name = v2["frames"][0]["gallery"][0]["image_url"].split("/assets/")[1].split("?")[0]
+    assert client.get(f"/api/w/test-workspace/simulations/v2-sim/assets/{name}").status_code == 200
+    r = client.get(f"/api/w/test-workspace/simulations/rutf-followup-4wk/assets/{name}")
+    assert r.status_code == 404
+
+
+def test_sync_of_an_unknown_simulation_404s(stored_api):
+    client, _ = stored_api
+    assert client.post("/api/w/test-workspace/simulations/nope/sync").status_code == 404
+
+
+def test_sync_needs_write_access(stored_api, monkeypatch):
+    client, _ = stored_api
+    monkeypatch.setattr("apps.workspaces.permissions.can", lambda *a, **k: False)
+    r = client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    assert r.status_code == 403
+
+
+def test_s3_store_uploads_immutable_and_reuses_a_signed_url(monkeypatch):
+    from apps.opps import simulation_store as store
+
+    calls = {"put": [], "sign": 0}
+
+    class FakeS3:
+        def put_object(self, **kw):
+            calls["put"].append(kw)
+
+        def generate_presigned_url(self, op, Params, ExpiresIn):
+            calls["sign"] += 1
+            return f"https://bucket.s3.amazonaws.com/{Params['Key']}?sig={calls['sign']}"
+
+    import boto3
+    monkeypatch.setattr(boto3, "client", lambda *a, **k: FakeS3())
+    s3 = store.S3AssetStore("b")
+    s3.put("media/ace-web/simulations/abc.png", b"x", "image/png")
+    assert calls["put"][0]["CacheControl"] == "public, max-age=31536000, immutable"
+    assert calls["put"][0]["ContentType"] == "image/png"
+    # The same URL comes back on a reload, so the browser's cache hits.
+    key = "media/ace-web/simulations/abc.png"
+    u1, u2 = s3.url(key), s3.url(key)
+    assert u1 == u2 and calls["sign"] == 1
+
+
+def test_images_go_direct_to_s3_but_panel_json_stays_same_origin(stored_api, monkeypatch):
+    from apps.opps import simulation_store as store
+
+    client, _ = stored_api
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+
+    class Signed(store.DjangoStorageAssetStore):
+        def url(self, key):
+            return f"https://bucket.s3.amazonaws.com/{key}?sig=1"
+    monkeypatch.setattr(store, "get_store", lambda: Signed())
+    panel = client.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()[
+        "frames"][0]["panels"][0]
+    assert panel["image_url"].startswith("https://bucket.s3.amazonaws.com/")
+    assert "/api/w/test-workspace/simulations/rutf-followup-4wk/assets/" in panel["data_url"]
+    r = client.get(panel["data_url"][panel["data_url"].index("/api/"):])
+    assert r.status_code == 200 and r.json() == {"n": 605}

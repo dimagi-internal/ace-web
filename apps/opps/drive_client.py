@@ -506,6 +506,13 @@ class GoogleDriveClient(DriveClient):
                     out[file_id] = text
         return out
 
+    def get_binary_threadsafe(self, file_id: str) -> bytes:
+        """``get_binary`` with a per-thread transport, so callers may fan out
+        across a thread pool (the simulation store's Drive sync)."""
+        content = self._service.files().get_media(fileId=file_id).execute(
+            http=self._thread_http())
+        return content if isinstance(content, bytes) else content.encode("utf-8")
+
     def _get_content_threadsafe(self, file_id: str, mime_type: str) -> str:
         """get_content's read path, but with a per-thread transport."""
         http = self._thread_http()
