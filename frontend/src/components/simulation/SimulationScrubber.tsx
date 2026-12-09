@@ -63,7 +63,7 @@ export function SimulationScrubber({ sim, current, playing, onPick, onToggle }: 
             <RotateCcw className="size-4" />
           </Button>
           <Button size="icon" variant="ghost" onClick={() => onPick(current - 1)} disabled={atStart}
-            title="Previous frame (←)" aria-label="Previous frame">
+            title="Previous step (←)" aria-label="Previous step">
             <ChevronLeft className="size-4" />
           </Button>
           <Button size="sm" variant="secondary" onClick={onToggle} className="w-20"
@@ -75,12 +75,12 @@ export function SimulationScrubber({ sim, current, playing, onPick, onToggle }: 
             )}
           </Button>
           <Button size="icon" variant="ghost" onClick={() => onPick(current + 1)} disabled={atEnd}
-            title="Next frame (→)" aria-label="Next frame">
+            title="Next step (→)" aria-label="Next step">
             <ChevronRight className="size-4" />
           </Button>
         </div>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          Frame {current + 1} of {total}
+          Step {current + 1} of {total}
         </span>
         {frame && (
           <p className="min-w-0 basis-full text-sm sm:basis-0 sm:flex-1">

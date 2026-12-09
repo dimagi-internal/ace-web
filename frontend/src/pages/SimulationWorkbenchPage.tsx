@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Clock } from "lucide-react";
 
@@ -6,7 +6,6 @@ import { fetchSimulation, simulationPath, type Simulation } from "@/api/simulati
 import { ErrorState, LoadingSpinner } from "@/components/opps/LoadingStates";
 import { FramePicker, FrameRail } from "@/components/simulation/FrameRail";
 import { PanelCard } from "@/components/simulation/PanelCard";
-import { PROVENANCE_HELP, ProvenanceBadge } from "@/components/simulation/ProvenanceBadge";
 import { SimulationDetail } from "@/components/simulation/SimulationDetail";
 import { SimulationScrubber } from "@/components/simulation/SimulationScrubber";
 import { clampFrame } from "@/components/simulation/timeline";
@@ -106,7 +105,6 @@ export default function SimulationWorkbenchPage() {
     window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }, []);
 
-  const phonePanels = useMemo(() => frame?.panels.filter((p) => p.phone_image_url) ?? [], [frame]);
 
   if (state.kind === "loading") return <LoadingSpinner label="Loading the simulation…" />;
   if (state.kind === "error") return <ErrorState message={state.message} />;
@@ -132,7 +130,7 @@ export default function SimulationWorkbenchPage() {
         </span>
         <h1 className="min-w-0 basis-full break-words font-semibold sm:basis-auto">{sim.title}</h1>
         <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-          {sim.period.weeks ? `${sim.period.weeks} weeks, simulated` : "Period not recorded"}
+          {sim.period.weeks ? `${sim.period.weeks} weeks · ${total} steps` : `${total} steps`}
         </span>
         <span className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs text-foreground"
           data-testid="sim-header-asof">
@@ -143,17 +141,14 @@ export default function SimulationWorkbenchPage() {
           All simulations
         </Link>
       </div>
-      <details className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground sm:px-4">
-        <summary className="cursor-pointer select-none">About this simulation and its labels</summary>
-        {sim.summary && <p className="mt-1 max-w-4xl break-words text-sm text-foreground">{sim.summary}</p>}
-        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1" aria-label="Provenance key">
-          {(["real", "synthetic", "simulated"] as const).map((p) => (
-            <li key={p} className="flex items-center gap-1.5">
-              <ProvenanceBadge value={p} /> {PROVENANCE_HELP[p]}
-            </li>
-          ))}
-        </ul>
-      </details>
+      {/* One banner: the whole page is a simulation, so no date or panel repeats it. */}
+      <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-foreground sm:px-4"
+        data-testid="sim-banner" role="note">
+        <p className="max-w-5xl break-words">
+          <span className="font-semibold">This is a simulation. </span>
+          {sim.banner || "The days are simulated. Each panel says what it shows and where its data came from."}
+        </p>
+      </div>
 
       <div className="border-b border-border px-3 py-2 sm:px-4">
         <SimulationScrubber sim={sim} current={current} playing={playing} onPick={pick} onToggle={toggle} />
@@ -165,15 +160,15 @@ export default function SimulationWorkbenchPage() {
 
       <div className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden"
         data-testid="sim-columns">
-        <aside aria-label="Frames" data-testid="sim-rail-column"
+        <aside aria-label="Steps" data-testid="sim-rail-column"
           className="hidden w-[300px] shrink-0 overflow-y-auto border-r border-border bg-background p-4 lg:block">
           <FrameRail sim={sim} current={current} onPick={pick} />
         </aside>
 
-        <section className="min-w-0 flex-1 lg:overflow-y-auto" aria-label="Frame">
+        <section className="min-w-0 flex-1 lg:overflow-y-auto" aria-label="Step">
           <header className="border-b border-border bg-card/30 px-3 py-3 sm:px-6">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Frame {current + 1} of {total} · {frame.as_of_label}
+              Step {current + 1} of {total} · {frame.as_of_label}
             </p>
             <h2 className="mt-1 break-words text-lg font-semibold">{frame.label}</h2>
             {frame.summary && <p className="mt-1 max-w-3xl break-words text-sm">{frame.summary}</p>}
@@ -192,7 +187,7 @@ export default function SimulationWorkbenchPage() {
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2"
               data-testid="sim-panel-grid">
               {frame.panels.length === 0 && (
-                <p className="text-sm text-muted-foreground">This frame has no panels.</p>
+                <p className="text-sm text-muted-foreground">This step has no panels.</p>
               )}
               {frame.panels.map((p) => (
                 <PanelCard key={p.surface + p.title} panel={p} highlight={p.surface === panel?.surface}
@@ -203,26 +198,6 @@ export default function SimulationWorkbenchPage() {
                   }} />
               ))}
             </div>
-            {phonePanels.length > 0 && (
-              <aside className="hidden w-[220px] shrink-0 2xl:block" aria-label="Phone captures">
-                <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  At phone width
-                </h3>
-                <div className="flex flex-col gap-3">
-                  {phonePanels.map((p) => (
-                    <button key={p.surface} type="button" onClick={() => select({ panel: p.surface })}
-                      className="overflow-hidden rounded-md border bg-card text-left hover:border-primary/60">
-                      <img src={p.phone_image_url ?? undefined} alt={`${p.title} at phone width`}
-                        loading="lazy" className="block h-auto w-full" />
-                      <span className="flex items-center justify-between gap-2 px-2 py-1 text-xs">
-                        <span className="truncate">{p.title}</span>
-                        <ProvenanceBadge value={p.provenance} />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </aside>
-            )}
           </div>
         </section>
 

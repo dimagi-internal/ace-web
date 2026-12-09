@@ -3,7 +3,7 @@ import { ExternalLink, FileJson, Smartphone } from "lucide-react";
 import type { SimulationPanel } from "@/api/simulations";
 import { cn } from "@/lib/utils";
 
-import { ProvenanceBadge } from "./ProvenanceBadge";
+import { ProvenanceText } from "./ProvenanceText";
 
 /**
  * One surface as it looked at one frame. On a phone-width screen the 390px
@@ -52,8 +52,9 @@ export function PanelCard({
           ) : (
             <h3 className="truncate text-sm font-semibold" title={panel.title}>{panel.title}</h3>
           )}
+          {panel.source && <ProvenanceText panel={panel} />}
         </div>
-        <ProvenanceBadge value={panel.provenance} />
+        {!panel.source && <ProvenanceText panel={panel} />}
       </header>
 
       <div className="bg-muted/30">
@@ -68,7 +69,7 @@ export function PanelCard({
             {phone && (
               <Img link={!onSelect} href={phone} className={cn("block", desktop && "sm:hidden")}>
                 <img src={phone} alt={`${panel.title} (phone capture)`} loading="lazy"
-                  className="mx-auto block h-auto w-full max-w-[390px]" />
+                  className="mx-auto block h-auto w-full max-w-[320px]" />
               </Img>
             )}
           </>

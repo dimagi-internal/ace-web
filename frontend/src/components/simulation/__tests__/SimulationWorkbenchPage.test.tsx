@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SIM } from "./fixture";
+import { SIM, panel } from "./fixture";
 
 vi.mock("@/api/simulations", async (orig) => ({
   ...(await orig<typeof import("@/api/simulations")>()),
@@ -64,6 +64,32 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(detail).getByTestId("sim-changed").textContent).toContain("Monitor switched on");
   });
 
+  it("reads as steps: a banner, a rail of titles with no bullets, provenance in words", async () => {
+    const { fetchSimulation } = await import("@/api/simulations");
+    vi.mocked(fetchSimulation).mockResolvedValueOnce({
+      ...SIM,
+      banner: "ACE played this study forward over 33 days.",
+      frames: SIM.frames.map((f) => ({
+        ...f,
+        panels: [panel({ source: "Real Labs page · simulated data (ACE generated the firm responses)" })],
+      })),
+    });
+    renderAt(`${BASE}?frame=1`);
+    await screen.findByTestId("sim-workbench");
+    expect(screen.getByTestId("sim-banner").textContent).toContain("This is a simulation.");
+    expect(screen.getByTestId("sim-banner").textContent).toContain("33 days");
+    // The rail is the step titles: no event bullets under the current step.
+    expect(screen.queryByTestId("sim-rail-events")).toBeNull();
+    expect(screen.getByText("Step 2 of 3")).toBeTruthy();
+    // Provenance is a sentence, not a badge.
+    const card = within(screen.getByTestId("sim-panel-grid")).getByTestId("sim-panel");
+    expect(within(card).getByTestId("sim-source").textContent).toBe(
+      "Real Labs page · simulated data (ACE generated the firm responses)");
+    expect(within(card).queryByText("SIMULATED")).toBeNull();
+    // No "At phone width" column of copies.
+    expect(screen.queryByLabelText("Phone captures")).toBeNull();
+  });
+
   it("selecting a rail frame updates the query string by replace", async () => {
     renderAt(`${BASE}?frame=1&panel=monitor`);
     await screen.findByTestId("sim-workbench");
@@ -82,7 +108,7 @@ describe("SimulationWorkbenchPage", () => {
     const snap = within(detail).getByTestId("sim-snapshot");
     const snapLink = within(snap).getByRole("link", { name: /Saved run 1000123/ });
     expect(snapLink.getAttribute("href")).toBe("https://labs.example/workflow/77/?run=1000123");
-    expect(snap.textContent).toContain("Labs workflow saved run");
+    expect(snap.textContent).toContain("Labs saved run");
 
     const live = within(detail).getByTestId("sim-live-links");
     const row = within(live).getByTestId("sim-link");
@@ -91,12 +117,11 @@ describe("SimulationWorkbenchPage", () => {
     expect(row.querySelector("[data-link-status]")?.getAttribute("data-link-status")).toBe("login_required");
     expect(row.textContent).toContain("Access: Labs users in program 10242");
 
-    // Only this surface's changes; the rest of the frame is one click away.
+    // Only this surface's changes.
     const changed = within(detail).getByTestId("sim-changed");
     expect(changed.textContent).toContain("Monitor configured");
     expect(changed.textContent).toContain("Monitor switched on");
     expect(changed.textContent).not.toContain("4 firms responded");
-    expect(changed.textContent).toContain("1 other change in this frame");
 
     // No numbers in the YAML: read from the panel's frozen data file.
     await waitFor(() => expect(within(detail).getByTestId("sim-numbers").textContent).toContain("groups.a"));
@@ -107,7 +132,7 @@ describe("SimulationWorkbenchPage", () => {
     renderAt(`${BASE}?frame=1&panel=study`);
     const detail = await screen.findByTestId("sim-panel-detail");
     const snap = within(detail).getByTestId("sim-snapshot");
-    expect(snap.textContent).toContain("shown live");
+    expect(snap.textContent).toContain("as it is now");
     expect(within(snap).queryByRole("link", { name: /saved run/i })).toBeNull();
     const self = within(detail).getByTestId("sim-permalink").getAttribute("href") ?? "";
     expect(self.endsWith(`/ace${BASE}?frame=1&panel=study`)).toBe(true);
@@ -120,7 +145,7 @@ describe("SimulationWorkbenchPage", () => {
     expect(row.querySelector("[data-provenance]")?.textContent).toBe("no label");
     expect(row.querySelector("[data-link-status]")?.textContent).toBe("status not recorded");
     expect(row.textContent).toContain("Access: not recorded");
-    expect(within(detail).getByTestId("sim-snapshot").textContent).toContain("shown live");
+    expect(within(detail).getByTestId("sim-snapshot").textContent).toContain("as it is now");
   });
 
   it("clicking a panel selects it", async () => {

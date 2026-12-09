@@ -11,6 +11,7 @@ import type {
 import { cn } from "@/lib/utils";
 
 import { ProvenanceBadge } from "./ProvenanceBadge";
+import { ProvenanceText } from "./ProvenanceText";
 import { SimLinkRow } from "./SimLinkRow";
 import { changesForFrame, type FrameChange } from "./timeline";
 
@@ -151,26 +152,28 @@ function FrameDetail({
   return (
     <div data-testid="sim-frame-detail">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Frame {frame.index + 1} · {frame.as_of_label}
+        Step {frame.index + 1} · {frame.as_of_label}
       </p>
       <h2 className="mt-1 break-words text-base font-semibold">{frame.label}</h2>
-      <Section title="Frozen at (real time)">{frame.taken_at ?? NOT_RECORDED}</Section>
-      <Section title="Numbers">
-        {frame.numbers.length ? <Numbers numbers={frame.numbers} /> : NOT_RECORDED}
-      </Section>
-      <Section title={frame.index === 0 ? "Where it starts" : "What changed since the last frame"}
-        testid="sim-changed">
-        {changes.length ? <ChangeList changes={changes} /> : <span className="text-muted-foreground">Nothing logged.</span>}
-      </Section>
-      <Section title="Panels in this frame">
+      {frame.summary && <p className="mt-1 break-words text-sm">{frame.summary}</p>}
+      {frame.numbers.length > 0 && (
+        <Section title="Numbers"><Numbers numbers={frame.numbers} /></Section>
+      )}
+      {changes.length > 0 && (
+        <Section title="What changed" testid="sim-changed"><ChangeList changes={changes} /></Section>
+      )}
+      <Section title="In this step">
         {frame.panels.length ? (
           <ul className="flex flex-col gap-1">
             {frame.panels.map((p) => (
               <li key={p.surface + p.title}>
                 <button type="button" onClick={() => onSelectPanel(p.surface)}
                   className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-accent">
-                  <span className="min-w-0 flex-1 truncate">{p.title}</span>
-                  <ProvenanceBadge value={p.provenance} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{p.title}</span>
+                    {p.source && <span className="truncate text-[11px] text-muted-foreground">{p.source}</span>}
+                  </span>
+                  {!p.source && <ProvenanceBadge value={p.provenance} />}
                 </button>
               </li>
             ))}
@@ -179,8 +182,11 @@ function FrameDetail({
           <span className="text-muted-foreground">None.</span>
         )}
       </Section>
-      <Section title="Link to this frame">
-        <Permalink url={selfUrl} label="This frame in the workbench" />
+      {frame.taken_at && (
+        <p className="mt-4 text-[11px] text-muted-foreground">Captured {frame.taken_at} (real time)</p>
+      )}
+      <Section title="Link to this step">
+        <Permalink url={selfUrl} label="This step in the workbench" />
       </Section>
     </div>
   );
@@ -200,29 +206,31 @@ function PanelDetail({
   onBackToFrame: () => void;
 }) {
   const mine = changes.filter((c) => c.surface === panel.surface);
-  const others = changes.length - mine.length;
   const snap = panel.snapshot;
 
   return (
     <div data-testid="sim-panel-detail">
       <button type="button" onClick={onBackToFrame}
         className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
-        Frame {frame.index + 1} · {frame.as_of_label}
+        Step {frame.index + 1} · {frame.as_of_label}
       </button>
       <div className="mt-1 flex min-w-0 items-start gap-2">
         <h2 className="min-w-0 flex-1 break-words text-base font-semibold">{panel.title}</h2>
-        <ProvenanceBadge value={panel.provenance} />
+        {!panel.source && <ProvenanceBadge value={panel.provenance} />}
       </div>
       {panel.caption && <p className="mt-1 break-words text-sm">{panel.caption}</p>}
 
-      <Section title="Provenance">
-        <p className="break-words">{panel.provenance_note || NOT_RECORDED}</p>
+      <Section title="Where this comes from">
+        {panel.source && <ProvenanceText panel={panel} className="break-words font-medium" />}
+        {(panel.provenance_note || !panel.source) && (
+          <p className="break-words">{panel.provenance_note || NOT_RECORDED}</p>
+        )}
         <p className="mt-1 break-words text-xs text-muted-foreground">
           Capture note: {panel.capture_note || NOT_RECORDED}
         </p>
       </Section>
 
-      <Section title="Frozen run" testid="sim-snapshot">
+      <Section title="Saved copy" testid="sim-snapshot">
         {snap ? (
           <div className="flex min-w-0 flex-col gap-1">
             {snap.url ? (
@@ -235,14 +243,14 @@ function PanelDetail({
               <p>{snap.label ?? "Saved run"}: link {NOT_RECORDED}</p>
             )}
             <span className="text-xs text-muted-foreground">
-              A Labs workflow saved run, frozen as it stood at this frame · taken{" "}
+              A Labs saved run: the page exactly as it stood at this step · taken{" "}
               {snap.taken_at ?? frame.taken_at ?? "at a time not recorded"}
             </span>
           </div>
         ) : (
           <p className="text-sm">
-            None. This panel is shown live: its links below open the real thing as it is
-            now, not as it was at this frame.
+            None kept. The links below open the real thing as it is now, not as it was at
+            this step.
           </p>
         )}
         <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
@@ -268,7 +276,7 @@ function PanelDetail({
         {panel.captured_at && (
           <p className="mt-1 text-[11px] text-muted-foreground">Captured {panel.captured_at}</p>
         )}
-        {panel.phone_image_url && (
+        {panel.phone_image_url && panel.image_url && (
           <a href={panel.phone_image_url} target="_blank" rel="noreferrer"
             className="mt-2 block w-[160px] overflow-hidden rounded-md border bg-card">
             <img src={panel.phone_image_url} alt={`${panel.title} at phone width`} loading="lazy"
@@ -295,21 +303,12 @@ function PanelDetail({
         )}
       </Section>
 
-      <Section title={frame.index === 0 ? "Where it starts" : "What changed since the last frame"}
-        testid="sim-changed">
-        {mine.length ? <ChangeList changes={mine} /> : (
-          <span className="text-muted-foreground">Nothing logged for this surface.</span>
-        )}
-        {others > 0 && (
-          <button type="button" onClick={onBackToFrame}
-            className="mt-1 block text-xs text-primary hover:underline">
-            {others} other {others === 1 ? "change" : "changes"} in this frame
-          </button>
-        )}
-      </Section>
+      {mine.length > 0 && (
+        <Section title="What changed" testid="sim-changed"><ChangeList changes={mine} /></Section>
+      )}
 
       <Section title="Link to this panel">
-        <Permalink url={selfUrl} label="This panel at this frame" />
+        <Permalink url={selfUrl} label="This panel at this step" />
       </Section>
     </div>
   );
