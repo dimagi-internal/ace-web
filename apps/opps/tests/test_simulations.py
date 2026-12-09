@@ -83,7 +83,8 @@ gallery:
     kind: csv
     preview: {columns: [id, lat, lon, extra1, extra2, extra3, extra4, extra5, extra6,
                         extra7, extra8, extra9, extra10],
-              rows: [[HH-0001, 11.8, 13.1], [HH-0002, 11.9, null]], total_rows: 86, note: "batch 1 only"}
+              rows: [[HH-0001, 11.8, 13.1], [HH-0002, 11.9, null]],
+              total_rows: 86, note: "batch 1 only"}
   - {title: "A kind the viewer does not know", kind: video}
   - {url: "https://labs.example/no-title/"}
   - {title: "Not a web link", url: "javascript:alert(1)"}
@@ -233,7 +234,8 @@ def test_build_reads_schema_v2_fields(drive):
     assert page["blocked"] == "needs a Connect login"
     assert csv["kind"] == "csv" and csv["image_url"] is None
     # A preview is a glimpse: at most 12 columns, cells as text, the true row count kept.
-    assert csv["preview"]["columns"][:3] == ["id", "lat", "lon"] and len(csv["preview"]["columns"]) == 12
+    cols = csv["preview"]["columns"]
+    assert cols[:3] == ["id", "lat", "lon"] and len(cols) == 12
     assert csv["preview"]["rows"] == [["HH-0001", "11.8", "13.1"], ["HH-0002", "11.9", ""]]
     assert csv["preview"]["total_rows"] == 86 and csv["preview"]["note"] == "batch 1 only"
     assert no_link["url"] is None  # a non-web url is never offered as a link
