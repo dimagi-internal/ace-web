@@ -152,6 +152,7 @@ function FrameDetail({
         Step {frame.index + 1} · {frame.as_of_label}
       </p>
       <h2 className="mt-1 break-words text-base font-semibold">{frame.label}</h2>
+      <ManageLinks frame={frame} />
       <RanForReal frame={frame} />
       {frame.numbers.length > 0 && (
         <Section title="Numbers"><Numbers numbers={frame.numbers} /></Section>
@@ -215,6 +216,7 @@ function PanelDetail({
 
       </div>
       {panel.caption && <p className="mt-1 break-words text-sm">{panel.caption}</p>}
+      <ManageLinks frame={frame} />
       <RanForReal frame={frame} />
 
       {panel.capture_note && (
@@ -400,6 +402,25 @@ export function realTime(iso: string | null | undefined): string {
   const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
   return `${date}, ${time} UTC`;
+}
+
+/** Where a person does or watches this step's work: Connect's management pages and the Labs
+ * monitor. Shown at the top of the step, never only in the all-links list. */
+function ManageLinks({ frame }: { frame: SimulationFrame }) {
+  const links = frame.manage_links ?? [];
+  if (!links.length) return null;
+  return (
+    <div className="mt-2 flex flex-col gap-1" data-testid="sim-manage-links">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Manage this step</p>
+      {links.map((l) => (
+        <a key={l.url} href={l.url} target="_blank" rel="noreferrer"
+          className="block min-w-0 break-words rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5 text-sm font-medium text-primary hover:bg-primary/10">
+          {l.label} ↗
+          {l.access && <span className="block text-[11px] font-normal text-muted-foreground">{l.access}</span>}
+        </a>
+      ))}
+    </div>
+  );
 }
 
 /** The one provenance line a step may carry: what genuinely ran through a real system. */

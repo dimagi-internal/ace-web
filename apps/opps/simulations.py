@@ -172,6 +172,21 @@ def _snapshot(raw: object) -> dict | None:
     }
 
 
+def _manage_links(raw: object) -> list[dict]:
+    """``[{label, url, access}]``: where a person does or watches this step's work (Connect's
+    work-area, assignment and visits pages; the Labs monitor run). Only http(s) links with a label."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for link in raw:
+        if not isinstance(link, dict):
+            continue
+        label, url = _opt_str(link.get("label")), _opt_str(link.get("url"))
+        if label and url and url.startswith(("https://", "http://")):
+            out.append({"label": label, "url": url, "access": _opt_str(link.get("access")) or ""})
+    return out
+
+
 def _changes(raw: object) -> list[dict]:
     if not isinstance(raw, list):
         return []
@@ -387,6 +402,8 @@ def build_simulation(drive, sim: SimFolder, file_url) -> dict:
             # The one provenance line a step may carry: what genuinely ran through a real
             # system ("Ran for real on 5 Dec: ..."). Absent for a step with nothing real.
             "ran_for_real": str(frame_doc.get("ran_for_real") or ""),
+            # Where a person does or watches the step's work, shown at the top of the step.
+            "manage_links": _manage_links(frame_doc.get("manage_links")),
             "taken_at": _opt_str(frame_doc.get("taken_at")),
             "numbers": _numbers(frame_doc.get("numbers")),
             "changes": _changes(frame_doc.get("changes")),

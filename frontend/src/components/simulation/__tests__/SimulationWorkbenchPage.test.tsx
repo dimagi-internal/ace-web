@@ -72,6 +72,9 @@ describe("SimulationWorkbenchPage", () => {
       frames: SIM.frames.map((f) => ({
         ...f,
         ran_for_real: f.index === 1 ? "Ran for real on 5 Dec: a test phone passed Learn through Connect." : "",
+        manage_links: f.index === 1
+          ? [{ label: "Upload and assign work areas", url: "https://connect.example/a/org/microplanning/2554/", access: "Connect org members" }]
+          : [],
         panels: [panel({ source: "Real Labs page · simulated data" })],
       })),
     });
@@ -88,6 +91,10 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(card).queryByTestId("sim-ran-for-real")).toBeNull();
     expect(within(screen.getByTestId("sim-frame-detail")).getByTestId("sim-ran-for-real").textContent).toBe(
       "Ran for real on 5 Dec: a test phone passed Learn through Connect.");
+    // The step's management pages sit at the top of its details, as links.
+    const manage = within(screen.getByTestId("sim-frame-detail")).getByTestId("sim-manage-links");
+    expect(manage.querySelector("a")?.getAttribute("href")).toBe("https://connect.example/a/org/microplanning/2554/");
+    expect(manage.textContent).toContain("Connect org members");
     // No "At phone width" column of copies.
     expect(screen.queryByLabelText("Phone captures")).toBeNull();
   });
