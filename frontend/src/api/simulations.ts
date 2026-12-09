@@ -80,6 +80,13 @@ export interface SimulationPanel {
   readonly highlights: readonly string[];
 }
 
+export interface SimulationManageLink {
+  readonly label: string;
+  readonly url: string;
+  /** Who can open it ("Members of ACE's Connect org (Jon: admin)"). */
+  readonly access: string;
+}
+
 export interface SimulationFrame {
   readonly index: number;
   readonly dir: string;
@@ -90,6 +97,9 @@ export interface SimulationFrame {
   readonly summary: string;
   /** What genuinely ran through a real system at this step, in one line; "" when nothing did. */
   readonly ran_for_real?: string;
+  /** Where a person does or watches this step's work (Connect's work-area, assignment and visits
+   * pages; the Labs monitor run). */
+  readonly manage_links?: readonly SimulationManageLink[];
   /** Real time the frame was frozen (v2), or null. */
   readonly taken_at: string | null;
   readonly numbers: readonly SimulationNumber[];
