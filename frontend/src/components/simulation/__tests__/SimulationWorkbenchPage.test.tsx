@@ -114,6 +114,9 @@ describe("SimulationWorkbenchPage", () => {
     const row = within(live).getByTestId("sim-link");
     expect(within(row).getByRole("link").getAttribute("href")).toBe("https://labs.example/monitor/");
     expect(row.querySelector("[data-provenance]")?.getAttribute("data-provenance")).toBe("synthetic");
+    // In words, not a badge.
+    expect(row.querySelector("[data-provenance]")?.textContent).toBe("synthetic data");
+    expect(row.textContent).toContain("Checked 9 Dec 2026, 01:00 UTC");
     expect(row.querySelector("[data-link-status]")?.getAttribute("data-link-status")).toBe("login_required");
     expect(row.textContent).toContain("Access: Labs users in program 10242");
 
