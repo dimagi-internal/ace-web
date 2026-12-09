@@ -262,6 +262,27 @@ jobs:
             --parameter-overrides ImageTag="${{ env.IMAGE_TAG }}"
           echo "Rollout complete — new tasks running and healthy."
 
+      - name: Deployment summary
+        run: |
+          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Ref | \`${{ github.ref_name }}\` @ \`${{ github.sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Task definition | \`${{ steps.register-task.outputs.task-def-arn }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Migrations run   | \`${{ inputs.run_migrations }}\` |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Service          | \`${{ env.ECS_SERVICE }}\` |" >> "$GITHUB_STEP_SUMMARY"
+
+  # Its own job so ACE_WEB_DEPLOY_PAT can live in the main-only `labs`
+  # environment, readable by no other branch's workflow. It holds no AWS role,
+  # so the deploy role's trust (main only) is unchanged.
+  resume:
+    name: Auto-resume interrupted runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: deploy
+    environment: labs
+    steps:
       - name: Auto-resume runs killed by this deploy (self-heal)
         # The hard cutover above drains the tasks driving live ACE opp runs,
         # leaving their assistant turns stuck mid-stream. Now that the new
@@ -303,14 +324,3 @@ jobs:
           else
             echo "::warning::Auto-resume returned HTTP $HTTP (deploy still succeeded — new code is live). Check service logs / resume manually."
           fi
-
-      - name: Deployment summary
-        run: |
-          echo "## Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Ref | \`${{ github.ref_name }}\` @ \`${{ github.sha }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Task definition | \`${{ steps.register-task.outputs.task-def-arn }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Migrations run   | \`${{ inputs.run_migrations }}\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Service          | \`${{ env.ECS_SERVICE }}\` |" >> "$GITHUB_STEP_SUMMARY"
