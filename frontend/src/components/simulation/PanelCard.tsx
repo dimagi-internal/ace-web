@@ -3,7 +3,6 @@ import { ExternalLink, FileJson, Smartphone } from "lucide-react";
 import type { SimulationPanel } from "@/api/simulations";
 import { cn } from "@/lib/utils";
 
-import { ProvenanceText } from "./ProvenanceText";
 
 /**
  * One surface as it looked at one frame. On a phone-width screen the 390px
@@ -52,7 +51,6 @@ export function PanelCard({
           ) : (
             <h3 className="truncate text-sm font-semibold" title={panel.title}>{panel.title}</h3>
           )}
-          <ProvenanceText panel={panel} />
         </div>
       </header>
 

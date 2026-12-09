@@ -10,7 +10,6 @@ import type {
 } from "@/api/simulations";
 import { cn } from "@/lib/utils";
 
-import { ProvenanceText } from "./ProvenanceText";
 import { SimLinkRow } from "./SimLinkRow";
 import { changesForFrame, type FrameChange } from "./timeline";
 
@@ -153,6 +152,7 @@ function FrameDetail({
         Step {frame.index + 1} · {frame.as_of_label}
       </p>
       <h2 className="mt-1 break-words text-base font-semibold">{frame.label}</h2>
+      <RanForReal frame={frame} />
       {frame.numbers.length > 0 && (
         <Section title="Numbers"><Numbers numbers={frame.numbers} /></Section>
       )}
@@ -168,7 +168,6 @@ function FrameDetail({
                   className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-0.5 text-left hover:bg-accent">
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate">{p.title}</span>
-                    {p.source && <span className="truncate text-[11px] text-muted-foreground">{p.source}</span>}
                   </span>
 
                 </button>
@@ -216,14 +215,11 @@ function PanelDetail({
 
       </div>
       {panel.caption && <p className="mt-1 break-words text-sm">{panel.caption}</p>}
+      <RanForReal frame={frame} />
 
-      {(panel.source || panel.provenance_note || panel.capture_note) && (
-        <Section title="Where this comes from">
-          <ProvenanceText panel={panel} className="break-words font-medium" />
-          {panel.provenance_note && <p className="break-words">{panel.provenance_note}</p>}
-          {panel.capture_note && (
-            <p className="mt-1 break-words text-xs text-muted-foreground">{panel.capture_note}</p>
-          )}
+      {panel.capture_note && (
+        <Section title="Note">
+          <p className="break-words text-sm text-muted-foreground">{panel.capture_note}</p>
         </Section>
       )}
 
@@ -404,4 +400,15 @@ export function realTime(iso: string | null | undefined): string {
   const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
   return `${date}, ${time} UTC`;
+}
+
+/** The one provenance line a step may carry: what genuinely ran through a real system. */
+function RanForReal({ frame }: { frame: SimulationFrame }) {
+  if (!frame.ran_for_real) return null;
+  return (
+    <p className="mt-2 break-words rounded-md border border-emerald-600/30 bg-emerald-600/5 px-2 py-1.5 text-sm"
+      data-testid="sim-ran-for-real">
+      {frame.ran_for_real}
+    </p>
+  );
 }

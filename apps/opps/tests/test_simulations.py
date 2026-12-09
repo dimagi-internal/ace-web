@@ -66,6 +66,7 @@ links:
 
 FRAME_V2 = """\
 as_of: "W0 D1"
+ran_for_real: "Ran for real on 5 Dec: a test phone passed Learn through Connect."
 taken_at: "2026-12-09T01:23:45Z"
 numbers: [{label: Visited, value: "106 of 207"}, {label: Refused}, {value: "orphan"}]
 changes:
@@ -201,6 +202,8 @@ def test_build_reads_schema_v2_fields(drive):
     assert connect["status"] == "needs_access"
 
     (frame,) = payload["frames"]
+    assert frame["ran_for_real"] == (
+        "Ran for real on 5 Dec: a test phone passed Learn through Connect.")
     assert frame["taken_at"] == "2026-12-09T01:23:45Z"
     # A number with no value stays None ("not recorded"); one with no label is dropped.
     assert frame["numbers"] == [{"label": "Visited", "value": "106 of 207"},

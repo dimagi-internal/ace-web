@@ -384,6 +384,9 @@ def build_simulation(drive, sim: SimFolder, file_url) -> dict:
             "day": sim_day(as_of),
             "label": str(frame_doc.get("label") or meta.get("label") or dir_name),
             "summary": str(frame_doc.get("summary") or meta.get("summary") or ""),
+            # The one provenance line a step may carry: what genuinely ran through a real
+            # system ("Ran for real on 5 Dec: ..."). Absent for a step with nothing real.
+            "ran_for_real": str(frame_doc.get("ran_for_real") or ""),
             "taken_at": _opt_str(frame_doc.get("taken_at")),
             "numbers": _numbers(frame_doc.get("numbers")),
             "changes": _changes(frame_doc.get("changes")),

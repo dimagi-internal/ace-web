@@ -64,14 +64,15 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(detail).getByTestId("sim-changed").textContent).toContain("Monitor switched on");
   });
 
-  it("reads as steps: a banner when set, a rail of titles with no bullets, no tags", async () => {
+  it("reads as steps: a rail of titles with no bullets, no tags, a ran-for-real line in the details", async () => {
     const { fetchSimulation } = await import("@/api/simulations");
     vi.mocked(fetchSimulation).mockResolvedValueOnce({
       ...SIM,
       banner: "ACE played this study forward over 33 days.",
       frames: SIM.frames.map((f) => ({
         ...f,
-        panels: [panel({ source: "Real Labs page · simulated data (ACE generated the firm responses)" })],
+        ran_for_real: f.index === 1 ? "Ran for real on 5 Dec: a test phone passed Learn through Connect." : "",
+        panels: [panel({ source: "Real Labs page · simulated data" })],
       })),
     });
     renderAt(`${BASE}?frame=1`);
@@ -80,11 +81,13 @@ describe("SimulationWorkbenchPage", () => {
     // The rail is the step titles: no event bullets under the current step.
     expect(screen.queryByTestId("sim-rail-events")).toBeNull();
     expect(screen.getByText("Step 2 of 3")).toBeTruthy();
-    // Provenance is a sentence, not a badge.
+    // The one provenance line is the step's "ran for real", in the details only; a panel
+    // carries no provenance wording at all.
     const card = within(screen.getByTestId("sim-panel-grid")).getByTestId("sim-panel");
-    expect(within(card).getByTestId("sim-source").textContent).toBe(
-      "Real Labs page · simulated data (ACE generated the firm responses)");
-    expect(within(card).queryByText("SIMULATED")).toBeNull();
+    expect(card.textContent).not.toContain("simulated data");
+    expect(within(card).queryByTestId("sim-ran-for-real")).toBeNull();
+    expect(within(screen.getByTestId("sim-frame-detail")).getByTestId("sim-ran-for-real").textContent).toBe(
+      "Ran for real on 5 Dec: a test phone passed Learn through Connect.");
     // No "At phone width" column of copies.
     expect(screen.queryByLabelText("Phone captures")).toBeNull();
   });
@@ -93,7 +96,7 @@ describe("SimulationWorkbenchPage", () => {
     renderAt(`${BASE}?frame=1`);
     await screen.findByTestId("sim-workbench");
     expect(screen.queryByTestId("sim-banner")).toBeNull();
-    expect(screen.queryByTestId("sim-source")).toBeNull();
+    expect(screen.queryByTestId("sim-ran-for-real")).toBeNull();
     expect(document.querySelector("[data-provenance='simulated']")).toBeNull();
   });
 
