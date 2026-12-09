@@ -108,3 +108,15 @@ describe("TopNav workspace links", () => {
     );
   });
 });
+
+describe("TopNav at phone width", () => {
+  it("scrolls its links inside their own strip instead of widening the page", () => {
+    renderAt("/w/ws/opps");
+    const links = screen.getByTestId("topnav-links");
+    // min-w-0 + overflow-x-auto: the strip shrinks and scrolls; without them
+    // a 390px page was laid out ~750px wide on every route.
+    expect(links.className).toContain("min-w-0");
+    expect(links.className).toContain("overflow-x-auto");
+    expect(links.closest("nav")?.className).toContain("max-w-full");
+  });
+});

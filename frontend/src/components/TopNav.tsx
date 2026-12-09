@@ -70,10 +70,12 @@ export function TopNav() {
   const slug = current?.slug ?? all[0]?.slug;
 
   return (
-    <nav className="flex items-center gap-3 border-b border-border bg-card px-4 py-2 text-sm">
+    // At phone width the links scroll inside their own strip, so the bar
+    // never widens the page (it used to push a 390px page out to ~750px).
+    <nav className="flex min-w-0 max-w-full items-center gap-3 border-b border-border bg-card px-3 py-2 text-sm sm:px-4">
       <Link
         to={slug ? `/w/${slug}/opps` : "/welcome"}
-        className="font-semibold text-foreground"
+        className="shrink-0 font-semibold text-foreground"
         title="ACE Workbench — agentic CRISPR-Connect orchestration"
       >
         ACE
@@ -82,7 +84,10 @@ export function TopNav() {
       {/* Workspace-scoped nav. The opp/page name in the body dominates
           the header — workspace switcher lives in the right cluster
           since for most users it's near-static. */}
-      <div className="flex items-center gap-4">
+      <div
+        data-testid="topnav-links"
+        className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none] sm:flex-none sm:overflow-visible"
+      >
         {WORKSPACE_NAV.filter((item) => slug || !item.workspaceOnly).map((item) => {
           const target = slug ? `/w/${slug}/${item.subPath}` : `/${item.subPath}`;
           const isActive = pathname.includes(`/${item.subPath}`);
@@ -91,7 +96,7 @@ export function TopNav() {
               key={item.subPath}
               to={target}
               className={cn(
-                "flex items-center gap-1.5 text-muted-foreground hover:text-foreground",
+                "flex shrink-0 items-center gap-1.5 text-muted-foreground hover:text-foreground",
                 isActive && "text-foreground font-medium",
               )}
             >
@@ -104,7 +109,7 @@ export function TopNav() {
       {/* Utility cluster, right-aligned. System Overview lives in the
           account menu (UserMenu) now — it's a global destination, not a
           workspace page, so it doesn't belong inline with the nav. */}
-      <div className="ml-auto flex items-center gap-4">
+      <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-4">
         <PresenceHeaderBadge key={presenceReconnectNonce} />
         <WorkspaceSwitcher />
         <UserMenu />
