@@ -68,7 +68,9 @@ FRAME_V2 = """\
 as_of: "W0 D1"
 ran_for_real: "Ran for real on 5 Dec: a test phone passed Learn through Connect."
 manage_links:
-  - {label: "Upload and assign work areas", url: "https://connect.example/a/org/microplanning/2554/", access: "Connect org members"}
+  - label: "Upload and assign work areas"
+    url: "https://connect.example/a/org/microplanning/2554/"
+    access: "Connect org members"
   - {label: "no url"}
   - {label: "not a web link", url: "javascript:alert(1)"}
 taken_at: "2026-12-09T01:23:45Z"
