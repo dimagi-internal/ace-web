@@ -117,8 +117,7 @@ export async function createOpp(
 ): Promise<CreateOppResponse> {
   const { data, response } = await apiClient.POST("/api/w/{workspace_slug}/opps", {
     params: { path: { workspace_slug: workspaceSlug } },
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    body: payload as any,
+    body: { pdd: "", ...payload },
   });
   if (!response.ok) throw new Error(`createOpp: ${response.status}`);
   return data as unknown as CreateOppResponse;

@@ -44,6 +44,11 @@ class OppWorkspace(models.Model):
     # space, Connect orgs, OCS team. Copied from the
     # workspace's default at creation. Shape: apps.opps.tenancy.Tenancy.
     tenancy = models.JSONField(default=dict, blank=True)
+    # The PovGrad content library program (a record id in the canopy
+    # workspace app `povgrad-library`) this opp is designed from. Chosen on
+    # the opp's Program design tab the first time; blank = not linked.
+    # Spec: ace docs/superpowers/specs/2026-12-10-povgrad-library-app-and-ace-web-embed.md
+    library_program_id = models.CharField(max_length=128, null=True, blank=True, default=None)
     workspace = models.ForeignKey(
         "ace_workspaces.Workspace",
         on_delete=models.CASCADE,

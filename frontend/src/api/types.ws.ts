@@ -684,7 +684,9 @@ export interface Scorecard {
 
 export interface CreateOppPayload {
   slug: string;
-  display_name: string;
+  /** The API field is `title` (OppCreateIn is strict). This said
+   *  `display_name`, so every create from the New opp dialog was a 422. */
+  title: string;
   idea: string;
   mode: "auto" | "review";
 }

@@ -462,6 +462,52 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/w/{workspace_slug}/opps/{slug}/library-program": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /** Get the opp's library program link */
+        readonly get: operations["apps_opps_api_get_library_program"];
+        /**
+         * Link the opp to a library program
+         * @description Whoever may edit the opp may link it (the same capability as renaming
+         *     it). ``null`` or ``""`` unlinks.
+         */
+        readonly put: operations["apps_opps_api_put_library_program"];
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/w/{workspace_slug}/opps/{slug}/actions/run": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Start a run from the PovGrad content library
+         * @description The Program design tab's ``start-run`` handler: write the library's
+         *     generated documents into ``ACE/<opp>/inputs/`` (superseding the previous
+         *     set), then start ``/ace:run {ws}/{slug}``. Returns 202
+         *     ``{session_id, run_url}``. A repeated ``idempotency_key`` from the same
+         *     person within 10 minutes returns the first result and starts nothing.
+         */
+        readonly post: operations["apps_opps_api_library_run"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/w/{workspace_slug}/opps/{slug}/health": {
         readonly parameters: {
             readonly query?: never;
@@ -2705,6 +2751,55 @@ export interface components {
             readonly skip_evals: boolean;
             /** Requested By */
             readonly requested_by?: string | null;
+        };
+        /**
+         * LibraryProgramIn
+         * @description PUT body: link the opp to a library program (``null`` unlinks).
+         */
+        readonly LibraryProgramIn: {
+            /** Library Program Id */
+            readonly library_program_id?: string | null;
+        };
+        /** LibraryDocumentIn */
+        readonly LibraryDocumentIn: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            readonly kind: "pdd" | "common" | "summary" | "learn" | "curriculum";
+            /** Title */
+            readonly title: string;
+            /** Markdown */
+            readonly markdown: string;
+        };
+        /**
+         * LibraryRunIn
+         * @description Body for POST /w/{ws}/opps/{slug}/actions/run — the library page's
+         *     ``start-run`` host event payload, forwarded as-is, plus an
+         *     ``idempotency_key`` the host page mints per click.
+         */
+        readonly LibraryRunIn: {
+            /** Program Id */
+            readonly program_id: string;
+            /**
+             * Program Name
+             * @default
+             */
+            readonly program_name: string;
+            /**
+             * Program Version
+             * @default
+             */
+            readonly program_version: string;
+            /** Library Version */
+            readonly library_version: string;
+            /** Documents */
+            readonly documents: readonly components["schemas"]["LibraryDocumentIn"][];
+            /**
+             * Idempotency Key
+             * @default
+             */
+            readonly idempotency_key: string;
         };
         /**
          * OppHealthOut
@@ -5480,6 +5575,77 @@ export interface operations {
         readonly requestBody: {
             readonly content: {
                 readonly "application/json": components["schemas"]["SeededRunIn"];
+            };
+        };
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readonly apps_opps_api_get_library_program: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readonly apps_opps_api_put_library_program: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["LibraryProgramIn"];
+            };
+        };
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readonly apps_opps_api_library_run: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody: {
+            readonly content: {
+                readonly "application/json": components["schemas"]["LibraryRunIn"];
             };
         };
         readonly responses: {

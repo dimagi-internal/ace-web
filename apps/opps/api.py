@@ -33,6 +33,8 @@ from .schemas import (
     ForkProgress,
     GateDecisionIn,
     GateOut,
+    LibraryProgramIn,
+    LibraryRunIn,
     OppCardOut,
     OppCreateIn,
     OppForkIn,
@@ -2370,6 +2372,259 @@ def seeded_run(
         "requested_by": result.get("requested_by"),
     }).model_dump(mode="json")
     return JsonResponse(payload, status=202)
+
+
+# ---------------------------------------------------------------------------
+# PovGrad library — Program design tab + start-run
+# GET/PUT /w/{workspace_slug}/opps/{slug}/library-program
+# POST    /w/{workspace_slug}/opps/{slug}/actions/run
+# Spec: ace docs/superpowers/specs/2026-12-10-povgrad-library-app-and-ace-web-embed.md § 4
+# ---------------------------------------------------------------------------
+
+#: The canopy workspace app the Program design tab frames.
+LIBRARY_APP_KEY = "povgrad-library"
+
+
+def _canopy_browser_base() -> str:
+    """The canopy origin the BROWSER loads the embed loader from. The public
+    base when it is absolute (prod: https://canopy.dimagi.com), else the
+    server-side base (dev's public base is the relative ``/canopy`` proxy,
+    which cannot be a frame origin)."""
+    from django.conf import settings
+
+    public = (settings.CANOPY_PUBLIC_BASE_URL or "").rstrip("/")
+    if public.startswith(("http://", "https://")):
+        return public
+    return (settings.CANOPY_BASE_URL or "").rstrip("/")
+
+
+def library_program_payload(workspace, slug: str, user) -> dict:
+    from django.conf import settings
+
+    from apps.opps.models import OppWorkspace
+
+    row = OppWorkspace.objects.filter(workspace=workspace, slug=slug).only(
+        "library_program_id").first()
+    base = _canopy_browser_base()
+    ws = settings.CANOPY_WORKSPACE
+    return {
+        "library_program_id": (row.library_program_id or None) if row else None,
+        "canopy_base_url": base,
+        "canopy_app": settings.CANOPY_APP_NAME,
+        "canopy_workspace": ws,
+        "app_key": LIBRARY_APP_KEY,
+        "library_url": f"{base}/w/{ws}/apps/{LIBRARY_APP_KEY}/programs" if base else "",
+        "can_edit": perms.can(user, workspace, perms.CONTENT_WRITE),
+    }
+
+
+@router.get("/{slug}/library-program", summary="Get the opp's library program link")
+def get_library_program(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    slug: Annotated[str, Path()],
+) -> HttpResponse:
+    from .schemas import LibraryProgramOut
+
+    workspace = resolve_workspace_for_member(request, workspace_slug)
+    payload = LibraryProgramOut.model_validate(
+        library_program_payload(workspace, slug, request.user)).model_dump(mode="json")
+    return JsonResponse(payload)
+
+
+@router.put("/{slug}/library-program", summary="Link the opp to a library program")
+def put_library_program(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    slug: Annotated[str, Path()],
+    body: LibraryProgramIn,
+) -> HttpResponse:
+    """Whoever may edit the opp may link it (the same capability as renaming
+    it). ``null`` or ``""`` unlinks."""
+    from apps.opps.models import OppWorkspace
+
+    from .schemas import LibraryProgramOut
+
+    workspace = resolve_workspace_for(request, workspace_slug, perms.CONTENT_WRITE)
+    row, _ = OppWorkspace.objects.get_or_create(
+        workspace=workspace, slug=slug,
+        defaults={"display_name": slug, "created_by": request.user,
+                  "tenancy": dict(workspace.default_tenancy or {})},
+    )
+    row.library_program_id = (body.library_program_id or "").strip() or None
+    row.save(update_fields=["library_program_id", "updated_at"])
+    payload = LibraryProgramOut.model_validate(
+        library_program_payload(workspace, slug, request.user)).model_dump(mode="json")
+    return JsonResponse(payload)
+
+
+def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
+    """Do the start-run work up to (not including) dispatching the turn.
+
+    Order: the program check and both preflights come BEFORE any Drive write,
+    so a run that would be refused leaves the opp's ``inputs/`` untouched.
+    Raises ``LibraryRunError`` (plain-sentence refusals), ``NovaAuthInvalid``,
+    ``RunActorUnresolvable`` / ``RunActorUnverified``. The monkeypatch target
+    in route tests is this module-level function.
+    """
+    from django.utils import timezone
+
+    from apps.canopy.run_dispatch import preflight_run_actor
+    from apps.opps import access
+    from apps.opps.drive_client import get_drive_client
+    from apps.opps.library_run import (
+        LibraryRunError,
+        create_run_session,
+        write_library_inputs,
+    )
+    from apps.opps.models import OppWorkspace
+    from apps.opps.skills import all_phases
+    from apps.service_accounts.exceptions import ServiceAccountNotFound
+
+    row = OppWorkspace.objects.filter(workspace=workspace, slug=slug).first()
+    linked = (row.library_program_id or "") if row else ""
+    if linked and linked != body.program_id:
+        raise LibraryRunError(
+            409,
+            f"This opp is linked to library program {linked}, but the page asked to "
+            f"run program {body.program_id}. Open the opp's own program, or change "
+            "the link on the Program design tab.",
+            "library_program_mismatch",
+        )
+
+    # A library run is a full fresh run: every phase is in it.
+    phases = all_phases()
+    nova_preflight(list(range(1, len(phases) + 1)), phases)
+    preflight_run_actor((getattr(user, "email", "") or "").strip())
+
+    ace_folder_id = access.resolve_ace_root_folder_id(workspace)
+    if ace_folder_id is None:
+        raise LibraryRunError(
+            409, "This workspace has no ACE Drive folder configured.", "drive_not_configured")
+    try:
+        drive = get_drive_client(workspace=workspace)
+    except ServiceAccountNotFound as exc:
+        raise LibraryRunError(
+            409, "Drive is not configured for this workspace.", "drive_not_configured",
+        ) from exc
+
+    written = write_library_inputs(
+        drive,
+        ace_root_folder_id=ace_folder_id,
+        opp_slug=slug,
+        program_id=body.program_id,
+        library_version=body.library_version,
+        documents=[d.model_dump() for d in body.documents],
+        today=timezone.localdate(),
+    )
+
+    if row is None:
+        row = OppWorkspace.objects.create(
+            workspace=workspace, slug=slug, display_name=slug, created_by=user,
+            tenancy=dict(workspace.default_tenancy or {}),
+            library_program_id=body.program_id,
+        )
+    elif not linked:
+        row.library_program_id = body.program_id
+        row.save(update_fields=["library_program_id", "updated_at"])
+
+    label = " ".join(p for p in (body.program_name, body.program_version) if p) or body.program_id
+    session, assistant = create_run_session(workspace, slug, user, program_label=label)
+    return {
+        "session_id": session.slug,
+        "assistant_message_id": assistant.id,
+        "run_url": f"/w/{workspace.slug}/opps/{slug}?view=runs",
+        "documents": written.documents,
+        "superseded_count": written.superseded_count,
+    }
+
+
+@router.post(
+    "/{slug}/actions/run",
+    summary="Start a run from the PovGrad content library",
+)
+def library_run(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    slug: Annotated[str, Path()],
+    body: LibraryRunIn,
+) -> HttpResponse:
+    """The Program design tab's ``start-run`` handler: write the library's
+    generated documents into ``ACE/<opp>/inputs/`` (superseding the previous
+    set), then start ``/ace:run {ws}/{slug}``. Returns 202
+    ``{session_id, run_url}``. A repeated ``idempotency_key`` from the same
+    person within 10 minutes returns the first result and starts nothing.
+    """
+    from django.core.cache import cache
+
+    from apps.canopy.run_dispatch import (
+        RunActorUnresolvable,
+        RunActorUnverified,
+        start_turn,
+    )
+    from apps.opps.library_run import (
+        IDEMPOTENCY_TTL_SECONDS,
+        LibraryRunError,
+        idempotency_cache_key,
+    )
+
+    from .schemas import LibraryRunOut
+
+    workspace = resolve_workspace_for(request, workspace_slug, perms.CONTENT_WRITE)
+
+    key = body.idempotency_key
+    cache_key = idempotency_cache_key(workspace, slug, request.user, key) if key else ""
+    if cache_key:
+        first = cache.get(cache_key)
+        if isinstance(first, dict):
+            return JsonResponse(first, status=202)
+        # Claim the key so a double click that lands mid-request cannot
+        # start a second run.
+        if not cache.add(f"{cache_key}:lock", True, timeout=IDEMPOTENCY_TTL_SECONDS):
+            raise ProblemError(
+                409, "This run is already starting. Wait a moment and reload the page.",
+                type_=TYPE_CONFLICT, extras={"code": "run_already_starting"},
+            )
+
+    try:
+        try:
+            result = start_library_run(workspace, slug, request.user, body)
+        except LibraryRunError as exc:
+            type_ = TYPE_NOT_FOUND if exc.status == 404 else TYPE_CONFLICT
+            raise ProblemError(
+                exc.status, exc.message, type_=type_, detail=exc.message,
+                extras={"code": exc.code},
+            ) from exc
+        except RunActorUnresolvable as exc:
+            raise ProblemError(
+                409, "You cannot start runs: canopy knows you only as a contact.",
+                type_=TYPE_CONFLICT, detail=str(exc),
+                extras={"code": "run_actor_unresolvable", "email": exc.email},
+            ) from exc
+        except RunActorUnverified as exc:
+            raise ProblemError(
+                502, "Could not check with canopy that you can start runs. Try again shortly.",
+                type_=TYPE_UPSTREAM, detail=str(exc),
+                extras={"code": "run_actor_unverified", "email": exc.email},
+            ) from exc
+        except NovaAuthInvalid as exc:
+            raise ProblemError(
+                409, "Nova sign-in is not working, so the app build would fail.",
+                type_=TYPE_CONFLICT, detail=str(exc),
+                extras={"code": "nova_auth_invalid",
+                        "reconnect_url": reverse("auth:nova_initiate")},
+            ) from exc
+
+        start_turn(result["assistant_message_id"])
+        payload = LibraryRunOut.model_validate(
+            {k: v for k, v in result.items() if k != "assistant_message_id"},
+        ).model_dump(mode="json")
+        if cache_key:
+            cache.set(cache_key, payload, timeout=IDEMPOTENCY_TTL_SECONDS)
+        return JsonResponse(payload, status=202)
+    finally:
+        if cache_key:
+            cache.delete(f"{cache_key}:lock")
 
 
 # ---------------------------------------------------------------------------

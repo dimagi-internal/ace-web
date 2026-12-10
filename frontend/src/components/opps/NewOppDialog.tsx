@@ -52,7 +52,7 @@ export function NewOppDialog({ open, onOpenChange, workspaceSlug }: Props) {
     setError(null);
     setSubmitting(true);
     try {
-      const result = await createOpp(workspaceSlug, { slug, display_name: displayName, idea, mode });
+      const result = await createOpp(workspaceSlug, { slug, title: displayName, idea, mode });
       navigate(`/w/${workspaceSlug}/opps/${encodeURIComponent(result.slug)}`);
     } catch (e) {
       setError(String((e as Error).message ?? e));

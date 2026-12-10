@@ -1456,6 +1456,143 @@
         "x-mcp-expose": true
       }
     },
+    "/api/w/{workspace_slug}/opps/{slug}/library-program": {
+      "get": {
+        "operationId": "apps_opps_api_get_library_program",
+        "summary": "Get the opp's library program link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "apps_opps_api_put_library_program",
+        "summary": "Link the opp to a library program",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "description": "Whoever may edit the opp may link it (the same capability as renaming\nit). ``null`` or ``\"\"`` unlinks.",
+        "tags": [
+          "opps"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryProgramIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/w/{workspace_slug}/opps/{slug}/actions/run": {
+      "post": {
+        "operationId": "apps_opps_api_library_run",
+        "summary": "Start a run from the PovGrad content library",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "description": "The Program design tab's ``start-run`` handler: write the library's\ngenerated documents into ``ACE/<opp>/inputs/`` (superseding the previous\nset), then start ``/ace:run {ws}/{slug}``. Returns 202\n``{session_id, run_url}``. A repeated ``idempotency_key`` from the same\nperson within 10 minutes returns the first result and starts nothing.",
+        "tags": [
+          "opps"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryRunIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/w/{workspace_slug}/opps/{slug}/health": {
       "get": {
         "operationId": "apps_opps_api_opp_health",
@@ -7150,6 +7287,109 @@
           "golden_run_id"
         ],
         "title": "SeededRunIn",
+        "type": "object"
+      },
+      "LibraryProgramIn": {
+        "additionalProperties": false,
+        "description": "PUT body: link the opp to a library program (``null`` unlinks).",
+        "properties": {
+          "library_program_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Program Id"
+          }
+        },
+        "title": "LibraryProgramIn",
+        "type": "object"
+      },
+      "LibraryDocumentIn": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "pdd",
+              "common",
+              "summary",
+              "learn",
+              "curriculum"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "markdown": {
+            "minLength": 1,
+            "title": "Markdown",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "markdown"
+        ],
+        "title": "LibraryDocumentIn",
+        "type": "object"
+      },
+      "LibraryRunIn": {
+        "description": "Body for POST /w/{ws}/opps/{slug}/actions/run \u2014 the library page's\n``start-run`` host event payload, forwarded as-is, plus an\n``idempotency_key`` the host page mints per click.",
+        "properties": {
+          "program_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Program Id",
+            "type": "string"
+          },
+          "program_name": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Program Name",
+            "type": "string"
+          },
+          "program_version": {
+            "default": "",
+            "maxLength": 64,
+            "title": "Program Version",
+            "type": "string"
+          },
+          "library_version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Library Version",
+            "type": "string"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryDocumentIn"
+            },
+            "minItems": 1,
+            "title": "Documents",
+            "type": "array"
+          },
+          "idempotency_key": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Idempotency Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "program_id",
+          "library_version",
+          "documents"
+        ],
+        "title": "LibraryRunIn",
         "type": "object"
       },
       "OppHealthOut": {
