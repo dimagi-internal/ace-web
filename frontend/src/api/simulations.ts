@@ -3,6 +3,8 @@
  *
  * GET /api/w/{ws}/simulations[?opp=<slug>]    list (all, or one opp's)
  * GET /api/w/{ws}/simulations/{sim_id}         simulation + frames + events
+ * POST/DELETE /api/w/{ws}/simulations/{sim_id}/share   create / turn off the read-only link
+ * GET /api/opps/public/simulations/{token}      a shared simulation (no auth)
  *
  * Schema v2 fields (links registry, frame taken_at/numbers/changes, panel
  * snapshot + labelled links) are optional: a v1 simulation reads with them
@@ -20,9 +22,18 @@ import { apiClient } from "./apiClient";
  *  promoted to `real`. */
 export type Provenance = "real" | "synthetic" | "simulated" | "unlabelled";
 
-/** How a link was last found to open: `ok`, `needs_access` (the reader
- *  needs a grant), `login_required`. Other strings are shown as given. */
-export type LinkStatus = "ok" | "needs_access" | "login_required" | (string & {});
+/** How ACE's link checker last found a link to open: `ok`, `needs_access`
+ *  (the reader needs a grant), `login_required`, `not_found`, `forbidden`,
+ *  `wrong_page` (it opened on a known empty-state/error page), `http_<n>`,
+ *  `error`. Other strings are shown as given. */
+export type LinkStatus =
+  | "ok" | "needs_access" | "login_required" | "not_found" | "forbidden" | "wrong_page" | "error"
+  | (string & {});
+
+/** Where a panel's screen was shown when it was captured: the Connect app on a
+ *  phone or emulator, or a web page in a browser (Connect Web at phone width
+ *  is still a browser). */
+export type ShownOn = "device" | "browser";
 
 export interface SimulationLink {
   readonly label: string;
@@ -77,9 +88,18 @@ export interface SimulationPanel {
   readonly links: readonly SimulationLink[];
   readonly snapshot: SimulationSnapshot | null;
   readonly caption: string;
+  /** Real time the screen was captured ("" when not recorded). */
   readonly captured_at: string;
   readonly capture_note: string;
   readonly highlights: readonly string[];
+  /** Where the screen was shown; null when not recorded. */
+  readonly shown_on?: ShownOn | null;
+  /** What the screen is, in a few words ("Connect Web", "Labs report"). */
+  readonly screen?: string | null;
+  /** The account it was captured as ("ACE Test 5 (test worker)"). */
+  readonly signed_in_as?: string | null;
+  /** Who played which side ("ACE played the worker's side; …"). */
+  readonly played_by?: string | null;
 }
 
 export interface SimulationManageLink {
@@ -89,6 +109,9 @@ export interface SimulationManageLink {
   readonly access: string;
   /** A short tag shown only when the reader can NOT open it; else null. */
   readonly blocked?: string | null;
+  /** How the link checker last found it to open; null/absent when not checked. */
+  readonly status?: LinkStatus | null;
+  readonly checked_at?: string | null;
 }
 
 /** A download's first rows, shown instead of a screenshot. */
@@ -109,6 +132,9 @@ export interface SimulationGalleryItem {
   readonly preview: SimulationPreview | null;
   readonly note: string;
   readonly blocked: string | null;
+  /** How the link checker last found `url` to open; null/absent when not checked. */
+  readonly status?: LinkStatus | null;
+  readonly checked_at?: string | null;
 }
 
 export interface SimulationFrame {
@@ -168,6 +194,12 @@ export interface Simulation extends SimulationSummary {
   readonly frames: readonly SimulationFrame[];
   readonly events: readonly SimulationEvent[];
   readonly period_days: number;
+  /** The read-only share link, when a member has created one (members' view only). */
+  readonly share_url?: string | null;
+  /** The reader may create / turn off the share link (members' view only). */
+  readonly can_share?: boolean;
+  /** True on the payload a share link serves. */
+  readonly shared?: boolean;
 }
 
 export async function listSimulations(
@@ -195,6 +227,36 @@ export async function fetchSimulation(
   if (response.status === 404) throw new Error("This simulation doesn't exist in this workspace.");
   if (!response.ok) throw new Error(`Couldn't load this simulation (${response.status}).`);
   return normalizeSimulation(data as unknown as Simulation);
+}
+
+/** A simulation shared with a read-only link: no sign-in. */
+export async function fetchPublicSimulation(token: string): Promise<Simulation> {
+  const base = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const resp = await fetch(`${base}/api/opps/public/simulations/${encodeURIComponent(token)}`);
+  if (resp.status === 404) {
+    throw new Error("This link doesn't open a simulation. It may have been turned off.");
+  }
+  if (!resp.ok) throw new Error(`Couldn't load this simulation (${resp.status}).`);
+  return normalizeSimulation((await resp.json()) as Simulation);
+}
+
+/** Create (or get back) the simulation's read-only link. */
+export async function createShareLink(
+  workspaceSlug: string, simId: string, opp: string,
+): Promise<string> {
+  const { data, response } = await apiClient.POST("/api/w/{workspace_slug}/simulations/{sim_id}/share", {
+    params: { path: { workspace_slug: workspaceSlug, sim_id: simId }, query: { opp } },
+  });
+  if (!response.ok) throw new Error(`Couldn't create the link (${response.status}).`);
+  return (data as unknown as { url: string }).url;
+}
+
+/** Turn the read-only link off: it stops opening at once. */
+export async function revokeShareLink(workspaceSlug: string, simId: string, opp: string): Promise<void> {
+  const { response } = await apiClient.DELETE("/api/w/{workspace_slug}/simulations/{sim_id}/share", {
+    params: { path: { workspace_slug: workspaceSlug, sim_id: simId }, query: { opp } },
+  });
+  if (!response.ok) throw new Error(`Couldn't turn the link off (${response.status}).`);
 }
 
 /** Fill the schema-v2 keys an older server (or a cached payload) omits with

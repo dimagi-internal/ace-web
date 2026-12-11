@@ -70,6 +70,13 @@ urlpatterns = [
         TemplateView.as_view(template_name="index.html"),
         name="public_opp_summary",
     ),
+    # A simulation's read-only share link (opt-in; apps/opps/simulations_api.py).
+    # SPA shell without login_required, like the public run summary above.
+    re_path(
+        r"^sims/(?P<token>[^/]+)/?$",
+        TemplateView.as_view(template_name="index.html"),
+        name="public_simulation",
+    ),
     # RFC 8414 / RFC 9728 discovery for the canopy host grant. These live at
     # the SITE ROOT (the well-known segment goes before the issuer's `/ace`
     # path), outside FORCE_SCRIPT_NAME — Django sees the path unchanged. 404

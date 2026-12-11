@@ -3,6 +3,8 @@ import { ExternalLink, FileJson, Smartphone } from "lucide-react";
 import type { SimulationPanel } from "@/api/simulations";
 import { cn } from "@/lib/utils";
 
+import { PanelCaptureLines } from "./SimulationDetail";
+
 
 /**
  * One surface as it looked at one frame. On a phone-width screen the 390px
@@ -76,6 +78,9 @@ export function PanelCard({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col gap-2 px-3 py-2 text-sm">
+        {/* What this screen is (a browser page or the app on a phone) and when it was
+            really captured: never left for the reader to infer from the simulated day. */}
+        <PanelCaptureLines panel={panel} className="mt-0" />
         {panel.caption && <p className="break-words">{panel.caption}</p>}
         {panel.highlights.length > 0 && (
           <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">

@@ -115,6 +115,15 @@ class Simulation(models.Model):
     source_updated_at = models.CharField(max_length=64, blank=True, default="")
     synced_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    #: An opt-in read-only link for people outside the workspace: null (the
+    #: default) means nothing about this simulation is public. A member with
+    #: ``content.write`` creates it; turning it off nulls it, and the old link
+    #: then 404s exactly like a link that never existed.
+    share_token = models.CharField(max_length=64, null=True, blank=True, unique=True)
+    shared_at = models.DateTimeField(null=True, blank=True)
+    shared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="+")
 
     class Meta:
         db_table = "opp_simulations"

@@ -3,6 +3,8 @@ import { ExternalLink, X } from "lucide-react";
 
 import type { SimulationGalleryItem, SimulationPreview } from "@/api/simulations";
 
+import { LinkStatusChip } from "./SimLinkRow";
+
 /**
  * Every page a reviewer might click into from a step, as it looked when the simulation reached
  * that step: a screenshot of each page, or the first rows of each download. Each card is titled,
@@ -29,6 +31,7 @@ export function StepGallery({ items }: { items: readonly SimulationGalleryItem[]
                   <ExternalLink className="size-3" /> Open
                 </a>
               )}
+              {g.url && g.status && <LinkStatusChip status={g.status} checkedAt={g.checked_at} />}
             </header>
             <button type="button" onClick={() => setOpen(g)} aria-label={`Enlarge ${g.title}`}
               className="block min-w-0 bg-muted/30 text-left hover:opacity-90">

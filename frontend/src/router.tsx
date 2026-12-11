@@ -14,6 +14,7 @@ import TemplatesPage from "./pages/TemplatesPage";
 import OppComparePage from "./pages/OppComparePage";
 import OppListPage from "./pages/OppListPage";
 import OppSummaryPage from "./pages/OppSummaryPage";
+import PublicSimulationPage from "./pages/PublicSimulationPage";
 import OppRunPage from "./pages/OppRunPage";
 import RunComparePage from "./pages/RunComparePage";
 import { SessionStructurePage } from "./pages/SessionStructurePage";
@@ -42,6 +43,8 @@ export const router = createBrowserRouter(
           path: "/opps/:workspace/:slug/runs/:runId/summary",
           element: <OppSummaryPage />,
         },
+        // A simulation's opt-in read-only share link.
+        { path: "/sims/:token", element: <PublicSimulationPage /> },
       ],
     },
     {

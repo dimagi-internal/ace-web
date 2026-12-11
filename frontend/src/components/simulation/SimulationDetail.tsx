@@ -10,7 +10,9 @@ import type {
 } from "@/api/simulations";
 import { cn } from "@/lib/utils";
 
-import { SimLinkRow } from "./SimLinkRow";
+import { captureDate, panelCaptureLine } from "./capture";
+import { compareNumbers, type NumberComparison } from "./numbers";
+import { LinkStatusChip, SimLinkRow } from "./SimLinkRow";
 import { changesForFrame, type FrameChange } from "./timeline";
 
 type Tab = "detail" | "links";
@@ -78,7 +80,7 @@ export function SimulationDetail({
             onBackToFrame={() => onSelectPanel(null)}
           />
         ) : (
-          <FrameDetail frame={frame} changes={changes} selfUrl={selfUrl(null)}
+          <FrameDetail sim={sim} frame={frame} changes={changes} selfUrl={selfUrl(null)}
             onSelectPanel={onSelectPanel} />
         )}
       </div>
@@ -97,17 +99,60 @@ function Section({ title, children, testid }: { title: string; children: React.R
   );
 }
 
-function Numbers({ numbers }: { numbers: readonly SimulationNumber[] }) {
+function Numbers({ numbers, comparisons }: {
+  numbers: readonly SimulationNumber[];
+  /** Each number beside the same label at an earlier step (the step's own numbers only). */
+  comparisons?: readonly NumberComparison[];
+}) {
+  const byLabel = new Map((comparisons ?? []).map((c) => [c.label, c]));
   return (
     // A label keeps at least 7rem: a long value (an LQAS summary) wraps instead of squeezing it.
     <dl className="grid grid-cols-[minmax(7rem,1fr)_minmax(0,auto)] gap-x-3 gap-y-1 text-sm" data-testid="sim-numbers">
-      {numbers.map((n) => (
-        <div key={n.label} className="contents">
-          <dt className="min-w-0 break-words text-muted-foreground">{n.label}</dt>
-          <dd className="min-w-0 break-words text-right font-medium tabular-nums">{n.value ?? NOT_RECORDED}</dd>
-        </div>
-      ))}
+      {numbers.map((n) => {
+        const c = byLabel.get(n.label);
+        return (
+          <div key={n.label} className="contents">
+            <dt className="min-w-0 break-words text-muted-foreground">{n.label}</dt>
+            <dd className="min-w-0 break-words text-right font-medium tabular-nums">
+              {n.value ?? NOT_RECORDED}
+              {c?.previous && (
+                <span className="block text-[11px] font-normal text-muted-foreground" data-testid="sim-number-was">
+                  was {c.previous.value ?? "not recorded"} at {c.previous.as_of_label}
+                  {c.delta && c.delta !== "no change" ? ` · ${c.delta}` : ""}
+                </span>
+              )}
+            </dd>
+          </div>
+        );
+      })}
     </dl>
+  );
+}
+
+/** "Changed since Day 16": the step's numbers whose value differs from an earlier step's. */
+function NumberChanges({ frames, frame, comparisons }: {
+  frames: readonly SimulationFrame[];
+  frame: SimulationFrame;
+  comparisons: readonly NumberComparison[];
+}) {
+  const changed = comparisons.filter((c) => c.changed && c.previous);
+  if (!changed.length) return null;
+  const prev = frame.index > 0 ? frames[frame.index - 1] : null;
+  return (
+    <div className="mt-2" data-testid="sim-number-changes">
+      <p className="text-[11px] text-muted-foreground">Changed since {prev?.as_of_label || "the last step"}</p>
+      <ul className="mt-0.5 flex flex-col gap-0.5 text-sm">
+        {changed.map((c) => (
+          <li key={c.label} className="min-w-0 break-words">
+            {c.label}: {c.previous?.value ?? "not recorded"} → {c.value ?? "not recorded"}
+            {c.delta && c.delta !== "no change" && <span className="text-muted-foreground"> ({c.delta})</span>}
+            {c.previous && prev && c.previous.frame_index !== prev.index && (
+              <span className="text-muted-foreground"> since {c.previous.as_of_label}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -136,28 +181,37 @@ function Permalink({ url, label }: { url: string; label: string }) {
 }
 
 function FrameDetail({
+  sim,
   frame,
   changes,
   selfUrl,
 }: {
+  sim: Simulation;
   frame: SimulationFrame;
   changes: readonly FrameChange[];
   selfUrl: string;
   onSelectPanel: (surface: string) => void;
 }) {
   const links = stepLinks(frame);
+  const comparisons = compareNumbers(sim.frames, frame.index);
+  const numbersChanged = comparisons.some((c) => c.changed);
   return (
     <div data-testid="sim-frame-detail">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         Step {frame.index + 1} · {frame.as_of_label}
       </p>
       <h2 className="mt-1 break-words text-base font-semibold">{frame.label}</h2>
+      {frame.taken_at && (
+        <p className="mt-0.5 text-xs text-muted-foreground" data-testid="sim-frame-taken-at">
+          Screens captured {captureDate(frame.taken_at)}
+        </p>
+      )}
       {frame.summary && (
         <p className="mt-1 break-words text-sm" data-testid="sim-what-happened">{frame.summary}</p>
       )}
       <RanForReal frame={frame} />
       {frame.numbers.length > 0 && (
-        <Section title="Numbers"><Numbers numbers={frame.numbers} /></Section>
+        <Section title="Numbers"><Numbers numbers={frame.numbers} comparisons={comparisons} /></Section>
       )}
       <ManageLinks frame={frame} />
       {links.length > 0 && (
@@ -165,16 +219,22 @@ function FrameDetail({
           <ul className="flex flex-col gap-1">{links.map((l) => <LinkLine key={l.url} link={l} />)}</ul>
         </Section>
       )}
-      {changes.length > 0 && (
-        <Section title="What changed" testid="sim-changed"><ChangeList changes={changes} /></Section>
+      {(changes.length > 0 || numbersChanged) && (
+        <Section title="What changed" testid="sim-changed">
+          {changes.length > 0 && <ChangeList changes={changes} />}
+          <NumberChanges frames={sim.frames} frame={frame} comparisons={comparisons} />
+        </Section>
       )}
       <p className="mt-4"><Permalink url={selfUrl} label="Link to this step" /></p>
     </div>
   );
 }
 
-/** One live link on one line: the label, and a short tag only when the reader can't open it. */
-function LinkLine({ link }: { link: { label: string; url: string; blocked?: string | null } }) {
+type LineLink = { label: string; url: string; blocked?: string | null; status?: string | null; checked_at?: string | null };
+
+/** One live link on one line: the label, its checked status when recorded, and a short tag
+ *  only when the reader can't open it. */
+function LinkLine({ link }: { link: LineLink }) {
   return (
     <li className="flex min-w-0 items-baseline gap-2 text-sm" data-testid="sim-link-line">
       <a href={link.url} target="_blank" rel="noreferrer"
@@ -188,21 +248,26 @@ function LinkLine({ link }: { link: { label: string; url: string; blocked?: stri
           {link.blocked}
         </span>
       )}
+      {link.status && <LinkStatusChip status={link.status} checkedAt={link.checked_at} />}
     </li>
   );
 }
 
 /** The step's live links, once each: its panels' links, then its gallery pages. */
-export function stepLinks(frame: SimulationFrame): { label: string; url: string; blocked?: string | null }[] {
+export function stepLinks(frame: SimulationFrame): LineLink[] {
   const seen = new Set((frame.manage_links ?? []).map((l) => l.url));
-  const out: { label: string; url: string; blocked?: string | null }[] = [];
-  const add = (label: string, url: string | null, blocked?: string | null) => {
+  const out: LineLink[] = [];
+  const add = (label: string, url: string | null, more: Omit<LineLink, "label" | "url">) => {
     if (!url || seen.has(url)) return;
     seen.add(url);
-    out.push({ label, url, blocked });
+    out.push({ label, url, ...more });
   };
-  for (const p of frame.panels) for (const l of p.links) add(l.label, l.url, l.blocked);
-  for (const g of frame.gallery ?? []) add(g.title, g.url, g.blocked);
+  for (const p of frame.panels) {
+    for (const l of p.links) add(l.label, l.url, { blocked: l.blocked, status: l.status, checked_at: l.checked_at });
+  }
+  for (const g of frame.gallery ?? []) {
+    add(g.title, g.url, { blocked: g.blocked, status: g.status, checked_at: g.checked_at });
+  }
   return out;
 }
 
@@ -233,6 +298,7 @@ function PanelDetail({
 
       </div>
       {panel.caption && <p className="mt-1 break-words text-sm">{panel.caption}</p>}
+      <PanelCaptureLines panel={panel} />
       <ManageLinks frame={frame} />
       <RanForReal frame={frame} />
 
@@ -385,6 +451,7 @@ function ManageLinks({ frame }: { frame: SimulationFrame }) {
               {l.blocked}
             </span>
           )}
+          {l.status && <span className="ml-1.5"><LinkStatusChip status={l.status} checkedAt={l.checked_at} /></span>}
         </a>
       ))}
     </div>
@@ -399,5 +466,18 @@ function RanForReal({ frame }: { frame: SimulationFrame }) {
       data-testid="sim-ran-for-real">
       {frame.ran_for_real}
     </p>
+  );
+}
+
+/** What a captured screen is and when it was captured, in one plain line, plus who played which
+ *  side when recorded. Muted and small: a note, not a tag. */
+export function PanelCaptureLines({ panel, className }: { panel: SimulationPanel; className?: string }) {
+  const line = panelCaptureLine(panel);
+  if (!line && !panel.played_by) return null;
+  return (
+    <div className={cn("mt-1 text-xs text-muted-foreground", className)} data-testid="sim-capture-line">
+      {line && <p className="break-words">{line}</p>}
+      {panel.played_by && <p className="break-words">{panel.played_by}</p>}
+    </div>
   );
 }
