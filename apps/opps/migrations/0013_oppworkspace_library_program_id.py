@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('opps', '0011_simulation_store'),
+        ('opps', '0012_simulation_share_link'),
     ]
 
     operations = [
