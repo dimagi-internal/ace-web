@@ -694,6 +694,9 @@ def patch_opp_and_return_card(workspace, slug: str, body: OppPatchIn) -> dict:
         defaults={
             "display_name": slug,
             "tenancy": dict(workspace.default_tenancy or {}),
+            # created_by is a required FK: without it, naming an opp that
+            # has no row yet (one ACE created on Drive only) was a 500.
+            "created_by": workspace.created_by,
         },
     )
     ow.display_name = body.title
