@@ -463,3 +463,91 @@ class SeededRunOut(StrictModel):
     initiated_by: str | None = None
     #: The human it was started for, when known (attribution).
     requested_by: str | None = None
+
+
+# --- PovGrad library: Program design tab + start-run -------------------
+#
+# Spec: ace docs/superpowers/specs/2026-12-10-povgrad-library-app-and-ace-web-embed.md
+# § 3 (the `start-run` host event payload) and § 4 (this endpoint).
+
+LibraryDocKind = Literal["pdd", "common", "summary", "learn", "curriculum"]
+
+#: Cap on the summed markdown of one start-run (UTF-8 bytes). canopy caps a
+#: host event at 1 MiB, so a real payload is well under this.
+LIBRARY_RUN_MAX_BYTES = 2 * 1024 * 1024
+LIBRARY_RUN_MAX_DOCUMENTS = 30
+
+
+class _LibraryPayloadModel(StrictModel):
+    # The payload is produced by a canopy app page we do not deploy. Ignore
+    # fields it adds later rather than refusing every run until ace-web ships.
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+
+class LibraryDocumentIn(_LibraryPayloadModel):
+    kind: LibraryDocKind
+    title: str = Field(min_length=1, max_length=200)
+    markdown: str = Field(min_length=1)
+
+
+class LibraryRunIn(_LibraryPayloadModel):
+    """Body for POST /w/{ws}/opps/{slug}/actions/run — the library page's
+    ``start-run`` host event payload, forwarded as-is, plus an
+    ``idempotency_key`` the host page mints per click."""
+
+    program_id: str = Field(min_length=1, max_length=128)
+    program_name: str = Field(default="", max_length=200)
+    program_version: str = Field(default="", max_length=64)
+    library_version: str = Field(min_length=1, max_length=64)
+    documents: list[LibraryDocumentIn] = Field(min_length=1)
+    idempotency_key: str = Field(default="", max_length=128)
+
+    @model_validator(mode="after")
+    def _limits(self) -> LibraryRunIn:
+        if len(self.documents) > LIBRARY_RUN_MAX_DOCUMENTS:
+            raise ValueError(
+                f"A run can carry at most {LIBRARY_RUN_MAX_DOCUMENTS} documents; "
+                f"this one has {len(self.documents)}."
+            )
+        if not any(d.kind == "pdd" for d in self.documents):
+            raise ValueError("The documents must include the program's PDD (kind 'pdd').")
+        total = sum(len(d.markdown.encode("utf-8")) for d in self.documents)
+        if total > LIBRARY_RUN_MAX_BYTES:
+            raise ValueError(
+                f"The documents total {total} bytes; the limit is {LIBRARY_RUN_MAX_BYTES}."
+            )
+        return self
+
+
+class LibraryRunDocOut(StrictModel):
+    kind: str
+    title: str
+    file_id: str
+
+
+class LibraryRunOut(StrictModel):
+    """202 response: the session the run executes in and where to watch it."""
+
+    session_id: str
+    run_url: str
+    documents: list[LibraryRunDocOut] = []
+    superseded_count: int = 0
+
+
+class LibraryProgramIn(StrictModel):
+    """PUT body: link the opp to a library program (``null`` unlinks)."""
+
+    library_program_id: str | None = Field(default=None, max_length=128)
+
+
+class LibraryProgramOut(StrictModel):
+    """The opp's library link plus what the browser needs to frame the
+    library's ``program`` page (all server-configured)."""
+
+    library_program_id: str | None = None
+    canopy_base_url: str
+    canopy_app: str
+    canopy_workspace: str
+    app_key: str
+    library_url: str
+    can_edit: bool

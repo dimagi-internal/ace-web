@@ -1,0 +1,116 @@
+import { apiClient } from "./apiClient";
+
+/**
+ * The opp's link to the PovGrad content library (a canopy workspace app) and
+ * the start-run action the library's `program` page triggers from the
+ * Program design tab.
+ *
+ * Spec: ace docs/superpowers/specs/2026-12-10-povgrad-library-app-and-ace-web-embed.md § 4.
+ */
+
+/** `LibraryProgramOut` (apps/opps/schemas.py). The routes return a
+ *  JsonResponse, so the schema is not in the generated OpenAPI types. */
+export interface LibraryProgram {
+  library_program_id: string | null;
+  canopy_base_url: string;
+  canopy_app: string;
+  canopy_workspace: string;
+  app_key: string;
+  library_url: string;
+  can_edit: boolean;
+}
+
+/** `LibraryRunOut` (apps/opps/schemas.py). */
+export interface LibraryRunResult {
+  session_id: string;
+  /** SPA path (router-relative) where the new run shows up. */
+  run_url: string;
+  documents: { kind: string; title: string; file_id: string }[];
+  superseded_count: number;
+}
+
+/** A refusal from the server, carrying its plain-sentence title. */
+export class LibraryRunRefused extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code: string | null,
+  ) {
+    super(message);
+    this.name = "LibraryRunRefused";
+  }
+}
+
+function refusal(status: number, error: unknown, fallback: string): LibraryRunRefused {
+  const body = (error ?? {}) as {
+    title?: string;
+    detail?: unknown;
+    extras?: { code?: string };
+  };
+  // 422s from Ninja carry the validation messages in `detail`.
+  let message = body.title || fallback;
+  if (status === 422 && Array.isArray(body.detail) && body.detail.length) {
+    const first = body.detail[0] as { msg?: string };
+    if (first?.msg) message = first.msg.replace(/^Value error, /, "");
+  }
+  return new LibraryRunRefused(message, status, body.extras?.code ?? null);
+}
+
+export async function getLibraryProgram(
+  workspaceSlug: string,
+  slug: string,
+): Promise<LibraryProgram> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/w/{workspace_slug}/opps/{slug}/library-program",
+    { params: { path: { workspace_slug: workspaceSlug, slug } } },
+  );
+  if (!response.ok || !data) {
+    throw refusal(response.status, error, "Could not load this opp's library link.");
+  }
+  return data as LibraryProgram;
+}
+
+export async function setLibraryProgram(
+  workspaceSlug: string,
+  slug: string,
+  libraryProgramId: string | null,
+): Promise<LibraryProgram> {
+  const { data, error, response } = await apiClient.PUT(
+    "/api/w/{workspace_slug}/opps/{slug}/library-program",
+    {
+      params: { path: { workspace_slug: workspaceSlug, slug } },
+      body: { library_program_id: libraryProgramId },
+    },
+  );
+  if (!response.ok || !data) {
+    throw refusal(response.status, error, "Could not save the library program.");
+  }
+  return data as LibraryProgram;
+}
+
+/**
+ * Forward the library page's `start-run` payload. The host event carries no
+ * authority; the server re-checks who may run the opp and which program it
+ * is linked to. `idempotencyKey` is minted per click so a double delivery
+ * starts one run.
+ */
+export async function startLibraryRun(
+  workspaceSlug: string,
+  slug: string,
+  payload: Record<string, unknown>,
+  idempotencyKey: string,
+): Promise<LibraryRunResult> {
+  const { data, error, response } = await apiClient.POST(
+    "/api/w/{workspace_slug}/opps/{slug}/actions/run",
+    {
+      params: { path: { workspace_slug: workspaceSlug, slug } },
+      // The payload is the canopy page's, forwarded as-is; the server
+      // validates it (and ignores fields it does not know).
+      body: { ...payload, idempotency_key: idempotencyKey } as never,
+    },
+  );
+  if (!response.ok || !data) {
+    throw refusal(response.status, error, "The run could not be started.");
+  }
+  return data as LibraryRunResult;
+}

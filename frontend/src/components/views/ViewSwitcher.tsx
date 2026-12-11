@@ -1,6 +1,7 @@
 import {
   Clock,
   Film,
+  LibraryBig,
   Layers,
   ListTree,
   Workflow,
@@ -26,6 +27,7 @@ export const VIEW_KINDS = [
   "phase",
   "story",
   "runs",
+  "design",
 ] as const;
 
 export type ViewKind = (typeof VIEW_KINDS)[number];
@@ -59,6 +61,7 @@ const ICONS: Record<ViewKind, React.ComponentType<{ className?: string }>> = {
   phase: Layers,
   story: Film,
   runs: Workflow,
+  design: LibraryBig,
 };
 
 const DEFAULT_CONTAINER = "border-b border-border bg-background px-6";

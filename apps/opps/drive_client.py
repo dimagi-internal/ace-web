@@ -285,6 +285,24 @@ class DriveClient(ABC):
         """
         raise NotImplementedError(f"{type(self).__name__} cannot export {export_mime}")
 
+    def create_doc_from_markdown(
+        self, parent_id: str, name: str, markdown: str,
+        app_properties: dict[str, str] | None = None,
+    ) -> str:
+        """Create a Google Doc under ``parent_id`` from markdown (Drive converts
+        ``text/markdown`` on import), tagged with ``app_properties`` so the
+        writer can find its own files again. Returns the new file id.
+
+        Not abstract: only writers that need it implement it."""
+        raise NotImplementedError(f"{type(self).__name__} cannot create Docs from markdown")
+
+    def list_files_with_app_property(
+        self, folder_id: str, key: str, value: str,
+    ) -> list[DriveFile]:
+        """Direct (non-recursive) children of ``folder_id`` whose Drive
+        ``appProperties[key] == value``. Not abstract, like the above."""
+        raise NotImplementedError(f"{type(self).__name__} cannot query appProperties")
+
     @abstractmethod
     def get_binary(self, file_id: str) -> bytes:
         """Fetch the raw bytes of a Drive file. Unlike ``get_content`` (which
@@ -708,6 +726,57 @@ class GoogleDriveClient(DriveClient):
             body=body, media_body=media, fields="id", supportsAllDrives=True
         ).execute()
         return resp["id"]
+
+    @_drive_write_retry
+    def create_doc_from_markdown(
+        self, parent_id: str, name: str, markdown: str,
+        app_properties: dict[str, str] | None = None,
+    ) -> str:
+        from googleapiclient.http import MediaInMemoryUpload
+        body: dict = {
+            "name": name,
+            "parents": [parent_id],
+            # Asking for a Google Doc with a text/markdown upload makes Drive
+            # convert the markdown (headings, lists, tables, links) on import.
+            "mimeType": "application/vnd.google-apps.document",
+        }
+        if app_properties:
+            body["appProperties"] = dict(app_properties)
+        media = MediaInMemoryUpload(markdown.encode("utf-8"), mimetype="text/markdown")
+        resp = self._service.files().create(
+            body=body, media_body=media, fields="id", supportsAllDrives=True
+        ).execute()
+        return resp["id"]
+
+    @_drive_retry
+    def list_files_with_app_property(
+        self, folder_id: str, key: str, value: str,
+    ) -> list[DriveFile]:
+        def _q(v: str) -> str:
+            return v.replace("\\", "\\\\").replace("'", "\\'")
+
+        results: list[DriveFile] = []
+        page_token = None
+        while True:
+            response = self._service.files().list(
+                q=(
+                    f"'{_q(folder_id)}' in parents and trashed = false and "
+                    f"appProperties has {{ key='{_q(key)}' and value='{_q(value)}' }}"
+                ),
+                fields=(
+                    "nextPageToken, "
+                    "files(id, name, mimeType, webViewLink, size, modifiedTime, driveId)"
+                ),
+                pageSize=100,
+                pageToken=page_token,
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+            ).execute(http=self._thread_http())
+            for f in response.get("files", []):
+                results.append(self._to_drive_file(f, f["name"]))
+            page_token = response.get("nextPageToken")
+            if not page_token:
+                return results
 
     def update_file(self, file_id: str, content: str, mime_type: str) -> None:
         from googleapiclient.http import MediaInMemoryUpload

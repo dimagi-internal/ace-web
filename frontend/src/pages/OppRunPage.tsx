@@ -8,6 +8,7 @@ import { dropOpp } from "../api/oppCache";
 import { ApiError } from "../api/client";
 import type { OppSnapshot } from "../api/types.ws";
 import { ForkOppDialog } from "../components/opps/ForkOppDialog";
+import { ProgramDesignTab } from "../components/opps/ProgramDesignTab";
 import { PhaseView } from "../components/views/PhaseView";
 import { ErrorState, LoadingSpinner } from "../components/opps/LoadingStates";
 import { WorkbenchHeader } from "../components/opps/WorkbenchHeader";
@@ -40,6 +41,9 @@ const VIEW_TABS: ViewTab[] = [
   // `snapshot.runs`, which the page already loads for the run selector, so
   // the tab costs no additional fetch.
   { kind: "runs", label: "Runs" },
+  // The PovGrad content library's program page, framed from canopy; its
+  // "Start a build run" starts `/ace:run <ws>/<slug>` with the generated docs.
+  { kind: "design", label: "Program design" },
 ];
 
 // Cheap human form for the initial loading label, before the API
@@ -399,6 +403,11 @@ export default function OppRunPage() {
             }
           />
           <OppSimulationsList workspaceSlug={workspaceSlug ?? ""} sims={simulations ?? []} />
+        </div>
+      )}
+      {view === "design" && (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ProgramDesignTab workspaceSlug={workspaceSlug ?? ""} oppSlug={slug} />
         </div>
       )}
       {view === "phase" && (

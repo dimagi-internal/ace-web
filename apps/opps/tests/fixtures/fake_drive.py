@@ -40,6 +40,7 @@ class _Node:
     binary_body: bytes | None = None  # binary body (set via upload_binary)
     modified_time: str | None = None
     children: dict[str, _Node] = field(default_factory=dict)  # name -> node
+    app_properties: dict[str, str] = field(default_factory=dict)
 
 
 class FakeDriveClient(DriveClient):
@@ -293,6 +294,29 @@ class FakeDriveClient(DriveClient):
         self._nodes_by_id[nid] = node
         self._record_mutation(nid)
         return nid
+
+    GOOGLE_DOC_MIME = "application/vnd.google-apps.document"
+
+    def create_doc_from_markdown(
+        self, parent_id: str, name: str, markdown: str,
+        app_properties: dict[str, str] | None = None,
+    ) -> str:
+        """A Google Doc whose ``body`` is the markdown it was created from."""
+        nid = self.upload_file(parent_id, name, markdown, self.GOOGLE_DOC_MIME)
+        self._nodes_by_id[nid].app_properties = dict(app_properties or {})
+        return nid
+
+    def app_properties(self, file_id: str) -> dict[str, str]:
+        """Test helper: the appProperties a file was created with."""
+        return dict(self._nodes_by_id[file_id].app_properties)
+
+    def list_files_with_app_property(
+        self, folder_id: str, key: str, value: str,
+    ) -> list[DriveFile]:
+        return [
+            f for f in self.list_files(folder_id)
+            if self._nodes_by_id[f.id].app_properties.get(key) == value
+        ]
 
     def update_file(self, file_id: str, content: str, mime_type: str) -> None:
         node = self._nodes_by_id[file_id]
