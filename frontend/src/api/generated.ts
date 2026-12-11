@@ -713,6 +713,34 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/w/{workspace_slug}/simulations/{sim_id}/share": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Create a read-only share link
+         * @description Make the simulation viewable by anyone with the returned link (screens,
+         *     numbers and links; links into Labs/Connect still need their own access).
+         *     Idempotent: a simulation that already has a link gets the same one back.
+         *     Needs ``content.write``. Nothing is public until a member calls this.
+         */
+        readonly post: operations["apps_opps_simulations_api_create_share_link"];
+        /**
+         * Turn the share link off
+         * @description Turn the read-only link off: the old link 404s from now on, exactly like
+         *     one that never existed. Needs ``content.write``.
+         */
+        readonly delete: operations["apps_opps_simulations_api_revoke_share_link"];
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/w/{workspace_slug}/sessions": {
         readonly parameters: {
             readonly query?: never;
@@ -1585,6 +1613,51 @@ export interface paths {
          *     the writer.
          */
         readonly post: operations["apps_opps_api_public_decision_reaction"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/opps/public/simulations/{token}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * A shared simulation (read-only link, no auth)
+         * @description The simulation a member shared with a read-only link: the same viewer
+         *     payload as the members' view, with captures served through the link's own
+         *     asset route. 404 for any token that does not share a simulation now.
+         */
+        readonly get: operations["apps_opps_simulations_api_public_simulation"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
+    readonly "/api/opps/public/simulations/{token}/assets/{name}": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * A capture of a shared simulation (no auth)
+         * @description One capture of the shared simulation, and only of it: an asset of any
+         *     other simulation 404s. Images redirect to a signed object-storage URL where
+         *     the store has one; panel JSON (read by the page with fetch) and dev/test
+         *     stores stream the bytes.
+         */
+        readonly get: operations["apps_opps_simulations_api_public_simulation_asset"];
+        readonly put?: never;
+        readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -5872,6 +5945,60 @@ export interface operations {
             };
         };
     };
+    readonly apps_opps_simulations_api_create_share_link: {
+        readonly parameters: {
+            readonly query?: {
+                readonly opp?: string | null;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly sim_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    readonly apps_opps_simulations_api_revoke_share_link: {
+        readonly parameters: {
+            readonly query?: {
+                readonly opp?: string | null;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly sim_id: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     readonly apps_sessions_api_list_sessions: {
         readonly parameters: {
             readonly query?: {
@@ -6997,6 +7124,51 @@ export interface operations {
                 content: {
                     readonly "application/json": components["schemas"]["DecisionReactionOut"];
                 };
+            };
+        };
+    };
+    readonly apps_opps_simulations_api_public_simulation: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly token: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": {
+                        readonly [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    readonly apps_opps_simulations_api_public_simulation_asset: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly token: string;
+                readonly name: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

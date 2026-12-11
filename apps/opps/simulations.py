@@ -45,6 +45,10 @@ FRAME_FILE = "frame.yaml"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 
 PROVENANCES = ("real", "synthetic", "simulated")
+#: Where a panel's screen was shown when it was captured: the Connect app on a phone or
+#: emulator (``device``), or a web page in a browser (``browser``; Connect Web at phone
+#: width is still a browser). Anything else reads None, never a guess.
+SHOWN_ON = ("device", "browser")
 UNLABELLED = "unlabelled"
 # The only frozen snapshot is a Labs WORKFLOW saved run (a workflow page
 # opened with ``?run=<id>``). Calls, Connect, apps and phones are shown live.
@@ -113,6 +117,11 @@ def _opt_str(value: object) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _shown_on(value: object) -> str | None:
+    v = str(value or "").strip().lower()
+    return v if v in SHOWN_ON else None
 
 
 def _link(raw: object, *, with_group: bool = False) -> dict | None:
@@ -187,7 +196,10 @@ def _manage_links(raw: object) -> list[dict]:
         label, url = _opt_str(link.get("label")), _opt_str(link.get("url"))
         if label and url and url.startswith(("https://", "http://")):
             out.append({"label": label, "url": url, "access": _opt_str(link.get("access")) or "",
-                        "blocked": _opt_str(link.get("blocked"))})
+                        "blocked": _opt_str(link.get("blocked")),
+                        # How the link checker last found it to open, and when.
+                        "status": _opt_str(link.get("status")),
+                        "checked_at": _opt_str(link.get("checked_at"))})
     return out
 
 
@@ -240,6 +252,8 @@ def _gallery(raw: object, files_by_name: dict, file_url) -> list[dict]:
             "preview": _preview(g.get("preview")) if kind == "csv" else None,
             "note": str(g.get("note") or ""),
             "blocked": _opt_str(g.get("blocked")),
+            "status": _opt_str(g.get("status")),
+            "checked_at": _opt_str(g.get("checked_at")),
         })
     return out
 
@@ -416,6 +430,12 @@ def _panel(raw: dict, files_by_name: dict, file_url) -> dict:
         "captured_at": str(raw.get("captured_at") or ""),
         "capture_note": str(raw.get("capture_note") or ""),
         "highlights": [str(h) for h in (raw.get("highlights") or []) if h],
+        # What the screen is and how it was captured, so a reader never mistakes a browser
+        # page at phone width for a phone, or today's capture for the simulated day.
+        "shown_on": _shown_on(raw.get("shown_on")),
+        "screen": _opt_str(raw.get("screen")),
+        "signed_in_as": _opt_str(raw.get("signed_in_as")),
+        "played_by": _opt_str(raw.get("played_by")),
     }
 
 

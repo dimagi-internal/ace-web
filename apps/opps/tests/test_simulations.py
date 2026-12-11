@@ -4,6 +4,8 @@ Spec: docs/specs/2026-12-08-time-based-simulation-design.md
 """
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
@@ -228,7 +230,8 @@ def test_build_reads_schema_v2_fields(drive):
     assert frame["manage_links"] == [{
         "label": "Upload and assign work areas",
         "url": "https://connect.example/a/org/microplanning/2554/",
-        "access": "Connect org members", "blocked": None}]
+        "access": "Connect org members", "blocked": None, "status": None,
+        "checked_at": None}]
     page, csv, no_link = frame["gallery"]  # unknown kind and untitled entries are dropped
     assert page["kind"] == "page" and page["image_url"] and page["preview"] is None
     assert page["blocked"] == "needs a Connect login"
@@ -555,3 +558,168 @@ def test_sync_never_shares_one_drive_transport_across_threads(api, drive, settin
         assert state["safe"] == 3
     finally:
         drive.get_file = orig_get_file
+
+
+# --- Panel honesty fields + the read-only share link ----------------------------------
+
+
+FRAME_HONEST = """\
+as_of: "Day 1"
+manage_links:
+  - {label: Monitor, url: "https://labs.example/m/", status: wrong_page,
+     checked_at: "2026-12-10T09:00:00Z"}
+gallery:
+  - {title: Report, url: "https://labs.example/r/", status: ok}
+panels:
+  - surface: web
+    title: Connect Web
+    shown_on: Browser
+    screen: Connect Web
+    signed_in_as: "ACE Test 5 (test worker)"
+    played_by: "ACE played the worker's side"
+    captured_at: "2026-12-10T09:00:00Z"
+  - {surface: phone, title: Phone, shown_on: tablet}
+"""
+
+
+def test_panel_says_what_the_screen_is_and_how_it_was_captured(drive):
+    drive.update_file(
+        drive.file_id("ACE/rutf-followup-survey/simulations/v2-sim/frames/00-start/frame.yaml"),
+        FRAME_HONEST, "text/yaml")
+    sim = sims.find_simulation(drive, drive.folder_id("ACE"), "v2-sim")
+    frame = sims.build_simulation(drive, sim, _url)["frames"][0]
+    web, phone = frame["panels"]
+    assert web["shown_on"] == "browser" and web["screen"] == "Connect Web"
+    assert web["signed_in_as"] == "ACE Test 5 (test worker)"
+    assert web["played_by"] == "ACE played the worker's side"
+    assert web["captured_at"] == "2026-12-10T09:00:00Z"
+    # An unknown place is None, never a guess; absent fields are None.
+    assert phone["shown_on"] is None and phone["screen"] is None and phone["played_by"] is None
+    assert phone["signed_in_as"] is None
+    assert frame["manage_links"][0]["status"] == "wrong_page"
+    assert frame["manage_links"][0]["checked_at"] == "2026-12-10T09:00:00Z"
+    assert frame["gallery"][0]["status"] == "ok"
+
+
+SHARE = "/api/w/test-workspace/simulations/{sim}/share"
+
+
+def _member(role: str):
+    import uuid
+
+    from apps.workspaces.models import Workspace, WorkspaceMembership
+
+    user = get_user_model().objects.create(email=f"{role}-{uuid.uuid4().hex[:8]}@example.com")
+    ws = Workspace.objects.get(slug="test-workspace")
+    if role == "outsider":
+        WorkspaceMembership.objects.filter(workspace=ws, user=user).delete()
+    else:
+        WorkspaceMembership.objects.filter(workspace=ws, user=user).update(role=role)
+    c = Client()
+    c.force_login(user)
+    return c
+
+
+def test_share_link_needs_membership_and_write(stored_api):
+    client, _ = stored_api
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    url = SHARE.format(sim="rutf-followup-4wk")
+    outsider = _member("outsider")
+    assert outsider.post(url).status_code == 404
+    assert outsider.delete(url).status_code == 404
+    viewer = _member("viewer")
+    assert viewer.post(url).status_code == 403
+    assert viewer.delete(url).status_code == 403
+    # A viewer is told it can't share; nothing is public by default.
+    detail = viewer.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()
+    assert detail["can_share"] is False and detail["share_url"] is None
+    assert client.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()[
+        "can_share"] is True
+
+
+def test_share_link_on_a_drive_only_simulation_asks_for_a_sync(stored_api):
+    client, _ = stored_api
+    r = client.post(SHARE.format(sim="rutf-followup-4wk"))
+    assert r.status_code == 409
+    assert client.post(SHARE.format(sim="nope")).status_code == 404
+    detail = client.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()
+    assert detail["can_share"] is False and detail["share_url"] is None
+
+
+def test_share_link_serves_the_simulation_read_only_until_turned_off(stored_api):
+    client, _ = stored_api
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    client.post("/api/w/test-workspace/simulations/v2-sim/sync")
+    r = client.post(SHARE.format(sim="rutf-followup-4wk"))
+    assert r.status_code == 200, r.content
+    link = r.json()["url"]
+    token = link.rsplit("/sims/", 1)[1]
+    assert len(token) >= 32
+    # Idempotent: the same link comes back, and the members' view shows it.
+    assert client.post(SHARE.format(sim="rutf-followup-4wk")).json()["url"] == link
+    assert client.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()[
+        "share_url"] == link
+
+    anon: Any = Client()
+    r = anon.get(f"/api/opps/public/simulations/{token}")
+    assert r.status_code == 200, r.content
+    assert "noindex" in r.headers["X-Robots-Tag"]
+    payload = r.json()
+    assert payload["title"] == "RUTF follow-up survey: four weeks"
+    assert len(payload["frames"]) == 2
+    for key in ("source_folder_id", "share_url", "can_share", "storage"):
+        assert key not in payload
+    body = r.content.decode()
+    assert "/files/" not in body and "/api/w/" not in body
+    img = payload["frames"][0]["panels"][0]["image_url"]
+    assert img.startswith(f"/api/opps/public/simulations/{token}/assets/")
+    got = anon.get(img)
+    assert got.status_code == 200 and got.content == PNG
+    data = anon.get(payload["frames"][0]["panels"][0]["data_url"])
+    assert data.status_code == 200 and data.json() == {"n": 605}
+
+    # An asset of ANOTHER simulation does not resolve through this link.
+    v2 = client.get("/api/w/test-workspace/simulations/v2-sim").json()
+    other = v2["frames"][0]["gallery"][0]["image_url"].split("/assets/")[1].split("?")[0]
+    assert anon.get(f"/api/opps/public/simulations/{token}/assets/{other}").status_code == 404
+
+    # Turned off: the link 404s exactly like one that never existed.
+    assert client.delete(SHARE.format(sim="rutf-followup-4wk")).status_code == 200
+    gone = anon.get(f"/api/opps/public/simulations/{token}")
+    never = anon.get(f"/api/opps/public/simulations/{'x' * 43}")
+    assert gone.status_code == never.status_code == 404
+    strip = lambda r: {k: v for k, v in r.json().items() if k != "instance"}  # noqa: E731
+    assert strip(gone) == strip(never)
+    assert anon.get(img).status_code == 404
+    assert client.get("/api/w/test-workspace/simulations/rutf-followup-4wk").json()[
+        "share_url"] is None
+    # A new link is a new token.
+    again = client.post(SHARE.format(sim="rutf-followup-4wk")).json()["url"]
+    assert again != link
+
+
+def test_a_resync_keeps_the_share_link(stored_api):
+    client, _ = stored_api
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    link = client.post(SHARE.format(sim="rutf-followup-4wk")).json()["url"]
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    token = link.rsplit("/sims/", 1)[1]
+    assert Client().get(f"/api/opps/public/simulations/{token}").status_code == 200
+
+
+def test_shared_images_redirect_to_signed_storage(stored_api, monkeypatch):
+    from apps.opps import simulation_store as store
+
+    client, _ = stored_api
+    client.post("/api/w/test-workspace/simulations/rutf-followup-4wk/sync")
+    token = client.post(SHARE.format(sim="rutf-followup-4wk")).json()["url"].rsplit("/", 1)[1]
+
+    class Signed(store.DjangoStorageAssetStore):
+        def url(self, key):
+            return f"https://bucket.s3.amazonaws.com/{key}?sig=1"
+    monkeypatch.setattr(store, "get_store", lambda: Signed())
+    panel = Client().get(f"/api/opps/public/simulations/{token}").json()["frames"][0]["panels"][0]
+    r = cast(Any, Client()).get(panel["image_url"])
+    assert r.status_code == 302 and r.headers["Location"].startswith("https://bucket.s3.amazonaws.com/")
+    # Panel JSON is fetched by the page: same origin, streamed.
+    assert Client().get(panel["data_url"]).json() == {"n": 605}
