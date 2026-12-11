@@ -3175,3 +3175,20 @@ def test_the_summary_tags_links_from_the_opps_stored_tenancy(client, reaction_wo
     from django.core.cache import cache
     cache.clear()
     assert client.get(_SUMMARY_URL).json()["workbench"]["access"] == "reviewer"
+
+
+@pytest.mark.django_db
+def test_patch_opp_names_an_opp_with_no_row_yet(member_client):
+    """An opp ACE made on Drive has no OppWorkspace row; naming it creates
+    the row (with the workspace's creator) instead of failing with a 500."""
+    from apps.opps.api import patch_opp_and_return_card
+    from apps.opps.models import OppWorkspace
+    from apps.opps.schemas import OppPatchIn
+
+    _, workspace, _ = member_client
+    assert not OppWorkspace.objects.filter(workspace=workspace, slug="drive-only").exists()
+    card = patch_opp_and_return_card(workspace, "drive-only", OppPatchIn(title="Drive-only opp"))
+    assert card["title"] == "Drive-only opp"
+    row = OppWorkspace.objects.get(workspace=workspace, slug="drive-only")
+    assert row.display_name == "Drive-only opp"
+    assert row.created_by_id == workspace.created_by_id

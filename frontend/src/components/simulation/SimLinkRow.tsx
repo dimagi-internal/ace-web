@@ -9,32 +9,43 @@ import { realTime } from "./SimulationDetail";
  *  else is tagged (Jon, 2026-12-09). */
 const PROVENANCE_WORDS: Record<string, string> = { real: "real" };
 
+const GOOD = "border-emerald-600/40 text-emerald-700 dark:text-emerald-300";
+const WARN = "border-amber-600/50 text-amber-800 dark:text-amber-300";
+const INFO = "border-sky-600/40 text-sky-800 dark:text-sky-300";
+const BAD = "border-red-600/40 text-red-700 dark:text-red-300";
+const NEUTRAL = "border-border text-muted-foreground";
+
+/** Every status ACE's link checker writes. */
 const STATUS: Record<string, { label: string; cls: string }> = {
-  ok: {
-    label: "opens",
-    cls: "border-emerald-600/40 text-emerald-700 dark:text-emerald-300",
-  },
-  needs_access: {
-    label: "needs access",
-    cls: "border-amber-600/50 text-amber-800 dark:text-amber-300",
-  },
-  login_required: {
-    label: "sign-in required",
-    cls: "border-sky-600/40 text-sky-800 dark:text-sky-300",
-  },
+  ok: { label: "opens", cls: GOOD },
+  needs_access: { label: "needs access", cls: WARN },
+  login_required: { label: "sign-in required", cls: INFO },
+  not_found: { label: "Not found", cls: BAD },
+  forbidden: { label: "No access", cls: WARN },
+  wrong_page: { label: "Wrong page", cls: WARN },
+  error: { label: "Error", cls: BAD },
 };
 
-export function LinkStatusChip({ status }: { status: LinkStatus | null }) {
-  const known = status ? STATUS[status] : undefined;
+/** The chip for a link status: a known status in words, `http_<n>` as "HTTP <n>", anything
+ *  else neutral and as written. */
+export function linkStatusChip(status: string | null | undefined): { label: string; cls: string } {
+  if (!status) return { label: "status not recorded", cls: NEUTRAL };
+  const known = STATUS[status];
+  if (known) return known;
+  const http = status.match(/^http_(\d{3})$/i);
+  if (http) return { label: `HTTP ${http[1]}`, cls: Number(http[1]) >= 500 ? BAD : WARN };
+  return { label: status, cls: NEUTRAL };
+}
+
+export function LinkStatusChip({ status, checkedAt }: { status: LinkStatus | null | undefined; checkedAt?: string | null }) {
+  const chip = linkStatusChip(status);
   return (
     <span
       data-link-status={status ?? "not-recorded"}
-      className={cn(
-        "inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px]",
-        known ? known.cls : "border-border text-muted-foreground",
-      )}
+      title={checkedAt ? `Checked ${realTime(checkedAt)}` : undefined}
+      className={cn("inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-normal", chip.cls)}
     >
-      {known ? known.label : status ? status.replace(/_/g, " ") : "status not recorded"}
+      {chip.label}
     </span>
   );
 }

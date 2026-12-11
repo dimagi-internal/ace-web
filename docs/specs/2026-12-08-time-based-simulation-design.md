@@ -23,11 +23,19 @@ It sits beside the two existing time-based ideas:
 
 ## Honesty
 
-Every panel carries a provenance label, and the viewer shows it: **real** (captured from a live system
-at that state), **synthetic** (real systems, generated data, e.g. the clone of opp 2230), or
-**simulated** (produced by a simulator, e.g. firm responses or survey answers). Like replay's honesty
-rule, a frame never shows a value it cannot source from a frozen snapshot. Simulated time is labelled as
-such ("Week 2, day 3 (simulated)"), never as a real date.
+The viewer draws no provenance badges or tags (Jon, 2026-12-09); the `provenance` fields are still read
+but not shown. Honesty is said in plain, low-weight lines instead:
+
+- a step's one provenance line, `ran_for_real` ("Ran for real on 5 Dec: …"), in its details;
+- under every capture (and in the panel's details), what the screen is and when it was really captured,
+  built from the panel's `shown_on` / `screen` / `signed_in_as` / `captured_at`, e.g. "Connect Web in a
+  browser, signed in as ACE Test 5 · captured 10 Dec 2026", plus `played_by` on a second line. With only
+  `captured_at` it reads "Captured 10 Dec 2026". (A reviewer was misled by a browser page at phone width
+  captioned as a phone, and by today's captures shown under simulated days with no capture date.)
+- the step's details say "Screens captured <date>" from the frame's `taken_at`.
+
+Like replay's honesty rule, a frame never shows a value it cannot source. Simulated time is labelled as
+such ("Day 16"), never as a real date.
 
 ## Storage (Drive, the source of truth)
 
@@ -95,14 +103,33 @@ changes: [{surface: monitor, text: "…", provenance: simulated}]
 panels:
   - surface: monitor      # …v1 fields…
     snapshot: {url: "https://labs…/workflow/<id>/?run=<run-id>", kind: workflow_run, label: "…", taken_at: "…"}
-    links: [{label, url, provenance: real|synthetic|simulated, access, status: ok|needs_access|login_required, checked_at}]
+    links: [{label, url, provenance: real|synthetic|simulated, access, status, checked_at}]
+    shown_on: browser       # device (the Connect app on a phone/emulator) | browser (incl. Connect Web
+                            # at phone width); anything else reads null
+    screen: "Connect Web"   # what the screen is, in a few words
+    signed_in_as: "ACE Test 5 (test worker)"
+    played_by: "ACE played the worker's side; the coach replies are the live AI coach"
+manage_links: [{label, url, access, blocked, status, checked_at}]
+gallery: [{title, url, kind: page|csv, image | preview, note, blocked, status, checked_at}]
 ```
+
+Link `status` is what ACE's link checker last found: `ok`, `needs_access`, `login_required`,
+`not_found`, `forbidden`, `wrong_page` (opened on a known empty-state/error page), `http_<n>`, `error`.
+Each has a chip ("opens", "needs access", "sign-in required", "Not found", "No access", "Wrong page",
+"HTTP <n>", "Error"); an unknown value is a neutral chip showing it as written.
 
 The only frozen snapshots are Labs WORKFLOW saved runs (a workflow page opened with `?run=<id>`), so
 `snapshot.kind` is `workflow_run`; any other kind is read as no snapshot (Jon, 2026-12-08). Panels for
 the call, Connect, apps and phones have no snapshot: they are shown live, linked and labelled. The
 viewer's `?frame=&panel=` deep link is navigation, not a snapshot. A panel's numbers come from its data
-JSON. A v1 link has no provenance and is badged "no label" (`unlabelled`).
+JSON, or the frame's `numbers`.
+
+**Numbers over time.** Each of a step's `numbers` is shown beside the same label at the most recent
+EARLIER step that has it: "was 94 of 207 at Day 8 · +12". A delta is computed only when both values
+parse to the same kind of number (percent → "+10 pts", plain, "X of Y" compares X, a currency prefix, a
+counted noun); otherwise only the earlier value is shown. The step's "What changed" ends with a
+"Changed since <previous step>" list of the numbers whose value changed
+(`frontend/src/components/simulation/numbers.ts`).
 
 ## Viewing (ace-web): inside the opp workbench
 
@@ -118,12 +145,29 @@ JSON. A v1 link has no provenance and is badged "no label" (`unlabelled`).
   current simulated time. The scrubber on top (play, step, ← → space, R). LEFT: the frames rail (one tile
   per frame: simulated time + label; the current one's changes as sub-rows, others' as dots). MIDDLE:
   the frame's summary and numbers, then its panels; clicking a panel selects it. RIGHT (StepDrawer
-  style): Detail — for the selected panel (default: the frame) provenance + notes, frozen run (or "shown live"),
-  captured files, live links (each with provenance badge, access note, status), numbers, and what
+  style): Detail — for the selected panel (default: the frame) its capture line + notes, saved run,
+  live links (one line each, a status chip when checked, a short tag when blocked), numbers, and what
   changed since the last frame (events strictly after the previous frame's `as_of` up to this one,
   pinned events staying on their frame, plus the frame's `changes`); All links — the registry by group.
 - Phone width (390px): no sideways scroll; the rail becomes a frame picker above the content, the
   details stack below it, and panels show their `.phone.png` capture where there is one.
+
+## Sharing outside the workspace (read-only link)
+
+Off by default: nothing about a simulation is public until a member creates a link. A member with
+`content.write` uses the workbench header's Share control → "Create read-only link"
+(`POST /api/w/{ws}/simulations/{id}/share?opp=`, idempotent, returns `{url}`); "Turn off link" is
+`DELETE` on the same path. Only a simulation stored in ace-web (synced) can be shared (409 otherwise).
+The members' detail payload carries `share_url` and `can_share`. The token (`Simulation.share_token`,
+≥ 32 url-safe chars, with `shared_at` / `shared_by`) survives a re-sync.
+
+The link opens `/ace/sims/<token>` (PublicLayout, no TopNav, `noindex`): the same workbench, read-only,
+with no opp link, Share control or simulation list. Its data is `GET /api/opps/public/simulations/{token}`
+(no auth, `X-Robots-Tag: noindex`, cached 60 s and dropped on turn-off): the members' payload with every
+capture rewritten to `GET /api/opps/public/simulations/{token}/assets/{name}`, which serves only that
+simulation's assets (images redirect to a signed object-storage URL; panel JSON and dev stores
+stream), and with no Drive proxy URL, Drive folder id or member-only field. A turned-off, unknown or
+malformed token 404s identically. Links into Labs/Connect still need their own access.
 
 ## Build order
 

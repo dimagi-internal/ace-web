@@ -7,10 +7,14 @@ import { SIM, panel } from "./fixture";
 vi.mock("@/api/simulations", async (orig) => ({
   ...(await orig<typeof import("@/api/simulations")>()),
   fetchSimulation: vi.fn(async () => SIM),
+  fetchPublicSimulation: vi.fn(async () => ({ ...SIM, shared: true })),
   listSimulations: vi.fn(async () => []),
+  createShareLink: vi.fn(async () => "https://labs.example/ace/sims/tok123"),
+  revokeShareLink: vi.fn(async () => undefined),
 }));
 
 import { OppSimulationsList } from "@/components/simulation/OppSimulations";
+import PublicSimulationPage from "@/pages/PublicSimulationPage";
 import SimulationRedirectPage from "@/pages/SimulationRedirectPage";
 import SimulationWorkbenchPage from "@/pages/SimulationWorkbenchPage";
 
@@ -29,6 +33,7 @@ function renderAt(url: string) {
         <Route path="/w/:workspaceSlug/opps/:slug/simulations/:simId"
           element={<><SimulationWorkbenchPage /><Probe /></>} />
         <Route path="/w/:workspaceSlug/simulations/:simId" element={<SimulationRedirectPage />} />
+        <Route path="/sims/:token" element={<><PublicSimulationPage /><Probe /></>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -55,8 +60,8 @@ describe("SimulationWorkbenchPage", () => {
     expect(within(screen.getByTestId("sim-panel-grid")).getAllByTestId("sim-panel")).toHaveLength(2);
     // No panel selected: the right panel is the frame's.
     const detail = screen.getByTestId("sim-frame-detail");
-    // The right panel is short: no capture time, no per-link access sentences.
-    expect(detail.textContent).not.toContain("Captured");
+    // The step says when its screens were really captured, date only; no per-link access sentences.
+    expect(within(detail).getByTestId("sim-frame-taken-at").textContent).toBe("Screens captured 9 Dec 2026");
     expect(detail.textContent).not.toContain("Access:");
     expect(within(detail).getByTestId("sim-numbers").textContent).toContain("106 of 207");
     // A long value wraps; it never squeezes the label to a few letters a line.
@@ -246,6 +251,100 @@ describe("SimulationWorkbenchPage", () => {
     expect(screen.getByTestId("sim-workbench").className).toContain("overflow-x-hidden");
     fireEvent.change(picker, { target: { value: "2" } });
     await waitFor(() => expect(loc()).toBe(`${BASE}?frame=2|REPLACE`));
+  });
+});
+
+describe("what a screen is and when it was captured", () => {
+  it("says it under each capture and in the panel detail, with who played which side", async () => {
+    const { fetchSimulation } = await import("@/api/simulations");
+    vi.mocked(fetchSimulation).mockResolvedValueOnce({
+      ...SIM,
+      frames: SIM.frames.map((f) => f.index !== 1 ? f : {
+        ...f,
+        panels: [panel({ surface: "web", title: "Maryam's view", shown_on: "browser", screen: "Connect Web",
+          signed_in_as: "ACE Test 5", captured_at: "2026-12-10T09:00:00Z",
+          played_by: "ACE played the worker's side; the coach replies are the live AI coach" }),
+        panel({ surface: "plain", title: "Plain", captured_at: "2026-12-10T09:00:00Z" })],
+      }),
+    });
+    renderAt(`${BASE}?frame=1&panel=web`);
+    await screen.findByTestId("sim-workbench");
+    const [web, plain] = within(screen.getByTestId("sim-panel-grid")).getAllByTestId("sim-panel");
+    const line = within(web).getByTestId("sim-capture-line");
+    expect(line.textContent).toContain("Connect Web in a browser, signed in as ACE Test 5 · captured 10 Dec 2026");
+    expect(line.textContent).toContain("ACE played the worker's side");
+    expect(within(plain).getByTestId("sim-capture-line").textContent).toBe("Captured 10 Dec 2026");
+    const detail = screen.getByTestId("sim-panel-detail");
+    expect(within(detail).getByTestId("sim-capture-line").textContent).toContain("Connect Web in a browser");
+  });
+});
+
+describe("numbers compared with the previous step", () => {
+  it("shows what each number was, the change, and lists the changed ones under What changed", async () => {
+    const { fetchSimulation } = await import("@/api/simulations");
+    vi.mocked(fetchSimulation).mockResolvedValueOnce({
+      ...SIM,
+      frames: SIM.frames.map((f) => ({
+        ...f,
+        numbers: f.index === 0 ? [{ label: "Visited", value: "94 of 207" }, { label: "Coverage", value: "40%" }]
+          : f.index === 1 ? [{ label: "Visited", value: "106 of 207" }, { label: "Coverage", value: "40%" }]
+          : f.numbers,
+      })),
+    });
+    renderAt(`${BASE}?frame=1`);
+    const detail = await screen.findByTestId("sim-frame-detail");
+    const was = within(detail).getAllByTestId("sim-number-was").map((w) => w.textContent);
+    expect(was[0]).toBe("was 94 of 207 at Week 0, day 1 (simulated) · +12");
+    expect(was[1]).toBe("was 40% at Week 0, day 1 (simulated)");
+    const changed = within(detail).getByTestId("sim-number-changes");
+    expect(changed.textContent).toContain("Changed since Week 0, day 1 (simulated)");
+    expect(changed.textContent).toContain("Visited: 94 of 207 → 106 of 207 (+12)");
+    expect(changed.textContent).not.toContain("Coverage");
+  });
+});
+
+describe("the read-only share link", () => {
+  it("a member who may share creates, copies and turns off the link", async () => {
+    const api = await import("@/api/simulations");
+    vi.mocked(api.fetchSimulation).mockResolvedValueOnce({ ...SIM, can_share: true, share_url: null });
+    renderAt(`${BASE}?frame=1`);
+    await screen.findByTestId("sim-workbench");
+    fireEvent.click(screen.getByRole("button", { name: /Share/ }));
+    const panelEl = screen.getByTestId("sim-share-panel");
+    expect(panelEl.textContent).toContain("Anyone with this link can view this simulation");
+    fireEvent.click(within(panelEl).getByRole("button", { name: "Create read-only link" }));
+    await waitFor(() => expect((screen.getByTestId("sim-share-url") as HTMLInputElement).value)
+      .toBe("https://labs.example/ace/sims/tok123"));
+    expect(api.createShareLink).toHaveBeenCalledWith("connect", "rutf-followup-4wk", "rutf-followup-survey");
+    const writeText = vi.fn(async () => undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://labs.example/ace/sims/tok123"));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off link" }));
+    await waitFor(() => expect(screen.queryByTestId("sim-share-url")).toBeNull());
+    expect(api.revokeShareLink).toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Create read-only link" })).toBeTruthy();
+  });
+
+  it("is not offered to someone who can't share", async () => {
+    renderAt(`${BASE}?frame=1`);
+    await screen.findByTestId("sim-workbench");
+    expect(screen.queryByTestId("sim-share")).toBeNull();
+    expect(screen.getByRole("link", { name: "All simulations" })).toBeTruthy();
+  });
+
+  it("the public page shows the workbench read-only, with no members' controls", async () => {
+    renderAt("/sims/tok123?frame=1");
+    await screen.findByTestId("sim-workbench");
+    expect(screen.getByTestId("sim-public")).toBeTruthy();
+    expect(screen.getByText("RUTF follow-up: four weeks")).toBeTruthy();
+    expect(within(screen.getByTestId("sim-panel-grid")).getAllByTestId("sim-panel")).toHaveLength(2);
+    expect(screen.queryByTestId("sim-share")).toBeNull();
+    expect(screen.queryByRole("link", { name: "All simulations" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /RUTF follow-up survey/ })).toBeNull();
+    expect(document.querySelector("meta[name='robots']")?.getAttribute("content")).toContain("noindex");
+    const self = within(screen.getByTestId("sim-frame-detail")).getByTestId("sim-permalink").getAttribute("href");
+    expect(self?.endsWith("/ace/sims/tok123?frame=1")).toBe(true);
   });
 });
 

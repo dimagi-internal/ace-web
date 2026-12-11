@@ -28,8 +28,8 @@ export default function SimulationListPage() {
     <div className="mx-auto w-full min-w-0 max-w-5xl px-3 py-4 sm:px-6">
       <h1 className="text-xl font-semibold">Simulations</h1>
       <p className="mb-4 text-sm text-muted-foreground">
-        A programme played forward over a period and frozen at points in time. Every panel says
-        whether it is real, synthetic or simulated.
+        A programme played forward over a period and frozen at points in time. Each step says what
+        ran for real, where each screen was captured and when.
       </p>
       {state.kind === "loading" && <LoadingSpinner label="Looking for simulations…" />}
       {state.kind === "error" && <ErrorState message={state.message} />}

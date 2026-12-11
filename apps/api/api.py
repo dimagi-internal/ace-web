@@ -143,6 +143,7 @@ from apps.ingest.api import router as ingest_router  # noqa: E402
 from apps.opps.api import public_summary_router as opps_public_router  # noqa: E402, I001
 from apps.opps.api import router as opps_router  # noqa: E402
 from apps.opps.clone_api import router as opp_clone_router  # noqa: E402
+from apps.opps.simulations_api import public_router as simulations_public_router  # noqa: E402
 from apps.opps.simulations_api import router as simulations_router  # noqa: E402
 from apps.opps.tenancy_api import router as opp_tenancy_router  # noqa: E402
 from apps.presence.api import router as presence_router  # noqa: E402
@@ -166,6 +167,7 @@ api.add_router("/w/{workspace_slug}/canopy", canopy_workspace_router)
 
 # Top-level resources
 api.add_router("/opps", opps_public_router)  # public per-run summary share links
+api.add_router("/opps", simulations_public_router)  # read-only simulation share links
 api.add_router("/workspaces", workspaces_router)
 api.add_router("/invites", invites_router)
 api.add_router("/ingest", ingest_router)

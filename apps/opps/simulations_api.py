@@ -6,6 +6,11 @@
     GET /w/{workspace_slug}/simulations/{sim_id}/files/{file_id}  a capture (Drive proxy)
     GET /w/{workspace_slug}/simulations/{sim_id}/assets/{name}    a stored capture (dev/test)
     POST /w/{workspace_slug}/simulations/{sim_id}/sync          copy Drive → ace-web storage
+    POST /w/{workspace_slug}/simulations/{sim_id}/share         create the read-only link
+    DELETE /w/{workspace_slug}/simulations/{sim_id}/share       turn the link off
+
+    GET /opps/public/simulations/{token}                        the shared simulation (no auth)
+    GET /opps/public/simulations/{token}/assets/{name}          one of ITS captures (no auth)
 
 A synced simulation (docs/specs/2026-12-09-simulation-first-class-storage.md)
 is read from Postgres, its captures from object storage; one never synced still
@@ -17,6 +22,7 @@ Spec: docs/specs/2026-12-08-time-based-simulation-design.md. Members only
 """
 from __future__ import annotations
 
+import secrets
 from typing import Annotated
 from urllib.parse import quote
 
@@ -32,6 +38,13 @@ from . import simulation_store as store
 from . import simulations as sims
 
 router = Router(auth=session_auth, tags=["opps"])
+#: The read-only share link's reads. No auth: the token in the URL is the
+#: secret, and a simulation has one only after a member created it.
+public_router = Router(auth=None, tags=["opps-public"])
+
+#: Seconds a shared simulation's payload is cached (absorbs refresh storms,
+#: like the public run summary's 60 s). Turning the link off drops it at once.
+PUBLIC_CACHE_SECONDS = 60
 
 
 def _drive(workspace, *, fresh: bool = False):
@@ -87,6 +100,7 @@ def load_simulation(workspace, sim_id: str, opp: str | None = None) -> dict | No
             row, lambda key: f"{base}{quote(key.rsplit('/', 1)[-1])}{suffix}")
         payload["opp_display_name"] = _opp_display_name(workspace, payload.get("opp") or "")
         payload["storage"] = "ace-web"
+        payload["share_url"] = share_url(row.share_token) if row.share_token else None
         return payload
     drive, root = _drive(workspace)
     try:
@@ -101,6 +115,8 @@ def load_simulation(workspace, sim_id: str, opp: str | None = None) -> dict | No
         return None
     payload["opp_display_name"] = _opp_display_name(workspace, payload["opp"])
     payload["storage"] = "drive"
+    # Only a simulation stored in ace-web can be shared: the link serves its stored copy.
+    payload["share_url"] = None
     return payload
 
 
@@ -144,10 +160,15 @@ def get_simulation(
     ``response={200: dict}``: the panel shape is read from Drive YAML and
     a thin schema would silently drop fields (CLAUDE.md § Rich response
     shapes over strict Pydantic outputs)."""
+    from apps.workspaces.permissions import CONTENT_WRITE, can
+
     workspace = resolve_workspace_for_member(request, workspace_slug)
     payload = load_simulation(workspace, sim_id, opp=opp)
     if payload is None:
         raise ProblemError(404, "Simulation not found", type_=TYPE_NOT_FOUND)
+    # The Share control is drawn only for someone who may use it, on a stored copy.
+    payload["can_share"] = (payload.get("storage") == "ace-web"
+                            and can(request.user, workspace, CONTENT_WRITE))
     return _json(request, payload)
 
 
@@ -232,3 +253,174 @@ def sync_simulation(
     except sims.SimulationNotFound as exc:
         raise ProblemError(404, "Simulation not found", type_=TYPE_NOT_FOUND) from exc
     return JsonResponse({"id": row.sim_id, "opp": row.opp_slug, **report})
+
+
+# --- the read-only share link ---------------------------------------------------
+
+
+def share_url(token: str) -> str:
+    """The public page for a share token (``/ace/sims/<token>`` on labs)."""
+    from django.conf import settings as dj_settings
+
+    base = (getattr(dj_settings, "ACE_PUBLIC_BASE_URL", "") or "").rstrip("/")
+    return f"{base}/sims/{token}"
+
+
+def _public_cache_key(token: str) -> str:
+    return f"sim-public:v1:{token}"
+
+
+def _stored_for_share(request: HttpRequest, workspace_slug: str, sim_id: str,
+                      opp: str | None):
+    from apps.api.deps import resolve_workspace_for
+
+    workspace = resolve_workspace_for(request, workspace_slug, "content.write")
+    row = store.stored(workspace, sim_id, opp=opp or None)
+    if row is None:
+        if load_simulation(workspace, sim_id, opp=opp or None) is None:
+            raise ProblemError(404, "Simulation not found", type_=TYPE_NOT_FOUND)
+        raise ProblemError(
+            409, "Store this simulation in ace-web first",
+            detail="Only a simulation stored in ace-web can be shared: run its sync, then "
+                   "create the link.")
+    return row
+
+
+@router.post("/{sim_id}/share", response={200: dict}, summary="Create a read-only share link")
+def create_share_link(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    sim_id: Annotated[str, Path()],
+    opp: str | None = None,
+) -> HttpResponse:
+    """Make the simulation viewable by anyone with the returned link (screens,
+    numbers and links; links into Labs/Connect still need their own access).
+    Idempotent: a simulation that already has a link gets the same one back.
+    Needs ``content.write``. Nothing is public until a member calls this."""
+    from django.utils import timezone
+
+    row = _stored_for_share(request, workspace_slug, sim_id, opp)
+    if not row.share_token:
+        row.share_token = secrets.token_urlsafe(32)
+        row.shared_at = timezone.now()
+        row.shared_by = request.user if request.user.is_authenticated else None
+        row.save(update_fields=["share_token", "shared_at", "shared_by"])
+    return JsonResponse({"url": share_url(row.share_token)})
+
+
+@router.delete("/{sim_id}/share", response={200: dict}, summary="Turn the share link off")
+def revoke_share_link(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    sim_id: Annotated[str, Path()],
+    opp: str | None = None,
+) -> HttpResponse:
+    """Turn the read-only link off: the old link 404s from now on, exactly like
+    one that never existed. Needs ``content.write``."""
+    from django.core.cache import cache
+
+    row = _stored_for_share(request, workspace_slug, sim_id, opp)
+    if row.share_token:
+        cache.delete(_public_cache_key(row.share_token))
+        row.share_token = None
+        row.shared_at = None
+        row.shared_by = None
+        row.save(update_fields=["share_token", "shared_at", "shared_by"])
+    return JsonResponse({"url": None})
+
+
+def _shared_row(token: str):
+    """The simulation a token shares, or a 404 that reads the same for a token
+    that never existed, one turned off, and a malformed one."""
+    from .models import Simulation
+
+    row = None
+    if token and len(token) <= 64:
+        row = Simulation.objects.filter(share_token=token).first()
+    if row is None:
+        raise ProblemError(404, "Not found", type_=TYPE_NOT_FOUND)
+    return row
+
+
+def _no_drive_proxy(value):
+    """Drop any ace-web Drive proxy URL (``/simulations/<id>/files/<file id>``):
+    the shared page serves only its own stored captures."""
+    if isinstance(value, str):
+        return None if ("/simulations/" in value and "/files/" in value) else value
+    if isinstance(value, list):
+        return [_no_drive_proxy(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _no_drive_proxy(v) for k, v in value.items()}
+    return value
+
+
+def public_payload(row) -> dict:
+    """The viewer payload as the share link serves it: every capture through the
+    public asset route (scoped to this simulation), no Drive proxy URLs, no
+    Drive folder id, no member-only fields."""
+    base = f"{_prefix()}/api/opps/public/simulations/{quote(row.share_token, safe='')}/assets/"
+    raw: dict = dict(row.payload or {})
+    raw["frames"] = [s.data for s in row.steps.all().order_by("index")]
+    resolved = store.resolve_assets(raw, lambda key: f"{base}{quote(key.rsplit('/', 1)[-1])}")
+    payload: dict = dict(_no_drive_proxy(resolved))
+    for key in ("source_folder_id", "storage", "share_url", "can_share"):
+        payload.pop(key, None)
+    payload["opp_display_name"] = _opp_display_name(row.workspace, row.opp_slug)
+    payload["shared"] = True
+    return payload
+
+
+def _noindex(response: HttpResponse) -> HttpResponse:
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+@public_router.get("/public/simulations/{token}", response={200: dict},
+                   summary="A shared simulation (read-only link, no auth)")
+def public_simulation(request: HttpRequest, token: Annotated[str, Path()]) -> HttpResponse:
+    """The simulation a member shared with a read-only link: the same viewer
+    payload as the members' view, with captures served through the link's own
+    asset route. 404 for any token that does not share a simulation now."""
+    from django.core.cache import cache
+
+    payload = cache.get(_public_cache_key(token)) if token and len(token) <= 64 else None
+    if payload is None:
+        row = _shared_row(token)
+        payload = public_payload(row)
+        cache.set(_public_cache_key(token), payload, PUBLIC_CACHE_SECONDS)
+    response = _json(request, payload)
+    response["Cache-Control"] = "no-store"
+    return _noindex(response)
+
+
+@public_router.get("/public/simulations/{token}/assets/{name}",
+                   summary="A capture of a shared simulation (no auth)")
+def public_simulation_asset(
+    request: HttpRequest,
+    token: Annotated[str, Path()],
+    name: Annotated[str, Path()],
+) -> HttpResponse:
+    """One capture of the shared simulation, and only of it: an asset of any
+    other simulation 404s. Images redirect to a signed object-storage URL where
+    the store has one; panel JSON (read by the page with fetch) and dev/test
+    stores stream the bytes."""
+    from django.http import HttpResponseRedirect
+
+    row = _shared_row(token)
+    asset = row.assets.filter(key__endswith=f"/{name}").first() if name else None
+    if asset is None:
+        raise ProblemError(404, "Not found", type_=TYPE_NOT_FOUND)
+    direct = None
+    if store._ext(asset.key) not in store._SAME_ORIGIN_EXTS:
+        direct = store.get_store().url(asset.key)
+    if direct:
+        response = HttpResponseRedirect(direct)
+        # The signed URL expires; never let a cache keep the redirect longer.
+        response["Cache-Control"] = "private, max-age=300"
+        return _noindex(response)
+    body, ctype, fname = store.asset_bytes(row, asset.key)
+    response = HttpResponse(body, content_type=ctype)
+    response["X-Artifact-Name"] = quote(fname)
+    # Private: a turned-off link must not live on in a shared cache.
+    response["Cache-Control"] = "private, max-age=3600"
+    return _noindex(response)
