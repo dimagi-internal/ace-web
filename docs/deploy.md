@@ -285,6 +285,40 @@ and return `index.html` instead of upgrading. The local dev Vite proxy in
 - **Metrics:** ECS service metrics in the AWS console
 - **Alarms:** none yet (Phase 5 adds SLO alarms)
 
+## Rotating the canopy signing key
+
+`CANOPY_SIGNING_KEY` (secret `ace-web/canopy-signing-key`) signs every visitor assertion and
+ID-JAG ace-web sends canopy. The crypto policy moves it from Ed25519 to RSA-4096 (`PS256`); the
+algorithm follows the key, so the move is a key swap. canopy reads ace-web's keys from
+`/ace/api/canopy/jwks` (its `ace-web` host site has a JWKS URL and no pasted keys), so nothing
+changes in canopy. The whole fleet's order is canopy-web `docs/runbooks/jws-signing-keys.md`.
+
+1. **Deploy code that verifies PS256.** ace-web on `dimagi-canopy` 0.42.0 or later, and canopy-web
+   too. Nothing changes on the wire yet.
+2. **New key in, old public key kept.** Make the key and get the current key's public half:
+   ```bash
+   .venv/bin/python manage.py canopy_signing_key --out /tmp/ace-canopy.pem   # prints the public PEM + kid
+   AWS_PROFILE=labs aws secretsmanager get-secret-value --secret-id ace-web/canopy-signing-key \
+       --query SecretString --output text | sed 's/\\n/\n/g' | openssl pkey -pubout   # the OLD public PEM
+   ```
+   Add the old public PEM to the task definition's `Environment` in `deploy/aws/ace-web.cfn.yaml`
+   as `CANOPY_RETIRED_PUBLIC_KEYS` (one line, newlines written `\n`; a public key is not a secret)
+   and merge that. Then put the new key in the secret:
+   ```bash
+   AWS_PROFILE=labs aws secretsmanager put-secret-value --secret-id ace-web/canopy-signing-key \
+       --secret-string file:///tmp/ace-canopy.pem && rm /tmp/ace-canopy.pem
+   ```
+3. **Deploy** (the workflow above). Check `https://labs.connect.dimagi.com/ace/api/canopy/jwks`
+   lists an `RSA` key with `alg: PS256` first and the old `OKP` key after it, and open one chat.
+4. **After the window** (an hour is plenty: canopy caches a site's keys for ten minutes and an
+   assertion lives a minute): remove `CANOPY_RETIRED_PUBLIC_KEYS` from the CloudFormation file.
+   Once canopy-web's own keys are RSA too (its runbook, step 3), also set
+   `CANOPY_ACCEPTED_JWS_ALGORITHMS=PS256` there, so ace-web accepts nothing else from canopy. Not
+   before: ace-web would refuse canopy's EdDSA client assertion and every host grant. Deploy.
+
+Undo before step 4: put the old private key back in the secret and deploy; its public half is
+still published.
+
 ## Rollback
 
 CloudFormation owns the task definition and service, so roll back by
