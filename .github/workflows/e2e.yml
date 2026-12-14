@@ -45,7 +45,8 @@ env:
 jobs:
   e2e:
     name: playwright e2e
-    runs-on: ubuntu-latest
+    # Pinned: Playwright's chromium does not support ubuntu-latest (26.04) yet.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout
