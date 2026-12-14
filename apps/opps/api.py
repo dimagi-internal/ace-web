@@ -2594,7 +2594,8 @@ LIBRARY_BUILD_SUMMARY_TTL = 24 * 60 * 60
 
 
 def library_build_files_cache_key(workspace, slug: str) -> str:
-    return f"ace:library-build:v1:files:{workspace.pk}:{slug}"
+    # v2: ProgramFile gained created_time (a cached v1 instance lacks it).
+    return f"ace:library-build:v2:files:{workspace.pk}:{slug}"
 
 
 def load_library_build(workspace, slug: str, run_id: str | None) -> dict:

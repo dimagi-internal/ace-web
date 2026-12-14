@@ -41,6 +41,7 @@ class _Node:
     modified_time: str | None = None
     children: dict[str, _Node] = field(default_factory=dict)  # name -> node
     app_properties: dict[str, str] = field(default_factory=dict)
+    created_time: str | None = None   # served by list_files_with_app_property
 
 
 class FakeDriveClient(DriveClient):
@@ -321,10 +322,13 @@ class FakeDriveClient(DriveClient):
     def list_files_with_app_property(
         self, folder_id: str, key: str, value: str,
     ) -> list[DriveFile]:
-        return [
-            f for f in self.list_files(folder_id)
-            if self._nodes_by_id[f.id].app_properties.get(key) == value
-        ]
+        out = []
+        for f in self.list_files(folder_id):
+            node = self._nodes_by_id[f.id]
+            if node.app_properties.get(key) == value:
+                f.created_time = node.created_time or node.modified_time
+                out.append(f)
+        return out
 
     def update_file(self, file_id: str, content: str, mime_type: str) -> None:
         node = self._nodes_by_id[file_id]
