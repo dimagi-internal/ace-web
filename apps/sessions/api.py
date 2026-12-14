@@ -378,7 +378,7 @@ def interrupted_runs(
     return JsonResponse({"items": interrupted_runs_in_workspace(workspace)})
 
 
-def resume_session_run(session, *, sender=None) -> dict | None:
+def resume_session_run(session, *, sender=None, marker: dict | None = None) -> dict | None:
     """Re-launch an interrupted ACE opp run on its EXISTING session + run_id by
     appending a fresh ``/ace:run <slug>/<run_id>`` resume turn (the orchestrator
     picks up from run_state.yaml where it died). Returns
@@ -388,6 +388,10 @@ def resume_session_run(session, *, sender=None) -> dict | None:
     ``sender`` is the person who asked for the resume; the appended user turn
     records them. ``None`` — the post-deploy sweep, which nobody clicked —
     records the run's owner, whose run it is continuing.
+
+    ``marker`` — set by the auto-continue (``apps.canopy.run_continue``) — is
+    stored on the appended user turn under ``content["auto_continue"]``; it is
+    how the next judgement counts continues that made no progress.
 
     The caller spawns the driver for assistant_message_id. Monkeypatch target
     in contract tests."""
@@ -421,7 +425,10 @@ def resume_session_run(session, *, sender=None) -> dict | None:
         Message.objects.create(
             session=session, turn_index=next_idx, role="user",
             sender_user=sender if sender is not None else session.owner,
-            content={"text": command}, plaintext=command, status="complete",
+            content=(
+                {"text": command, "auto_continue": marker} if marker else {"text": command}
+            ),
+            plaintext=command, status="complete",
             completed_at=timezone.now(),
         )
         assistant_msg = Message.objects.create(
@@ -552,6 +559,51 @@ def resume_interrupted(
     return JsonResponse(
         {"resumed": resumed, "count": len(resumed), "failed": failed, "skipped": skipped},
     )
+
+
+@router.post(
+    "/continue-ended",
+    summary="Continue ACE runs whose turn ended normally with phases left",
+)
+def continue_ended(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+) -> HttpResponse:
+    """The third restart case, beside ``resume-interrupted``'s two: a run whose
+    canopy turn ENDED NORMALLY while phases were still pending. Neither
+    ``Session.interrupted()`` nor ``resumable_after_deploy()`` matches a turn
+    reconciled to ``complete``, so before this a multi-turn ``/ace:run`` stalled
+    silently at every clean turn boundary.
+
+    Judged per run by ``apps.canopy.run_continue.continue_ended_run``: never
+    past a broken/blocked phase, a ``halt``/``blocker`` verdict, ``review`` mode,
+    a fired operator stop, a ``[BLOCKER]`` in the final message or Phase 9; never
+    a turn that ended more than ``CONTINUE_WINDOW_SECONDS`` ago; never more than
+    ``MAX_NO_PROGRESS`` times without the run moving. Called on a schedule
+    (``.github/workflows/continue-ended-runs.yml``) and after each deploy.
+
+    Same authority as ``resume-interrupted`` — each run continues as its owner —
+    so the same caller gate (``may_run_resume_sweep``)."""
+    from django.http import JsonResponse
+
+    from apps.canopy import run_continue
+
+    workspace = resolve_workspace_for_member(request, workspace_slug)
+    if not may_run_resume_sweep(request.user, workspace):
+        raise ProblemError(
+            403,
+            "Only the system sweep may continue every run",
+            type_=TYPE_FORBIDDEN,
+            detail=(
+                "This sweep continues runs as their owners, so it is limited to "
+                "workspace owners, staff and the configured deploy identity "
+                "(ACE_RESUME_SWEEP_CALLERS). To continue one run as yourself, use "
+                "POST /sessions/{slug}/resume."
+            ),
+            extras={"code": "resume_sweep_forbidden"},
+        )
+    out = run_continue.continue_ended_runs(workspace)
+    return JsonResponse({**out, "count": len(out["continued"])})
 
 
 def _canopy_state_for_sweep(session) -> str | None:

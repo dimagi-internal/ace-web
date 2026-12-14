@@ -1,0 +1,242 @@
+"""apps.canopy.run_continue — a run whose turn ENDED NORMALLY with phases left
+gets its next turn; a run stopped for a person never does."""
+
+from datetime import timedelta
+from unittest import mock
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.test import override_settings
+from django.utils import timezone
+
+from apps.canopy import run_continue
+from apps.sessions.models import Message, Session
+
+User = get_user_model()
+pytestmark = pytest.mark.django_db
+
+ON = dict(
+    CANOPY_BASE_URL="http://canopy.test", CANOPY_SIGNING_KEY="test-key",
+    CANOPY_WORKSPACE="connect", CANOPY_AGENT_SLUG="ace", CANOPY_RUN_EXECUTION=True,
+)
+
+_SEQ = iter(range(1, 10_000))
+
+MID_RUN = {
+    "mode": "auto",
+    "phases": {
+        "idea-to-design": {"status": "done", "verdict": "pass"},
+        "scenarios-and-acceptance": {"status": "done"},
+        "commcare-setup": {"status": "in_progress", "steps": {"pdd-to-deliver-app": "in_progress"}},
+        "connect-setup": {"status": "pending"},
+        "ocs-setup": {"status": "pending"},
+        "qa-and-training": {"status": "pending"},
+        "synthetic-data-and-workflows": {"status": "pending"},
+        "solicitation-management": {"status": "pending"},
+        "execution-management": {"status": "pending"},
+        "closeout": {"status": "pending"},
+    },
+}
+
+
+def _with(state, **phase_overrides):
+    import copy
+
+    s = copy.deepcopy(state)
+    for name, value in phase_overrides.items():
+        s["phases"][name] = value
+    return s
+
+
+def _run(turn_id="turn-1", text="Phase 3 chunk 3 done."):
+    user = User.objects.create_user(email=f"o{next(_SEQ)}@dimagi.com")
+    s = Session.create_with_owner(
+        owner=user, title="t", opp_slug="trickleup-povgrad", opp_run_id="20261214-1730",
+        canopy_session_id="sess-1",
+    )
+    Message.objects.create(
+        session=s, turn_index=1, role="user", content={"text": "/ace:run x"}, status="complete",
+    )
+    Message.objects.create(
+        session=s, turn_index=2, role="assistant", content={"text": text}, plaintext=text,
+        status="streaming", canopy_turn_id=turn_id,
+    )
+    return s
+
+
+def _canopy(status="done", finished_ago=60):
+    finished = (
+        (timezone.now() - timedelta(seconds=finished_ago)).isoformat()
+        if finished_ago is not None else None
+    )
+    return (
+        mock.patch("apps.canopy.client.visitor_token",
+                   return_value={"token": "t", "kind": "user"}),
+        mock.patch("apps.canopy.client.Principal.get_turn",
+                   return_value={"status": status, "finished_at": finished}),
+        mock.patch("apps.canopy.client.Principal.list_unclaimable", return_value=[]),
+        mock.patch("apps.canopy.run_state._recompute_cost"),
+    )
+
+
+def _judge(session, state, *, status="done", finished_ago=60):
+    dispatched = []
+    a, b, c, d = _canopy(status, finished_ago)
+    with a, b, c, d, \
+            mock.patch.object(run_continue, "read_run_state", return_value=state), \
+            mock.patch("apps.canopy.run_dispatch.start_turn",
+                       side_effect=lambda mid, actor=None: dispatched.append((mid, actor))):
+        res = run_continue.continue_ended_run(session)
+    return res, dispatched
+
+
+# --- the pure judgement ----------------------------------------------------
+
+
+def test_mid_run_with_pending_phases_continues():
+    assert run_continue.continuation_block(MID_RUN) is None
+
+
+@pytest.mark.parametrize("status", ["error", "blocked", "failed", "halted", "blocked-on-stale-mcp"])
+def test_a_broken_phase_is_a_stop(status):
+    state = _with(MID_RUN, **{"commcare-setup": {"status": status}})
+    assert run_continue.continuation_block(state).startswith("phase_commcare-setup_")
+
+
+@pytest.mark.parametrize("verdict", ["halt-at-phase-8-to-9-boundary", "blocker-retry-cap"])
+def test_a_halt_or_blocker_verdict_is_a_stop(verdict):
+    state = _with(MID_RUN, **{"scenarios-and-acceptance": {"status": "done", "verdict": verdict}})
+    assert "verdict" in run_continue.continuation_block(state)
+
+
+def test_review_mode_is_a_human_checkpoint():
+    assert run_continue.continuation_block({**MID_RUN, "mode": "review"}) == "review_mode"
+
+
+def test_a_fired_operator_stop_is_a_stop():
+    state = {**MID_RUN, "operator_stop_after_phase": {"phase": "x", "status": "fired"}}
+    assert run_continue.continuation_block(state) == "operator_stop_after_phase"
+
+
+def test_a_finished_run_is_not_continued():
+    done = {"phases": {k: {"status": "done"} for k in MID_RUN["phases"]}}
+    assert run_continue.continuation_block(done) == "no_pending_phase"
+
+
+def test_never_continues_into_phase_9():
+    phases = {k: {"status": "done"} for k in list(MID_RUN["phases"])[:8]}
+    phases["execution-management"] = {"status": "pending"}
+    phases["closeout"] = {"status": "pending"}
+    assert run_continue.continuation_block({"phases": phases}).endswith("needs_a_person")
+
+
+def test_unreadable_state_is_a_stop():
+    assert run_continue.continuation_block({}) == "no_run_state"
+
+
+# --- the dispatch ---------------------------------------------------------
+
+
+@override_settings(**ON)
+def test_ended_turn_with_pending_phases_gets_its_next_turn_as_the_owner():
+    s = _run()
+    res, dispatched = _judge(s, MID_RUN)
+    assert res["action"] == "continued", res
+    assert len(dispatched) == 1
+    mid, actor = dispatched[0]
+    assert actor is None  # the run's owner, like the post-deploy sweep
+    user_turn = Message.objects.filter(session=s, role="user").order_by("-turn_index").first()
+    assert user_turn.plaintext == "/ace:run trickleup-povgrad/20261214-1730 --no-evals"
+    assert user_turn.sender_user == s.owner
+    assert user_turn.content["auto_continue"]["after_turn"] == "turn-1"
+    assert Message.objects.get(pk=mid).status == "pending"
+
+
+@override_settings(**ON)
+def test_a_second_sweep_does_not_continue_twice():
+    s = _run()
+    _judge(s, MID_RUN)
+    # The new turn is not dispatched in this test (start_turn is mocked), so the
+    # latest assistant message has no canopy turn: canopy does not own it yet.
+    res, dispatched = _judge(s, MID_RUN)
+    assert res["action"] == "skipped"
+    assert dispatched == []
+
+
+@override_settings(**ON)
+@pytest.mark.parametrize("status", ["running", "queued", "failed", "cancelled", "lost"])
+def test_only_a_done_turn_is_continued(status):
+    s = _run()
+    res, dispatched = _judge(s, MID_RUN, status=status)
+    assert res["action"] == "skipped"
+    assert dispatched == []
+
+
+@override_settings(**ON)
+def test_a_turn_that_ended_long_ago_is_never_revived():
+    s = _run()
+    res, dispatched = _judge(s, MID_RUN, finished_ago=run_continue.CONTINUE_WINDOW_SECONDS + 60)
+    assert res["reason"] == "turn_ended_too_long_ago"
+    assert dispatched == []
+
+
+@override_settings(**ON)
+def test_a_blocked_run_is_left_for_a_person():
+    s = _run()
+    state = _with(MID_RUN, **{"commcare-setup": {"status": "blocked", "verdict": "blocker"}})
+    res, dispatched = _judge(s, state)
+    assert res["action"] == "skipped"
+    assert dispatched == []
+    assert not Message.objects.filter(session=s, role="assistant", status="pending").exists()
+
+
+@override_settings(**ON)
+def test_a_final_message_reporting_a_blocker_is_left_for_a_person():
+    s = _run(text="[BLOCKER] Nova refused the save; operator must re-auth.")
+    res, dispatched = _judge(s, MID_RUN)
+    assert res["reason"] == "final_message_reports_blocker"
+    assert dispatched == []
+
+
+@override_settings(**ON)
+def test_stops_after_repeated_continues_that_moved_nothing():
+    s = _run()
+    fp = run_continue.fingerprint(MID_RUN)
+    for i in range(run_continue.MAX_NO_PROGRESS):
+        Message.objects.create(
+            session=s, turn_index=10 + 2 * i, role="user", status="complete",
+            content={"text": "/ace:run", "auto_continue": {"fingerprint": fp}},
+        )
+        Message.objects.create(
+            session=s, turn_index=11 + 2 * i, role="assistant", status="complete",
+            content={"text": ""}, canopy_turn_id=f"turn-{i + 2}",
+        )
+    res, dispatched = _judge(s, MID_RUN)
+    assert res["reason"] == "no_progress"
+    assert dispatched == []
+    # ...but progress resets the count.
+    moved = _with(MID_RUN, **{"commcare-setup": {"status": "done"}})
+    res, dispatched = _judge(s, moved)
+    assert res["action"] == "continued"
+
+
+@override_settings(**ON)
+def test_a_dispatch_failure_is_reported_not_raised():
+    from apps.canopy.run_dispatch import DispatchError
+
+    s = _run()
+    a, b, c, d = _canopy()
+    with a, b, c, d, \
+            mock.patch.object(run_continue, "read_run_state", return_value=MID_RUN), \
+            mock.patch("apps.canopy.run_dispatch.start_turn",
+                       side_effect=DispatchError("canopy 502")):
+        res = run_continue.continue_ended_run(s)
+    assert res == {"slug": s.slug, "opp_run_id": s.opp_run_id,
+                   "action": "failed", "reason": "canopy 502"}
+
+
+def test_inert_when_canopy_execution_is_off():
+    s = _run()
+    res, dispatched = _judge(s, MID_RUN)
+    assert res["reason"] == "not_canopy_dispatched"
+    assert dispatched == []
