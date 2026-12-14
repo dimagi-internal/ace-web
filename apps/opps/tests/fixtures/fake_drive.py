@@ -306,6 +306,14 @@ class FakeDriveClient(DriveClient):
         self._nodes_by_id[nid].app_properties = dict(app_properties or {})
         return nid
 
+    def create_text_file(
+        self, parent_id: str, name: str, content: str, mime_type: str,
+        app_properties: dict[str, str] | None = None,
+    ) -> str:
+        nid = self.upload_file(parent_id, name, content, mime_type)
+        self._nodes_by_id[nid].app_properties = dict(app_properties or {})
+        return nid
+
     def app_properties(self, file_id: str) -> dict[str, str]:
         """Test helper: the appProperties a file was created with."""
         return dict(self._nodes_by_id[file_id].app_properties)

@@ -91,17 +91,22 @@ def write_library_inputs(
     written = WrittenInputs()
     for doc in documents:
         name = doc_title(doc["title"], library_version, today)
-        file_id = drive.create_doc_from_markdown(
-            inputs_id,
-            name,
-            doc["markdown"],
-            app_properties={
-                "source": LIBRARY_SOURCE,
-                "kind": doc["kind"],
-                "program_id": program_id,
-                "library_version": library_version,
-            },
-        )
+        props = {
+            "source": LIBRARY_SOURCE,
+            "kind": doc["kind"],
+            "program_id": program_id,
+            "library_version": library_version,
+        }
+        if doc["kind"] == "program-json":
+            # ACE parses this one: keep the bytes exactly, never a Doc import.
+            name = f"{name}.json"
+            file_id = drive.create_text_file(
+                inputs_id, name, doc["markdown"], "application/json", app_properties=props,
+            )
+        else:
+            file_id = drive.create_doc_from_markdown(
+                inputs_id, name, doc["markdown"], app_properties=props,
+            )
         written.documents.append({"kind": doc["kind"], "title": name, "file_id": file_id})
 
     if previous:

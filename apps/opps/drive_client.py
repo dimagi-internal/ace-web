@@ -296,6 +296,18 @@ class DriveClient(ABC):
         Not abstract: only writers that need it implement it."""
         raise NotImplementedError(f"{type(self).__name__} cannot create Docs from markdown")
 
+    def create_text_file(
+        self, parent_id: str, name: str, content: str, mime_type: str,
+        app_properties: dict[str, str] | None = None,
+    ) -> str:
+        """Create a plain (non-Google) file under ``parent_id``, tagged with
+        ``app_properties`` like :meth:`create_doc_from_markdown`. For content a
+        machine reads back verbatim (a program.json), which a Doc import would
+        reformat. Returns the new file id.
+
+        Not abstract: only writers that need it implement it."""
+        raise NotImplementedError(f"{type(self).__name__} cannot create tagged text files")
+
     def list_files_with_app_property(
         self, folder_id: str, key: str, value: str,
     ) -> list[DriveFile]:
@@ -743,6 +755,21 @@ class GoogleDriveClient(DriveClient):
         if app_properties:
             body["appProperties"] = dict(app_properties)
         media = MediaInMemoryUpload(markdown.encode("utf-8"), mimetype="text/markdown")
+        resp = self._service.files().create(
+            body=body, media_body=media, fields="id", supportsAllDrives=True
+        ).execute()
+        return resp["id"]
+
+    @_drive_write_retry
+    def create_text_file(
+        self, parent_id: str, name: str, content: str, mime_type: str,
+        app_properties: dict[str, str] | None = None,
+    ) -> str:
+        from googleapiclient.http import MediaInMemoryUpload
+        body: dict = {"name": name, "parents": [parent_id], "mimeType": mime_type}
+        if app_properties:
+            body["appProperties"] = dict(app_properties)
+        media = MediaInMemoryUpload(content.encode("utf-8"), mimetype=mime_type)
         resp = self._service.files().create(
             body=body, media_body=media, fields="id", supportsAllDrives=True
         ).execute()
