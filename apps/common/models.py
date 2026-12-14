@@ -1,8 +1,7 @@
 from django.conf import settings
 from django.db import models
-from django_cryptography.fields import encrypt
 
-from apps.common.field_keys import keyring
+from apps.common.encrypted_field import EncryptedTextField
 
 
 class SystemConfig(models.Model):
@@ -37,7 +36,7 @@ class UserCredential(models.Model):
         related_name="cli_credential",
     )
     # Keyed from FIELD_ENCRYPTION_KEY, not SECRET_KEY (apps/common/field_keys.py).
-    blob_encrypted = keyring(encrypt(models.TextField()))
+    blob_encrypted = EncryptedTextField()
     token_prefix = models.CharField(max_length=32)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     last_validated_at = models.DateTimeField(null=True, blank=True)

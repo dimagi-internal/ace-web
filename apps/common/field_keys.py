@@ -2,16 +2,16 @@
 
 Two columns hold credentials at rest:
 
-- ``UserCredential.blob_encrypted`` (django-cryptography's ``encrypt()`` field);
+- ``UserCredential.blob_encrypted`` (``EncryptedTextField``, encrypted_field.py);
 - ``ServiceAccount.credential_encrypted`` (a Fernet token, apps/service_accounts).
 
-Both used to be keyed from SECRET_KEY: django-cryptography derives its AES key
-from ``CRYPTOGRAPHY_KEY`` (unset here, so SECRET_KEY) and HMACs with the raw
-SECRET_KEY whatever key it is given, and the service-account Fernet key was
-SHA256(SECRET_KEY). ``ACE_FIELD_ENCRYPTION_KEY`` (FIELD_ENCRYPTION_KEY) was set
-in prod but read by nothing. So rotating SECRET_KEY, the session-signing key,
-would have silently destroyed every stored credential, and the two secrets could
-never be handled separately.
+Both used to be keyed from SECRET_KEY: django-cryptography, the package the first
+column used to run on, derived its AES key from SECRET_KEY and HMACed with it raw,
+and the service-account Fernet key was SHA256(SECRET_KEY).
+``ACE_FIELD_ENCRYPTION_KEY`` (FIELD_ENCRYPTION_KEY) was set in prod but read by
+nothing. So rotating SECRET_KEY, the session-signing key, would have silently
+destroyed every stored credential, and the two secrets could never be handled
+separately.
 
 Now every write uses keys derived from FIELD_ENCRYPTION_KEY, and every read tries
 those first and then the exact legacy SECRET_KEY scheme, so rows written before
@@ -30,13 +30,9 @@ from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from django.conf import settings
-from django.core.signing import BadSignature
 from django.utils.encoding import force_bytes
-from django_cryptography.core.signing import FernetSigner
-from django_cryptography.utils.crypto import FernetBytes
-from django_cryptography.utils.crypto import InvalidToken as DCInvalidToken
 
-_FAILED = (BadSignature, DCInvalidToken)
+from apps.common.encrypted_field import FieldCipher
 
 
 def _subkey(secret: bytes, label: bytes) -> bytes:
@@ -45,11 +41,11 @@ def _subkey(secret: bytes, label: bytes) -> bytes:
 
 
 def _django_cryptography_aes_key(secret: bytes | str) -> bytes:
-    """django-cryptography's own derivation of CRYPTOGRAPHY_KEY from a secret."""
+    """django-cryptography's key derivation, fixed by the rows it wrote."""
     return PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
-        salt=force_bytes(settings.CRYPTOGRAPHY_SALT),
+        salt=b"django-cryptography",
         iterations=30000,
     ).derive(force_bytes(secret))
 
@@ -58,42 +54,31 @@ def _field_secret() -> bytes:
     return force_bytes(settings.FIELD_ENCRYPTION_KEY)
 
 
-# --- UserCredential.blob_encrypted (django-cryptography bytes) ---------------
+# --- UserCredential.blob_encrypted ------------------------------------------
 
 
-def current_field_cipher() -> FernetBytes:
+def current_field_cipher() -> FieldCipher:
     secret = _field_secret()
-    return FernetBytes(_subkey(secret, b"blob aes"), FernetSigner(_subkey(secret, b"blob hmac")))
+    return FieldCipher(_subkey(secret, b"blob aes"), _subkey(secret, b"blob hmac"))
 
 
-def legacy_field_cipher() -> FernetBytes:
-    """What ``encrypt()`` used before: AES from PBKDF2(SECRET_KEY), HMAC with SECRET_KEY."""
-    return FernetBytes(
-        _django_cryptography_aes_key(settings.SECRET_KEY), FernetSigner(settings.SECRET_KEY)
+def legacy_field_cipher() -> FieldCipher:
+    """What the column used before: AES from PBKDF2(SECRET_KEY), HMAC with SECRET_KEY."""
+    return FieldCipher(
+        _django_cryptography_aes_key(settings.SECRET_KEY), force_bytes(settings.SECRET_KEY)
     )
 
 
-class KeyringFernetBytes:
-    """Stands in for a field's FernetBytes: writes current, reads current then legacy."""
-
-    def encrypt(self, data: bytes | str) -> bytes:
-        return current_field_cipher().encrypt(data)
-
-    def decrypt(self, data: bytes, ttl: int | None = None) -> bytes:
-        try:
-            return current_field_cipher().decrypt(data, ttl)
-        except _FAILED:
-            return legacy_field_cipher().decrypt(data, ttl)
+def encrypt_blob(data: bytes) -> bytes:
+    return current_field_cipher().encrypt(data)
 
 
-def keyring(field):
-    """Wrap a django-cryptography ``encrypt()`` field so it uses the key ring.
-
-    Only the field's cipher changes; its deconstruction (and so its migrations)
-    stays exactly ``encrypt(models.TextField())``.
-    """
-    field._fernet = KeyringFernetBytes()
-    return field
+def decrypt_blob(data: bytes) -> bytes:
+    """Tries the current keys, then the legacy ones."""
+    try:
+        return current_field_cipher().decrypt(data)
+    except InvalidToken:
+        return legacy_field_cipher().decrypt(data)
 
 
 def reencrypt_field_blob(blob: bytes, *, to_legacy: bool = False) -> bytes | None:
@@ -106,7 +91,7 @@ def reencrypt_field_blob(blob: bytes, *, to_legacy: bool = False) -> bytes | Non
     try:
         target.decrypt(blob)
         return None
-    except _FAILED:
+    except InvalidToken:
         pass
     return target.encrypt(source.decrypt(blob))
 
@@ -153,7 +138,7 @@ def reencrypt_user_credentials(
         for pk, blob in rows:
             try:
                 new = reencrypt_field_blob(bytes(blob), to_legacy=to_legacy)
-            except _FAILED:
+            except InvalidToken:
                 failed += 1  # opens under neither key; left as it was
                 continue
             if new is None:

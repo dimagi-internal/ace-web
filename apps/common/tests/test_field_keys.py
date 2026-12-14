@@ -6,7 +6,6 @@ import pickle
 import pytest
 from cryptography.fernet import InvalidToken
 from django.contrib.auth import get_user_model
-from django.core.signing import BadSignature
 from django.db import connection
 from django.test import override_settings
 
@@ -42,7 +41,7 @@ def _opens(cipher, blob) -> bool:
     try:
         cipher.decrypt(blob)
         return True
-    except (BadSignature, Exception):
+    except InvalidToken:
         return False
 
 
