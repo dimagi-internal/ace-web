@@ -324,3 +324,13 @@ jobs:
           else
             echo "::warning::Auto-resume returned HTTP $HTTP (deploy still succeeded — new code is live). Check service logs / resume manually."
           fi
+          # Then the third restart case: runs whose turn ENDED NORMALLY with
+          # phases left (apps/canopy/run_continue.py). Also on a 10-minute
+          # schedule (continue-ended-runs.yml); warn-only here too.
+          HTTP=$(curl -sS -o /tmp/continue.json -w '%{http_code}' \
+            -X POST "${RESUME_URL%/resume-interrupted}/continue-ended" \
+            -H "Authorization: Bearer $DEPLOY_PAT" \
+            -H "Content-Type: application/json" \
+            --max-time 120 || echo "000")
+          echo "Continue-ended (HTTP $HTTP):"; cat /tmp/continue.json 2>/dev/null || true; echo
+          [ "$HTTP" = "200" ] || echo "::warning::continue-ended returned HTTP $HTTP."

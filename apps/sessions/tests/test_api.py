@@ -1230,3 +1230,40 @@ def test_structure_of_a_corrupt_blob_still_says_parse_failed(member_client):
     )
     resp = client.get(f"/api/w/{workspace.slug}/sessions/{session.slug}/structure")
     assert resp.json()["unavailable_reason"] == "parse-failed"
+
+
+# ---------------------------------------------------------------------------
+# POST continue-ended — runs whose turn ENDED NORMALLY with phases left
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_continue_ended_is_the_system_sweeps_alone(member_client, monkeypatch):
+    """It continues runs as their owners, so a plain member may not call it."""
+    called = []
+    monkeypatch.setattr(
+        "apps.canopy.run_continue.continue_ended_runs", lambda ws: called.append(ws),
+    )
+    client, workspace, _ = member_client
+    resp = client.post(f"/api/w/{workspace.slug}/sessions/continue-ended")
+    assert resp.status_code == 403
+    assert "resume_sweep_forbidden" in resp.content.decode()
+    assert called == []
+
+
+@pytest.mark.django_db
+def test_continue_ended_reports_what_it_continued(owner_client, monkeypatch):
+    client, workspace, _ = owner_client
+    seen = []
+
+    def _fake(ws):
+        seen.append(ws)
+        return {"continued": [{"slug": "s1", "opp_run_id": "r1", "action": "continued",
+                               "reason": "fingerprint x"}],
+                "skipped": [], "failed": []}
+
+    monkeypatch.setattr("apps.canopy.run_continue.continue_ended_runs", _fake)
+    resp = client.post(f"/api/w/{workspace.slug}/sessions/continue-ended")
+    assert resp.status_code == 200
+    assert resp.json()["count"] == 1
+    assert seen == [workspace]  # scoped to the workspace in the URL

@@ -55,12 +55,18 @@ def _latest_assistant(session):
     )
 
 
-def _out(state: str, *, detail: str = "", turn_id: str = "", session_id: str = "") -> dict:
+def _out(
+    state: str, *, detail: str = "", turn_id: str = "", session_id: str = "",
+    finished_at: str = "",
+) -> dict:
     return {
         "state": state,
         "detail": detail,
         "canopy_turn_id": turn_id,
         "canopy_session_id": session_id,
+        # When canopy says the turn ended (ISO), "" while it has not. The
+        # auto-continue (`run_continue`) age-bounds on it.
+        "finished_at": finished_at,
     }
 
 
@@ -121,7 +127,8 @@ def execution_state(session) -> dict:
             detail = row.get("reason", "") or detail
 
     return _out(state, detail=detail, turn_id=turn_id,
-                session_id=session.canopy_session_id)
+                session_id=session.canopy_session_id,
+                finished_at=turn.get("finished_at") or "")
 
 
 _ALIVE = (QUEUED, NO_RUNNER_CONFIGURED, WAITING_FOR_RUNNER, RUNNING)

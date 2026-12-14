@@ -1,0 +1,46 @@
+name: Continue ended ACE runs (labs)
+
+# ace-web has no worker, so nothing notices when a canopy turn driving an
+# `/ace:run` ENDS NORMALLY with phases still pending — the post-deploy sweep
+# only restarts turns that DIED. Every 10 minutes this asks the live service to
+# continue such runs (apps/canopy/run_continue.py decides, and never continues
+# past a blocked/errored phase, a halt or blocker verdict, review mode, a fired
+# operator stop or Phase 9). Same identity and URL as the deploy's resume job.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: continue-ended-runs-labs
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  continue:
+    name: Continue runs whose turn ended with phases left
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: labs
+    steps:
+      - name: POST continue-ended
+        env:
+          DEPLOY_PAT: ${{ secrets.ACE_WEB_DEPLOY_PAT }}
+          RESUME_URL: ${{ vars.ACE_WEB_RESUME_URL }}
+        run: |
+          if [ -z "$DEPLOY_PAT" ] || [ -z "$RESUME_URL" ]; then
+            echo "::warning::ACE_WEB_DEPLOY_PAT / ACE_WEB_RESUME_URL not set — nothing to call."
+            exit 0
+          fi
+          URL="${RESUME_URL%/resume-interrupted}/continue-ended"
+          HTTP=$(curl -sS -o continue.json -w '%{http_code}' -X POST "$URL" \
+            -H "Authorization: Bearer $DEPLOY_PAT" -H "Content-Type: application/json" \
+            --max-time 240 || echo "000")
+          echo "HTTP $HTTP"; jq -c '{count, continued, failed}' continue.json 2>/dev/null || cat continue.json
+          if [ "$HTTP" != "200" ]; then
+            echo "::error::continue-ended returned HTTP $HTTP"
+            exit 1
+          fi
