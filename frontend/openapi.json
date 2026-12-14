@@ -1593,6 +1593,69 @@
         ]
       }
     },
+    "/api/w/{workspace_slug}/opps/{slug}/library-build": {
+      "get": {
+        "operationId": "apps_opps_api_get_library_build",
+        "summary": "The library program a run was built from",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "schema": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "run_id",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryBuildOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Without ``run_id``: the program in the opp's current ``inputs/`` \u2014 what\nthe latest library build used and the next run reads. With ``run_id``: the\nnewest library program written by the time that run started (its id is\nits UTC start), wherever a later build has since moved it. ``found:\nfalse`` with a plain ``reason`` when there is none.",
+        "tags": [
+          "opps"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/w/{workspace_slug}/opps/{slug}/health": {
       "get": {
         "operationId": "apps_opps_api_opp_health",
@@ -7542,6 +7605,319 @@
           "documents"
         ],
         "title": "LibraryRunIn",
+        "type": "object"
+      },
+      "LibraryBuildComponentOut": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          },
+          "settings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LibraryBuildSettingOut"
+            },
+            "title": "Settings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "enabled"
+        ],
+        "title": "LibraryBuildComponentOut",
+        "type": "object"
+      },
+      "LibraryBuildCountsOut": {
+        "additionalProperties": false,
+        "properties": {
+          "components_on": {
+            "title": "Components On",
+            "type": "integer"
+          },
+          "components_total": {
+            "title": "Components Total",
+            "type": "integer"
+          },
+          "settings_set": {
+            "title": "Settings Set",
+            "type": "integer"
+          },
+          "open_questions": {
+            "title": "Open Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "components_on",
+          "components_total",
+          "settings_set",
+          "open_questions"
+        ],
+        "title": "LibraryBuildCountsOut",
+        "type": "object"
+      },
+      "LibraryBuildFileOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url"
+        ],
+        "title": "LibraryBuildFileOut",
+        "type": "object"
+      },
+      "LibraryBuildOut": {
+        "additionalProperties": false,
+        "description": "The library program a run was built from (``run_id`` given), or the\none the next run reads (no ``run_id``). ``found: false`` carries a plain\n``reason`` and nothing else.",
+        "properties": {
+          "found": {
+            "title": "Found",
+            "type": "boolean"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "superseded": {
+            "default": false,
+            "title": "Superseded",
+            "type": "boolean"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "library_program_url": {
+            "default": "",
+            "title": "Library Program Url",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibraryBuildFileOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "program": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibraryBuildProgramOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "library_version": {
+            "default": "",
+            "title": "Library Version",
+            "type": "string"
+          },
+          "phases": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LibraryBuildPhaseOut"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "open_questions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LibraryBuildQuestionOut"
+            },
+            "title": "Open Questions",
+            "type": "array"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LibraryBuildCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "found"
+        ],
+        "title": "LibraryBuildOut",
+        "type": "object"
+      },
+      "LibraryBuildPhaseOut": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "components": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LibraryBuildComponentOut"
+            },
+            "title": "Components",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "LibraryBuildPhaseOut",
+        "type": "object"
+      },
+      "LibraryBuildProgramOut": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "version",
+          "status"
+        ],
+        "title": "LibraryBuildProgramOut",
+        "type": "object"
+      },
+      "LibraryBuildQuestionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "components": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "array"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "LibraryBuildQuestionOut",
+        "type": "object"
+      },
+      "LibraryBuildSettingOut": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "set": {
+            "title": "Set",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "text",
+          "set"
+        ],
+        "title": "LibraryBuildSettingOut",
         "type": "object"
       },
       "OppHealthOut": {

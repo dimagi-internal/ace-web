@@ -64,8 +64,9 @@ export default defineConfig({
       DJANGO_SECRET_KEY: "e2e-not-a-secret",
       // Point the System tab at the real ACE plugin repo sibling to
       // emdash-projects/ (not the worktrees/ parent, where the default
-      // BASE_DIR.parent / "ace" would resolve).
-      ACE_PLUGIN_PATH: path.resolve(repoRoot, "../../ace"),
+      // BASE_DIR.parent / "ace" would resolve). CI clones it elsewhere and
+      // says where (.github/workflows/e2e.yml).
+      ACE_PLUGIN_PATH: process.env.ACE_PLUGIN_PATH ?? path.resolve(repoRoot, "../../ace"),
     },
     stdout: "pipe",
     stderr: "pipe",

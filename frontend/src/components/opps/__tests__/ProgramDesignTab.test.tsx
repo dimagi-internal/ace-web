@@ -11,6 +11,14 @@ vi.mock("@/api/libraryRun", () => ({
   startLibraryRun: (...a: unknown[]) => startLibraryRun(...a),
 }));
 
+const getLibraryBuildCached = vi.fn();
+const dropLibraryBuildCache = vi.fn();
+vi.mock("@/api/libraryBuild", async (orig) => ({
+  ...(await orig<typeof import("@/api/libraryBuild")>()),
+  getLibraryBuildCached: (...a: unknown[]) => getLibraryBuildCached(...a),
+  dropLibraryBuildCache: () => dropLibraryBuildCache(),
+}));
+
 const loadCanopyEmbed = vi.fn();
 vi.mock("@/canopy/embedApp", () => ({
   loadCanopyEmbed: (...a: unknown[]) => loadCanopyEmbed(...a),
@@ -58,6 +66,7 @@ describe("ProgramDesignTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     location = "";
+    getLibraryBuildCached.mockResolvedValue({ found: false, reason: "No build yet." });
   });
 
   it("shows the picker and the library link when no program is linked", async () => {
@@ -135,6 +144,8 @@ describe("ProgramDesignTab", () => {
     expect(typeof key).toBe("string");
     expect((key as string).length).toBeGreaterThan(8);
     expect(toastSuccess).toHaveBeenCalled();
+    // the next view of the latest build must refetch, not show the old one
+    expect(dropLibraryBuildCache).toHaveBeenCalled();
     await waitFor(() => expect(location).toBe("/w/ws1/opps/opp-1?view=runs"));
   });
 
@@ -159,5 +170,20 @@ describe("ProgramDesignTab", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/could not be shown here/);
     expect(alert.querySelector("a")?.getAttribute("href")).toBe(LINK.library_url);
+  });
+
+  it("shows the latest build input above the framed library", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "rec-7" });
+    loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
+    getLibraryBuildCached.mockResolvedValue({
+      found: true, superseded: false, generated_at: "2026-12-14T17:29:26Z",
+      library_program_url: "", file: null, library_version: "2.2.1",
+      program: { key: "k", name: "Smallholder Seasonal", version: "v0.7", status: "draft" },
+      phases: [], open_questions: [], counts: null,
+    });
+    renderTab();
+    const strip = await screen.findByTestId("built-from-strip");
+    expect(strip.textContent).toMatch(/Smallholder Seasonal v0\.7 · library 2\.2\.1 · 14 Dec/);
+    expect(getLibraryBuildCached).toHaveBeenCalledWith("ws1", "opp-1", null);
   });
 });

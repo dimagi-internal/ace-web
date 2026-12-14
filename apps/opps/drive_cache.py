@@ -344,6 +344,13 @@ class CachedDriveClient(DriveClient):
         # Same reasoning as get_binary: large, per-file, not worth caching.
         return self._inner.export_bytes(file_id, export_mime)
 
+    def list_files_with_app_property(
+        self, folder_id: str, key: str, value: str,
+    ) -> list[DriveFile]:
+        # Uncached: its one reader (library_build) caches its own answer and
+        # drops it when a library run writes new inputs.
+        return self._inner.list_files_with_app_property(folder_id, key, value)
+
     def copy_file(
         self, file_id: str, new_parent_id: str, new_name: str | None = None
     ) -> str:

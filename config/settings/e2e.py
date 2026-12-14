@@ -96,3 +96,16 @@ TEMPLATES[0]["DIRS"] = [BASE_DIR / "frontend" / "dist"]  # noqa: F405
 # auth path Playwright exercises.
 CONNECT_OAUTH_CLIENT_ID = "e2e-noop"
 CONNECT_OAUTH_CLIENT_SECRET = "e2e-noop"
+
+# In-memory Drive + fake run dispatch for the e2e server (apps/opps/e2e_fakes.py,
+# installed by config/asgi_e2e.py). The fake Drive's ACE folder is ``fake-1``
+# (FakeDriveClient numbers nodes in creation order), so the workspace the first
+# test-login creates (apps/auth/test_login_views.py) is anchored on it.
+ACE_E2E_FAKES = True
+ACE_DRIVE_ROOT_FOLDER_ID = "fake-1"
+# The library embed loads from here; specs route `**/embed/app.js` to a stub.
+CANOPY_PUBLIC_BASE_URL = "https://canopy.e2e.test"
+# Per-process cache: a Redis-backed cache (base.py, whenever REDIS_URL is set
+# or defaulted) outlives the server, so the opp snapshot of an earlier run's
+# in-memory Drive was served to the next run — and CI has no Redis at all.
+CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}

@@ -3,6 +3,7 @@ import {
   Film,
   LibraryBig,
   Layers,
+  PackageOpen,
   ListTree,
   Workflow,
 } from "lucide-react";
@@ -28,6 +29,7 @@ export const VIEW_KINDS = [
   "story",
   "runs",
   "design",
+  "built",
 ] as const;
 
 export type ViewKind = (typeof VIEW_KINDS)[number];
@@ -62,6 +64,7 @@ const ICONS: Record<ViewKind, React.ComponentType<{ className?: string }>> = {
   story: Film,
   runs: Workflow,
   design: LibraryBig,
+  built: PackageOpen,
 };
 
 const DEFAULT_CONTAINER = "border-b border-border bg-background px-6";
