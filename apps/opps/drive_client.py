@@ -139,6 +139,9 @@ class DriveFile:
     modified_time: str | None = None                # ISO-8601 string, as returned by Drive
     parent_id: str | None = None                    # immediate parent folder id (optional)
     drive_id: str | None = None                     # shared-drive id; None for My Drive
+    # ISO-8601 createdTime; only set by readers that request it
+    # (list_files_with_app_property). Unlike modifiedTime, a move never bumps it.
+    created_time: str | None = None
 
 
 @dataclass
@@ -792,7 +795,8 @@ class GoogleDriveClient(DriveClient):
                 ),
                 fields=(
                     "nextPageToken, "
-                    "files(id, name, mimeType, webViewLink, size, modifiedTime, driveId)"
+                    "files(id, name, mimeType, webViewLink, size, modifiedTime, createdTime, "
+                    "driveId)"
                 ),
                 pageSize=100,
                 pageToken=page_token,
@@ -800,7 +804,9 @@ class GoogleDriveClient(DriveClient):
                 includeItemsFromAllDrives=True,
             ).execute(http=self._thread_http())
             for f in response.get("files", []):
-                results.append(self._to_drive_file(f, f["name"]))
+                df = self._to_drive_file(f, f["name"])
+                df.created_time = f.get("createdTime")
+                results.append(df)
             page_token = response.get("nextPageToken")
             if not page_token:
                 return results

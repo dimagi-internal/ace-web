@@ -59,10 +59,19 @@ class ProgramFile:
     modified_time: str | None
     web_view_link: str
     superseded: bool
+    #: Drive createdTime. The file is written once and never edited, so this
+    #: is when the build wrote it. modifiedTime is NOT: moving a file into
+    #: superseded/ bumps it (live: the copy superseded at 17:29:30 outranked
+    #: the 17:29:26 current one for run 20261214-1730).
+    created_time: str | None = None
 
     @property
-    def modified_at(self) -> dt.datetime | None:
-        return parse_iso(self.modified_time)
+    def written_time(self) -> str | None:
+        return self.created_time or self.modified_time
+
+    @property
+    def written_at(self) -> dt.datetime | None:
+        return parse_iso(self.written_time)
 
 
 # --- pure helpers ------------------------------------------------------------
@@ -109,7 +118,7 @@ def pick_for_run(files: list[ProgramFile], run_start: dt.datetime) -> ProgramFil
     """The newest program file written by ``run_start`` + grace, wherever it
     lives now (a later build moves it into ``superseded/``)."""
     cutoff = run_start + RUN_START_GRACE
-    eligible = [f for f in files if f.modified_at is not None and f.modified_at <= cutoff]
+    eligible = [f for f in files if f.written_at is not None and f.written_at <= cutoff]
     return _newest(eligible)
 
 
@@ -117,7 +126,7 @@ def _newest(files: list[ProgramFile]) -> ProgramFile | None:
     if not files:
         return None
     floor = dt.datetime.min.replace(tzinfo=dt.UTC)
-    return max(files, key=lambda f: (f.modified_at or floor, not f.superseded))
+    return max(files, key=lambda f: (f.written_at or floor, not f.superseded))
 
 
 def library_program_url(library_url: str, program_key: str) -> str:
@@ -237,7 +246,7 @@ def build_payload(
         "run_id": run_id,
         "reason": None,
         "superseded": file.superseded,
-        "generated_at": file.modified_time,
+        "generated_at": file.written_time,
         "library_program_url": library_program_url(library_url, summary["program"]["key"]),
         "file": {"id": file.id, "name": file.name, "url": file.web_view_link},
         **summary,
@@ -273,6 +282,7 @@ def _tagged_program_files(drive, folder_id: str, *, superseded: bool) -> list[Pr
             id=f.id,
             name=f.name,
             modified_time=f.modified_time,
+            created_time=getattr(f, "created_time", None),
             web_view_link=f.web_view_link,
             superseded=superseded,
         )

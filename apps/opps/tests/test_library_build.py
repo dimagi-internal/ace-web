@@ -121,6 +121,24 @@ def test_pick_for_run_takes_the_newest_written_before_start_plus_grace():
     assert lb.pick_for_run(files, lb.run_start_from_id("20261001-1929")) is None
 
 
+def test_a_move_into_superseded_does_not_make_a_file_newer():
+    """Live, run 20261214-1730: the earlier set was moved into superseded/
+    at 17:29:30, AFTER the current program was written at 17:29:26, and the
+    move bumped its modifiedTime — so ordering by modifiedTime picked the
+    superseded copy. createdTime is when the build wrote the file."""
+    files = [
+        lb.ProgramFile(id="current", name="c.json", modified_time="2026-12-14T17:29:26.187Z",
+                       created_time="2026-12-14T17:29:26.187Z", web_view_link="",
+                       superseded=False),
+        lb.ProgramFile(id="earlier", name="e.json", modified_time="2026-12-14T17:29:30.255Z",
+                       created_time="2026-12-14T17:20:02.000Z", web_view_link="",
+                       superseded=True),
+    ]
+    start = lb.run_start_from_id("20261214-1730")
+    assert lb.pick_for_run(files, start).id == "current"
+    assert lb.pick_for_run(files, lb.run_start_from_id("20261214-1722")).id == "earlier"
+
+
 def test_pick_current_ignores_superseded():
     files = [_file("new-but-old", "2026-12-20T00:00:00Z", superseded=True),
              _file("current", "2026-12-14T17:29:26Z")]
@@ -239,6 +257,26 @@ def test_with_run_id_picks_the_build_the_run_started_from(client, ws, two_builds
     body = client.get(URL, {"run_id": "20261212-0800"}).json()
     assert body["program"]["version"] == "v0.6"
     assert body["superseded"] is True
+
+
+@pytest.mark.django_db
+def test_run_uses_created_time_not_the_moved_files_modified_time(client, ws, drive):
+    opp = drive.folder_id("ACE/opp-1")
+    inputs = drive.create_folder(opp, "inputs")
+    drive.create_folder(inputs, "superseded")
+    old = _write(drive, "ACE/opp-1/inputs/superseded", "v0.6 program.json", _program("v0.6"),
+                 "2026-12-14T17:29:30Z")  # modified by the move
+    drive._nodes_by_id[old].created_time = "2026-12-14T17:20:00Z"
+    _write(drive, "ACE/opp-1/inputs", "v0.7 program.json", _program("v0.7"),
+           "2026-12-14T17:29:26Z")
+    _login(client, ws, "viewer")
+    body = client.get(URL, {"run_id": "20261214-1730"}).json()
+    assert body["program"]["version"] == "v0.7"
+    assert body["superseded"] is False
+    assert body["generated_at"] == "2026-12-14T17:29:26Z"
+    body = client.get(URL, {"run_id": "20261214-1725"}).json()
+    assert body["program"]["version"] == "v0.6"
+    assert body["generated_at"] == "2026-12-14T17:20:00Z"
 
 
 @pytest.mark.django_db
