@@ -40,7 +40,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from django.utils import timezone
 
@@ -50,6 +50,9 @@ CONTINUE_WINDOW_SECONDS = 6 * 3600
 MAX_NO_PROGRESS = 3
 PHASE_CEILING = 8
 CANDIDATE_LOOKBACK_SECONDS = 2 * 24 * 3600
+#: How long after a session starts a fresh ``/ace:run <ws>/<opp>`` may take to
+#: create its run folder and still be adopted as that session's run.
+ADOPT_WINDOW_SECONDS = 30 * 60
 
 AUTO_CONTINUE_KEY = "auto_continue"
 
@@ -147,6 +150,72 @@ def read_run_state(session) -> dict:
     return _read_state(drive, drive.list_folder(run.id))
 
 
+def _run_folder_names(session) -> list[str]:
+    from apps.opps import access
+    from apps.opps.drive_client import get_drive_client
+    from apps.opps.framework_reader import FOLDER_MIME, _find_child_folder
+
+    root = access.resolve_ace_root_folder_id(session.workspace)
+    if not root:
+        return []
+    drive = get_drive_client(workspace=session.workspace)
+    opp = _find_child_folder(drive.list_folder(root), session.opp_slug)
+    runs = _find_child_folder(drive.list_folder(opp.id), "runs") if opp else None
+    if runs is None:
+        return []
+    return [f.name for f in drive.list_folder(runs.id) if f.mime_type == FOLDER_MIME]
+
+
+def _run_id_time(run_id: str) -> datetime | None:
+    import re
+
+    m = re.fullmatch(r"(\d{8})-(\d{4})(?:-\d+)?", run_id or "")
+    if not m:
+        return None
+    return datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M").replace(
+        tzinfo=UTC)
+
+
+def adopt_run_id(session, *, folder_names: list[str] | None = None) -> str:
+    """Give a session that started a FRESH run (``/ace:run <ws>/<opp>``, so no
+    run id yet — the library build's start) the run id ACE then created.
+
+    ACE names the run folder after the minute it starts (``YYYYMMDD-HHMM``,
+    UTC) and records no link back to the session, so the match is by time: the
+    single run folder that starts within ``ADOPT_WINDOW_SECONDS`` of the
+    session, that no other session claims, while no other unadopted session of
+    this opp started in the same window. Anything ambiguous adopts nothing.
+    Without this the session has no ``opp_run_id`` and can be neither resumed
+    nor continued. Returns the (possibly unchanged) run id."""
+    from apps.sessions.models import Session
+
+    if session.opp_run_id or not session.opp_slug or session.workspace is None:
+        return session.opp_run_id
+    start = session.created_at.replace(second=0, microsecond=0)
+    end = session.created_at + timedelta(seconds=ADOPT_WINDOW_SECONDS)
+    siblings = Session.objects.filter(
+        workspace=session.workspace, opp_slug=session.opp_slug,
+    ).exclude(pk=session.pk)
+    if siblings.filter(
+        opp_run_id="",
+        created_at__gte=session.created_at - timedelta(seconds=ADOPT_WINDOW_SECONDS),
+        created_at__lte=end,
+    ).exists():
+        return ""
+    claimed = set(siblings.exclude(opp_run_id="").values_list("opp_run_id", flat=True))
+    names = _run_folder_names(session) if folder_names is None else folder_names
+    fits = [
+        n for n in names
+        if n not in claimed and (t := _run_id_time(n)) is not None and start <= t <= end
+    ]
+    if len(fits) != 1:
+        return ""
+    if Session.objects.filter(pk=session.pk, opp_run_id="").update(opp_run_id=fits[0]):
+        session.opp_run_id = fits[0]
+        log.info("session %s adopted run %s", session.slug, fits[0])
+    return session.opp_run_id
+
+
 def _parse_ts(value) -> datetime | None:
     if not value:
         return None
@@ -195,10 +264,18 @@ def continue_ended_run(session, *, now: datetime | None = None) -> dict:
     def _skip(reason: str) -> dict:
         return {**out, "action": "skipped", "reason": reason}
 
-    if not (session.opp_slug and session.opp_run_id):
+    if not session.opp_slug:
         return _skip("not_an_opp_run")
     if not (run_dispatch.enabled() and session.canopy_session_id):
         return _skip("not_canopy_dispatched")
+    if not session.opp_run_id:
+        try:
+            adopt_run_id(session)
+        except Exception as exc:  # noqa: BLE001 — a Drive hiccup is a skip
+            log.warning("run id adoption failed for %s: %s", session.slug, exc)
+        if not session.opp_run_id:
+            return _skip("run_id_unknown")
+        out["opp_run_id"] = session.opp_run_id
 
     ex = run_state.reconcile_session(session)
     if ex["state"] != "done":
@@ -256,8 +333,7 @@ def candidates(workspace=None):
 
     floor = timezone.now() - timedelta(seconds=CANDIDATE_LOOKBACK_SECONDS)
     qs = (
-        Session.objects.exclude(canopy_session_id="")
-        .exclude(opp_run_id="").exclude(opp_slug="")
+        Session.objects.exclude(canopy_session_id="").exclude(opp_slug="")
         .filter(messages__role="assistant", messages__created_at__gte=floor)
         .distinct()
         .order_by("-updated_at")

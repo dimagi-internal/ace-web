@@ -1,7 +1,7 @@
 """apps.canopy.run_continue — a run whose turn ENDED NORMALLY with phases left
 gets its next turn; a run stopped for a person never does."""
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from unittest import mock
 
 import pytest
@@ -240,3 +240,68 @@ def test_inert_when_canopy_execution_is_off():
     res, dispatched = _judge(s, MID_RUN)
     assert res["reason"] == "not_canopy_dispatched"
     assert dispatched == []
+
+
+# --- a fresh run's id, adopted once ACE creates it --------------------------
+
+
+def _fresh(created, ws=None, slug="trickleup-povgrad"):
+    from apps.workspaces.models import Workspace
+
+    user = User.objects.create_user(email=f"o{next(_SEQ)}@dimagi.com")
+    ws = ws or Workspace.objects.create(slug=f"ws{next(_SEQ)}", display_name="w", created_by=user)
+    s = Session.create_with_owner(owner=user, title="t", opp_slug=slug, workspace=ws,
+                                  canopy_session_id="sess-1")
+    Session.objects.filter(pk=s.pk).update(created_at=created)
+    s.refresh_from_db()
+    return s
+
+
+def _t(hhmmss):
+    from datetime import datetime
+
+    return datetime.strptime(f"20261214{hhmmss}", "%Y%m%d%H%M%S").replace(tzinfo=UTC)
+
+
+def test_a_fresh_run_adopts_the_run_ace_created_after_it_started():
+    s = _fresh(_t("172933"))
+    got = run_continue.adopt_run_id(s, folder_names=["20261001-1929", "20261214-1730"])
+    assert got == "20261214-1730"
+    s.refresh_from_db()
+    assert s.opp_run_id == "20261214-1730"
+
+
+def test_adoption_refuses_a_run_outside_the_window_or_already_claimed():
+    s = _fresh(_t("172933"))
+    assert run_continue.adopt_run_id(s, folder_names=["20261214-1900"]) == ""
+    other = _fresh(_t("120000"), ws=s.workspace)
+    Session.objects.filter(pk=other.pk).update(opp_run_id="20261214-1730")
+    assert run_continue.adopt_run_id(s, folder_names=["20261214-1730"]) == ""
+
+
+def test_adoption_refuses_when_two_starts_could_own_the_run():
+    s = _fresh(_t("172933"))
+    _fresh(_t("173100"), ws=s.workspace)
+    assert run_continue.adopt_run_id(s, folder_names=["20261214-1732"]) == ""
+
+
+def test_adoption_refuses_two_candidate_runs():
+    s = _fresh(_t("172933"))
+    assert run_continue.adopt_run_id(
+        s, folder_names=["20261214-1730", "20261214-1745"]) == ""
+
+
+@override_settings(**ON)
+def test_a_fresh_run_is_continued_under_its_adopted_id_and_workspace():
+    s = _fresh(_t("172933"))
+    Session.objects.filter(pk=s.pk).update(created_at=timezone.now() - timedelta(minutes=5))
+    s.refresh_from_db()
+    rid = (timezone.now() - timedelta(minutes=4)).strftime("%Y%m%d-%H%M")
+    Message.objects.create(session=s, turn_index=1, role="assistant", content={"text": ""},
+                           status="streaming", canopy_turn_id="turn-1")
+    with mock.patch.object(run_continue, "_run_folder_names", return_value=[rid]):
+        res, dispatched = _judge(s, MID_RUN)
+    assert res["action"] == "continued", res
+    assert res["opp_run_id"] == rid
+    cmd = Message.objects.filter(session=s, role="user").order_by("-turn_index").first().plaintext
+    assert cmd == f"/ace:run {s.workspace.slug}/trickleup-povgrad/{rid} --no-evals"

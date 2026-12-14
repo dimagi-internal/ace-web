@@ -402,7 +402,12 @@ def resume_session_run(session, *, sender=None, marker: dict | None = None) -> d
 
     if not session.opp_run_id or not session.opp_slug:
         return None  # ACE opp runs only
-    command = f"/ace:run {session.opp_slug}/{session.opp_run_id} --no-evals"
+    # Workspace-qualified when the session has one: a bare `<opp>/<run>` makes
+    # ACE resolve the .env default workspace, which on a shared runner need not
+    # be the one this run lives in.
+    ws_slug = getattr(session.workspace, "slug", "") if session.workspace_id else ""
+    path = f"{session.opp_slug}/{session.opp_run_id}"
+    command = f"/ace:run {ws_slug + '/' if ws_slug else ''}{path} --no-evals"
     with transaction.atomic():
         # Retire the dead turn so the resume scope stops flagging it — BOTH kill
         # modes: a hard-killed turn left streaming/pending, AND a gracefully
@@ -657,6 +662,14 @@ def resume_run(
     session = _load_session_in_workspace(slug, workspace)
     if session is None:
         raise ProblemError(404, "Session not found", type_=TYPE_NOT_FOUND)
+    if session.opp_slug and not session.opp_run_id:
+        # A fresh run (the library build's start) gets its id from ACE later.
+        from apps.canopy.run_continue import adopt_run_id
+
+        try:
+            adopt_run_id(session)
+        except Exception as exc:  # noqa: BLE001 — falls through to the 422 below
+            log.warning("run id adoption failed for %s: %s", session.slug, exc)
     if not (session.opp_run_id and session.opp_slug):
         raise ProblemError(
             422, "Not a resumable ACE opp run (no opp_run_id)", type_=TYPE_VALIDATION,
