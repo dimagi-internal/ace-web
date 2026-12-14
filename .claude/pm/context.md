@@ -14,7 +14,7 @@ A browser-based chat + opportunity Workbench harness for the ACE (CRISPR-Connect
 3. **Don't add Phase 5 polish work proactively** — initial dev is officially complete; only address concrete pain points.
 
 ## Tech Stack
-- Django 5 + Channels 4 + DRF (ASGI/uvicorn), React 19 + Vite + Tailwind 3.4 + shadcn/ui
+- Django 6.1 + Channels 4 + DRF (ASGI/uvicorn), React 19 + Vite + Tailwind 3.4 + shadcn/ui
 - Postgres (RDS in prod), AWS ECS Fargate behind connect-labs ALB at `/ace/*`
 - Google Drive via shared service account (`ace-drive` in `apps/service_accounts/registry`); supports per-user impersonation via `ImpersonationGrant`
 - Claude CLI subprocess (`apps/common/CLIBackend`) using a global subscription credential blob in `SystemConfig` (per-user creds are future work)

@@ -140,7 +140,7 @@ credential for chat, and upload claude CLI credentials via
 
 ## Stack
 
-- **Backend**: Django 5 + Channels 4 + DRF, ASGI via uvicorn
+- **Backend**: Django 6.1 + Channels 4 + DRF, ASGI via uvicorn
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind + shadcn/ui
 - **Data**: PostgreSQL (AWS RDS in prod, local Postgres via docker compose)
 - **Realtime**: interactive chat's realtime path is canopy-web's WebSocket

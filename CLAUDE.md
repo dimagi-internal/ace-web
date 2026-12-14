@@ -84,7 +84,7 @@ push to ace-web `main` (triggers `build-backend.yml`) followed by a deploy.
 
 ## Stack
 
-- **Backend**: Django 5 + Channels 4 + Django Ninja v1.x + Pydantic v2, ASGI via
+- **Backend**: Django 6.1 + Channels 4 + Django Ninja v1.x + Pydantic v2, ASGI via
   uvicorn, `psycopg[binary]`, `httpx[http2]` for Connect OAuth, `django-environ`.
   OpenAPI 3.1 schema auto-generated at `/api/openapi.json`; Scalar UI at
   `/api/docs/`; Redoc at `/api/redoc/`. All errors return RFC 7807

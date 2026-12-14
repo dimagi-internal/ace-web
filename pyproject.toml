@@ -2,7 +2,7 @@
 name = "ace-web"
 version = "0.1.0"
 description = "Web harness for the ACE initiative"
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 dependencies = [
     "anthropic>=0.40,<1.0",
     "channels>=4.1",
@@ -11,7 +11,7 @@ dependencies = [
     "django-cryptography-django5>=2.2",
     "django-environ>=0.11",
     "django-ninja>=1.3,<2.0",
-    "django>=5.2.20,<6.0",
+    "django>=6.1.4,<7.0",
     "google-api-python-client>=2.130",
     "google-auth>=2.30",
     "httpx[http2]>=0.27",
@@ -83,7 +83,7 @@ ace-upload = "apps.ingest.cli:main"
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py313"
 # Django migration files are auto-generated and not worth linting.
 extend-exclude = ["**/migrations/*.py"]
 
@@ -93,7 +93,7 @@ select = ["E", "F", "W", "I", "UP", "B"]
 [tool.basedpyright]
 include = ["apps", "config"]
 exclude = ["**/migrations", "**/__pycache__", "**/node_modules", "apps/videos/**"]
-pythonVersion = "3.11"
+pythonVersion = "3.13"
 # ── Missing stubs context ────────────────────────────────────────────────────
 # Running at "standard" / "basic" without django-stubs, django-environ stubs,
 # or redis-asyncio stubs produces ~1000 false-positive errors. We selectively

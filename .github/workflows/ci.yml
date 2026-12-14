@@ -38,7 +38,7 @@ jobs:
       - name: Set up Python 3.11
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Install uv
         # Pinned to exact tag — astral-sh/setup-uv stopped publishing
@@ -61,7 +61,7 @@ jobs:
 
       - name: Create venv and install deps
         run: |
-          uv venv --python=3.11 .venv
+          uv venv --python=3.13 .venv
           uv pip install --python .venv/bin/python -e ".[dev]"
 
       - name: Ruff lint
