@@ -187,14 +187,6 @@ export interface CliAuthPromoteResult {
   token_prefix: string;
 }
 
-export interface NovaAuthStatus {
-  connected: boolean;
-  valid: boolean;
-  expires_at: number | null;
-  scope: string | null;
-  can_manage: boolean;
-}
-
 // ---------------------------------------------------------------------------
 // Opp workbench types (v2 OppSnapshot endpoint has opaque response)
 // ---------------------------------------------------------------------------

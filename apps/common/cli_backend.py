@@ -101,13 +101,6 @@ from .auth_flow import get_stored_token
 from .chat_backend import StreamEvent, StreamEventType
 from .circuit_breaker import CircuitBreaker, CircuitOpenError
 from .cli_event_parser import parse_stream_json_lines
-from .nova_auth_flow import get_fresh_token as get_fresh_nova_token
-
-# Env-var name read by the bundled Nova plugin's .mcp.json (Dockerfile
-# rewrites the plugin's headers to ``Bearer ${NOVA_BEARER_TOKEN:-}``).
-# Empty string when Nova isn't connected — Claude Code expands the
-# default and the MCP server returns 401 at call time, recoverable.
-NOVA_BEARER_TOKEN_ENV = "NOVA_BEARER_TOKEN"
 
 logger = logging.getLogger(__name__)
 
@@ -1251,11 +1244,9 @@ class CLIBackend:
         ``_persist_refreshed_blob`` to write any CLI-refreshed Claude blob
         back to the right storage layer before teardown.
 
-        Also injects ``NOVA_BEARER_TOKEN`` into the spawn env from the
-        stored Nova OAuth blob (refreshing if near expiry). Empty when
-        Nova isn't connected; the bundled plugin's ``.mcp.json`` uses
-        ``${NOVA_BEARER_TOKEN:-}`` so the empty value just becomes
-        ``Bearer `` and the MCP server returns 401 at call time.
+        Nova is unauthenticated on this legacy in-container path: ace-web
+        holds no Nova credential. Runs belong on canopy runners
+        (``CANOPY_RUN_EXECUTION``), which reach Nova with ACE's vault key.
         """
         env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
 
@@ -1323,13 +1314,8 @@ class CLIBackend:
 
         # Also symlink the top-level ``$HOME/.claude.json`` if present.
         # User-scope MCP entries (registered via ``claude mcp add --scope
-        # user``) live in that file, NOT inside ``$HOME/.claude/``. The
-        # entrypoint registers a user-scope shadow Nova MCP override
-        # there with a PAT bearer header — the override is the documented
-        # workaround for nova-plugin#2 / nova-plugin#13 (architect
-        # subagent halts when only the plugin's OAuth entry is visible).
-        # Without this symlink, per-session subprocesses don't see the
-        # override and Nova falls back to the unreliable OAuth path.
+        # user``) live in that file, NOT inside ``$HOME/.claude/``.
+        # Without this symlink, per-session subprocesses don't see them.
         claude_json_symlinked = False
         if original_home:
             real_claude_json = Path(original_home) / ".claude.json"
@@ -1368,8 +1354,6 @@ class CLIBackend:
         env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
         if token:
             env["CLAUDE_CODE_OAUTH_TOKEN"] = token
-
-        env[NOVA_BEARER_TOKEN_ENV] = self._resolve_nova_bearer()
 
         # Stage ace-web back-channel auth so the bundled ACE plugin can POST
         # back to /api/ingest/upload (upload-transcript). Without these the
@@ -1418,21 +1402,6 @@ class CLIBackend:
         ).update(revoked_at=timezone.now())
         raw, _token = PersonalToken.create_for_user(user=session.owner, label=label)
         return raw
-
-    def _resolve_nova_bearer(self) -> str:
-        """Mint a fresh Nova access token for ``${NOVA_BEARER_TOKEN}`` expansion.
-
-        ``get_fresh_token`` transparently refreshes if the stored token is
-        within the 5-min refresh buffer and persists the rotated blob back
-        to ``SystemConfig``. We swallow any exception and return ``""``
-        because a Nova outage must NOT take chat down — the worst case is
-        Nova MCP calls fail with 401 inside the chat, which is recoverable.
-        """
-        try:
-            return get_fresh_nova_token() or ""
-        except Exception:
-            logger.warning("nova: get_fresh_nova_token raised", exc_info=True)
-            return ""
 
     def _persist_refreshed_blob(
         self, session: Session, source: str | None, staged_home: str

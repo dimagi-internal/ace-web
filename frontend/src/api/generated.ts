@@ -2296,40 +2296,6 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/api/auth/nova/status": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        /** Nova OAuth status */
-        readonly get: operations["apps_auth_api_nova_auth_status"];
-        readonly put?: never;
-        readonly post?: never;
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/api/auth/nova/disconnect": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly get?: never;
-        readonly put?: never;
-        /** Disconnect Nova OAuth (admin) */
-        readonly post: operations["apps_auth_api_nova_auth_disconnect"];
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
     readonly "/api/auth/cli/promote": {
         readonly parameters: {
             readonly query?: never;
@@ -2839,7 +2805,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            readonly kind: "pdd" | "common" | "summary" | "learn" | "curriculum";
+            readonly kind: "pdd" | "common" | "summary" | "learn" | "curriculum" | "program-json";
             /** Title */
             readonly title: string;
             /** Markdown */
@@ -4563,49 +4529,13 @@ export interface components {
             readonly error?: string | null;
         };
         /**
-         * NovaAuthHealthOut
-         * @description Nova auth health across both paths (ace-web#636).
-         *
-         *     ``connected``/``valid``/``expires_at`` describe the OAuth blob;
-         *     ``pat_present``/``pat_valid`` describe the user-scope PAT override
-         *     (the preferred subprocess path); ``usable`` is the run-preflight
-         *     verdict — at least one path yields a working bearer. Probes are
-         *     cached ~60s server-side. ``last_refresh_error`` — most recent
-         *     blob-refresh failure, cleared on the next successful refresh.
-         */
-        readonly NovaAuthHealthOut: {
-            /** Connected */
-            readonly connected: boolean;
-            /** Valid */
-            readonly valid: boolean;
-            /** Expires At */
-            readonly expires_at?: string | null;
-            /** Last Refresh Error */
-            readonly last_refresh_error?: string | null;
-            /**
-             * Pat Present
-             * @default false
-             */
-            readonly pat_present: boolean;
-            /**
-             * Pat Valid
-             * @default false
-             */
-            readonly pat_valid: boolean;
-            /**
-             * Usable
-             * @default false
-             */
-            readonly usable: boolean;
-        };
-        /**
          * VersionOut
          * @description Plugin version + remote comparison.
          *
          *     Returned by GET /api/system/version and embedded in SystemOverviewOut.
          *     ``update_available`` is null when the remote check failed (network error
-         *     or rate limit). ``nova_auth`` / ``env_inject`` are operational health
-         *     blocks (ace-web#636) populated only on the standalone version endpoint.
+         *     or rate limit). ``env_inject`` is an operational health
+         *     block (ace-web#636) populated only on the standalone version endpoint.
          */
         readonly VersionOut: {
             /** Plugin Found */
@@ -4621,7 +4551,6 @@ export interface components {
              * @default
              */
             readonly plugin_path: string;
-            readonly nova_auth?: components["schemas"]["NovaAuthHealthOut"] | null;
             readonly env_inject?: components["schemas"]["EnvInjectOut"] | null;
         };
         /**
@@ -4813,32 +4742,6 @@ export interface components {
             readonly token_prefix: string;
             /** Scope */
             readonly scope: string;
-        };
-        /**
-         * NovaAuthStatusOut
-         * @description GET /api/auth/nova/status — is the Nova MCP credential connected?
-         *
-         *     ``can_manage`` is True for staff + automation accounts — they get
-         *     the Connect/Disconnect controls in the UI.
-         *
-         *     ``expires_at`` is an ISO-8601 string when present.  The blob may store
-         *     either an ISO string or a unix-epoch integer; the view normalises to
-         *     string before validation.
-         */
-        readonly NovaAuthStatusOut: {
-            /** Connected */
-            readonly connected: boolean;
-            /** Valid */
-            readonly valid: boolean;
-            /** Expires At */
-            readonly expires_at?: string | null;
-            /** Scope */
-            readonly scope?: string | null;
-            /**
-             * Can Manage
-             * @default false
-             */
-            readonly can_manage: boolean;
         };
         /**
          * CliAuthPromoteOut
@@ -8114,44 +8017,6 @@ export interface operations {
                 content: {
                     readonly "application/json": components["schemas"]["CliAuthUploadOut"];
                 };
-            };
-        };
-    };
-    readonly apps_auth_api_nova_auth_status: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description OK */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": components["schemas"]["NovaAuthStatusOut"];
-                };
-            };
-        };
-    };
-    readonly apps_auth_api_nova_auth_disconnect: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description OK */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

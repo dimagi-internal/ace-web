@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * `src/api/auth.ts` had NO tests, and three of its calls read the response body
+ * `src/api/auth.ts` had NO tests, and its calls read the response body
  * a second time — `await response.json()` after `apiClient` had already consumed
  * it to build `data`. That throws "body stream already read" every single time,
- * so `promoteCliAuthToGlobal`, `disconnectNova` and `getCurrentUser`'s fallback
+ * so `promoteCliAuthToGlobal` and `getCurrentUser`'s fallback
  * were dead on arrival in production. Nothing noticed, because nothing here ran.
  *
  * The mock therefore models what openapi-fetch ACTUALLY returns — `{data, error,
@@ -58,18 +58,6 @@ describe("auth.ts against a real openapi-fetch response shape", () => {
     postMock.mockResolvedValueOnce(failed(503));
     const { promoteCliAuthToGlobal } = await import("./auth");
     await expect(promoteCliAuthToGlobal()).rejects.toThrow(/503/);
-  });
-
-  it("disconnectNova uses the parsed body", async () => {
-    postMock.mockResolvedValueOnce(ok({ disconnected: true }));
-    const { disconnectNova } = await import("./auth");
-    await expect(disconnectNova()).resolves.toEqual({ disconnected: true });
-  });
-
-  it("disconnectNova reports the status when the call fails", async () => {
-    postMock.mockResolvedValueOnce(failed(500));
-    const { disconnectNova } = await import("./auth");
-    await expect(disconnectNova()).rejects.toThrow(/500/);
   });
 
   it("getCurrentUser maps the parsed body", async () => {

@@ -5,7 +5,6 @@ from apps.auth.schemas import (
     CliAuthUploadOut,
     DevLoginIn,
     MeOut,
-    NovaAuthStatusOut,
 )
 from apps.common.schemas import WorkspaceRefOut
 
@@ -28,12 +27,6 @@ def test_me_out_with_workspaces():
     d = me.model_dump()
     assert d["workspaces"][0]["slug"] == "dimagi-team"
     assert d["is_staff"] is True
-
-
-def test_nova_auth_status_not_connected():
-    status = NovaAuthStatusOut(connected=False, valid=False)
-    assert status.expires_at is None
-    assert status.can_manage is False
 
 
 def test_cli_auth_upload_out():

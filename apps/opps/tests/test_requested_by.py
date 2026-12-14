@@ -93,7 +93,6 @@ def fake_seed_env(monkeypatch):
     monkeypatch.setattr(
         "apps.opps.skills.all_phases", lambda: [f"p{i}" for i in range(1, 11)],
     )
-    monkeypatch.setattr("apps.opps.api.nova_preflight", lambda *a: None)
     started: list = []
     monkeypatch.setattr("apps.canopy.run_dispatch.start_turn", lambda mid: started.append(mid))
     forked["_started"] = started

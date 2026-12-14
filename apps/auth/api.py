@@ -1,8 +1,7 @@
 """Django Ninja v2 router for the auth JSON surface.
 
 Only JSON-returning endpoints are ported here. Browser-redirect endpoints
-(Connect OAuth initiate/callback, Nova OAuth initiate/callback,
-and the HTML login page) stay as plain Django views.
+(Connect OAuth initiate/callback and the HTML login page) stay as plain Django views.
 """
 from __future__ import annotations
 
@@ -18,7 +17,6 @@ from .schemas import (
     CliAuthStatusOut,
     CliAuthUploadOut,
     MeOut,
-    NovaAuthStatusOut,
 )
 
 router = Router(tags=["auth"])
@@ -224,88 +222,6 @@ def cli_auth_upload(
     result = upload_cli_credentials(request.user, blob, scope)
     payload = CliAuthUploadOut.model_validate(result).model_dump(mode="json")
     return JsonResponse(payload)
-
-
-# ---------------------------------------------------------------------------
-# GET /auth/nova/status — Nova OAuth status
-# ---------------------------------------------------------------------------
-
-
-def get_nova_status(user) -> dict:
-    """Return Nova auth status dict.
-
-    The monkeypatch target in contract tests is this module-level function.
-    """
-    from apps.common import nova_auth_flow
-    from apps.common.auth_views import _can_write_global
-
-    blob = nova_auth_flow.get_blob()
-    if not blob:
-        return {
-            "connected": False,
-            "valid": False,
-            "expires_at": None,
-            "scope": None,
-            "can_manage": _can_write_global(user),
-        }
-    valid = nova_auth_flow.validate_token()
-    # Normalise expires_at: the blob may store a unix-epoch integer or an ISO
-    # string.  Pydantic expects str | None for NovaAuthStatusOut.
-    raw_expires = blob.get("expires_at")
-    if isinstance(raw_expires, (int, float)):
-        import datetime
-        expires_at: str | None = datetime.datetime.fromtimestamp(
-            raw_expires, tz=datetime.UTC
-        ).isoformat()
-    else:
-        expires_at = raw_expires  # already a string or None
-    return {
-        "connected": True,
-        "valid": valid,
-        "expires_at": expires_at,
-        "scope": blob.get("scope"),
-        "can_manage": _can_write_global(user),
-    }
-
-
-@router.get(
-    "/nova/status",
-    auth=session_auth,
-    response={200: NovaAuthStatusOut},
-    summary="Nova OAuth status",
-)
-def nova_auth_status(request: HttpRequest) -> HttpResponse:
-    from django.http import JsonResponse
-
-    data = get_nova_status(request.user)
-    payload = NovaAuthStatusOut.model_validate(data).model_dump(mode="json")
-    return JsonResponse(payload)
-
-
-# ---------------------------------------------------------------------------
-# POST /auth/nova/disconnect — disconnect Nova OAuth (admin)
-# ---------------------------------------------------------------------------
-
-
-@router.post("/nova/disconnect", auth=session_auth, summary="Disconnect Nova OAuth (admin)")
-def nova_auth_disconnect(request: HttpRequest) -> HttpResponse:
-    import logging
-
-    from django.http import JsonResponse
-
-    from apps.common import nova_auth_flow
-    from apps.common.auth_views import _can_write_global
-
-    log = logging.getLogger(__name__)
-    if not _can_write_global(request.user):
-        raise ProblemError(
-            403,
-            "Disconnect requires staff or automation account",
-            type_=TYPE_FORBIDDEN,
-        )
-    nova_auth_flow.clear_blob()
-    log.info("nova: cleared global blob (admin=%s)", request.user.email)
-    return JsonResponse({"disconnected": True})
 
 
 # ---------------------------------------------------------------------------
