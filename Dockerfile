@@ -99,15 +99,9 @@ RUN mkdir -p /home/app/.claude/plugins/cache/ace/ace /app/vendor \
 # to install for it; the only thing we need on disk is the skill/agent
 # definitions so Claude Code can resolve `/nova:upload_to_hq` etc.
 #
-# We overwrite the plugin's bundled .mcp.json with one that uses
-# Claude Code's env-var expansion: the Authorization header reads
-# ${NOVA_BEARER_TOKEN:-}, which CLIBackend._stage_env_for sets in the
-# subprocess env from the stored OAuth blob (refreshing if near expiry).
-# Without this override the plugin would try to OAuth interactively on
-# first call, which is impossible inside a headless container. The
-# `:-` default makes the token optional — when Nova isn't connected
-# the header expands to "Bearer " (empty) and the server returns 401
-# at call time instead of crashing the loader at parse time.
+# ace-web holds no Nova credential: on the legacy in-container `claude -p`
+# path Nova is unauthenticated. Runs belong on canopy runners
+# (CANOPY_RUN_EXECUTION), which reach Nova with ACE's own vault key.
 ARG NOVA_REF=main
 ARG NOVA_VERSION=1.0.0
 # Same install pattern as ACE: cache is the real install location;
@@ -121,9 +115,7 @@ RUN mkdir -p /home/app/.claude/plugins/cache/nova-marketplace/nova \
     && cd "/home/app/.claude/plugins/cache/nova-marketplace/nova/${NOVA_VERSION}" \
     && git checkout ${NOVA_REF} \
     && rm -rf .git \
-    && ln -s "/home/app/.claude/plugins/cache/nova-marketplace/nova/${NOVA_VERSION}" /app/vendor/nova-plugin \
-    && printf '{\n  "mcpServers": {\n    "nova": {\n      "type": "http",\n      "url": "https://mcp.commcare.app/mcp",\n      "headers": {\n        "Authorization": "Bearer ${NOVA_BEARER_TOKEN:-}"\n      }\n    }\n  }\n}\n' \
-        > /app/vendor/nova-plugin/.mcp.json
+    && ln -s "/home/app/.claude/plugins/cache/nova-marketplace/nova/${NOVA_VERSION}" /app/vendor/nova-plugin
 
 # Install Playwright system dependencies so the ACE plugin's ace-connect
 # and ace-ocs MCP servers can launch Chromium for their authenticated-

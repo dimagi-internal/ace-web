@@ -1,8 +1,7 @@
 import { apiClient } from "./apiClient";
 import type { components } from "./generated";
-import type { CliAuthPromoteResult, CliAuthStatus, NovaAuthStatus } from "./types.ws";
+import type { CliAuthPromoteResult, CliAuthStatus } from "./types.ws";
 
-type NovaAuthStatusOut = components["schemas"]["NovaAuthStatusOut"];
 type MeOut = components["schemas"]["MeOut"];
 
 export const cliAuthStatus = async (): Promise<CliAuthStatus> => {
@@ -25,31 +24,6 @@ export const promoteCliAuthToGlobal = async (): Promise<CliAuthPromoteResult> =>
   if (!response.ok || error || !body) throw new Error(`Promote failed: ${response.status}`);
   const data = body as CliAuthPromoteResult;
   return data;
-};
-
-export const novaAuthStatus = async (): Promise<NovaAuthStatus> => {
-  const { data, error } = await apiClient.GET("/api/auth/nova/status");
-  if (error) throw new Error((error as { title?: string }).title || "Failed to get Nova auth status");
-  const out: NovaAuthStatusOut = data;
-  return {
-    connected: out.connected,
-    valid: out.valid,
-    // v2 returns expires_at as ISO string; legacy consumers expect unix seconds
-    expires_at: out.expires_at ? new Date(out.expires_at).getTime() / 1000 : null,
-    scope: out.scope ?? null,
-    can_manage: out.can_manage,
-  };
-};
-
-export const disconnectNova = async (): Promise<{ disconnected: boolean }> => {
-  // openapi-fetch CONSUMES the body to build `data` (dist/index.mjs) and never
-  // clones, so `response.json()` here throws "body stream already read" on every
-  // call. Use the parsed `data`. Same defect as useCanopyStatus — see #749.
-  const { data, error, response } = await apiClient.POST("/api/auth/nova/disconnect", {});
-  if (!response.ok || error || !data) {
-    throw new Error(`Nova disconnect failed: ${response.status}`);
-  }
-  return data as { disconnected: boolean };
 };
 
 export interface CurrentUser {

@@ -18,14 +18,6 @@ _FAKE_CLI_STATUS = {
     "global_": {"has_blob": True},
 }
 
-_FAKE_NOVA_STATUS = {
-    "connected": True,
-    "valid": True,
-    "expires_at": "2026-06-01T00:00:00Z",
-    "scope": "openid",
-    "can_manage": False,
-}
-
 
 @pytest.fixture
 def auth_client(db, client):
@@ -104,50 +96,3 @@ def test_cli_status_200(auth_client, monkeypatch):
 def test_cli_status_anon_401(anon_client):
     resp = anon_client.get("/api/auth/cli/status")
     assert resp.status_code == 401
-
-
-# ---------------------------------------------------------------------------
-# GET /auth/nova/status
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_nova_status_200(auth_client, monkeypatch):
-    client, _ = auth_client
-    monkeypatch.setattr(
-        "apps.auth.api.get_nova_status",
-        lambda user: _FAKE_NOVA_STATUS,
-    )
-    resp = client.get("/api/auth/nova/status")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["connected"] is True
-    assert body["valid"] is True
-
-
-@pytest.mark.django_db
-def test_nova_status_anon_401(anon_client):
-    resp = anon_client.get("/api/auth/nova/status")
-    assert resp.status_code == 401
-
-
-# ---------------------------------------------------------------------------
-# POST /auth/nova/disconnect (admin only)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_nova_disconnect_non_admin_403(auth_client, monkeypatch):
-    client, _ = auth_client
-    resp = client.post("/api/auth/nova/disconnect")
-    assert resp.status_code == 403
-
-
-@pytest.mark.django_db
-def test_nova_disconnect_admin_200(db, client, monkeypatch):
-    admin = User.objects.create_user(email="admin@dimagi-ai.com")
-    client.force_login(admin)
-    monkeypatch.setattr("apps.common.nova_auth_flow.clear_blob", lambda: None)
-    resp = client.post("/api/auth/nova/disconnect")
-    assert resp.status_code == 200
-    assert resp.json()["disconnected"] is True

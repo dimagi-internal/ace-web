@@ -74,8 +74,6 @@ def wired(monkeypatch, drive):
     monkeypatch.setattr(
         "apps.opps.access.resolve_ace_root_folder_id", lambda w: drive.folder_id("ACE"))
     monkeypatch.setattr("apps.opps.drive_client.get_drive_client", lambda workspace: drive)
-    monkeypatch.setattr("apps.opps.skills.all_phases", lambda: ["p1", "p2", "commcare-setup"])
-    monkeypatch.setattr("apps.common.nova_auth_flow.validate_any_token", lambda: True)
     monkeypatch.setattr("apps.canopy.run_dispatch.preflight_run_actor", lambda email: None)
     monkeypatch.setattr(
         "apps.canopy.run_dispatch.start_turn", lambda mid, **kw: started.append(mid))
@@ -325,16 +323,6 @@ def test_run_refused_by_preflight_writes_nothing(client, ws, wired, drive, monke
     assert not Session.objects.exists()
 
 
-@pytest.mark.django_db
-def test_run_409_when_nova_auth_dead(client, ws, wired, drive, monkeypatch):
-    monkeypatch.setattr("apps.common.nova_auth_flow.validate_any_token", lambda: False)
-    _login(client, ws, "e@example.com", "editor")
-    r = _post(client, _payload())
-    assert r.status_code == 409
-    assert r.json()["extras"]["code"] == "nova_auth_invalid"
-    assert not Session.objects.exists()
-
-
 # --- idempotency -------------------------------------------------------------
 
 
@@ -362,10 +350,15 @@ def test_different_idempotency_key_starts_a_new_run(client, ws, wired):
 
 @pytest.mark.django_db
 def test_failed_attempt_does_not_pin_the_key(client, ws, wired, monkeypatch):
+    from apps.canopy.run_dispatch import RunActorUnresolvable
+
+    def _contact(email):
+        raise RunActorUnresolvable(email)
+
     _login(client, ws, "e@example.com", "editor")
-    monkeypatch.setattr("apps.common.nova_auth_flow.validate_any_token", lambda: False)
+    monkeypatch.setattr("apps.canopy.run_dispatch.preflight_run_actor", _contact)
     assert _post(client, _payload(idempotency_key="k")).status_code == 409
-    monkeypatch.setattr("apps.common.nova_auth_flow.validate_any_token", lambda: True)
+    monkeypatch.setattr("apps.canopy.run_dispatch.preflight_run_actor", lambda email: None)
     assert _post(client, _payload(idempotency_key="k")).status_code == 202
 
 

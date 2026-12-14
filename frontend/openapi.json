@@ -6456,53 +6456,6 @@
         ]
       }
     },
-    "/api/auth/nova/status": {
-      "get": {
-        "operationId": "apps_auth_api_nova_auth_status",
-        "summary": "Nova OAuth status",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NovaAuthStatusOut"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "auth"
-        ],
-        "security": [
-          {
-            "DjangoSessionAuth": []
-          }
-        ]
-      }
-    },
-    "/api/auth/nova/disconnect": {
-      "post": {
-        "operationId": "apps_auth_api_nova_auth_disconnect",
-        "summary": "Disconnect Nova OAuth (admin)",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "tags": [
-          "auth"
-        ],
-        "security": [
-          {
-            "DjangoSessionAuth": []
-          }
-        ]
-      }
-    },
     "/api/auth/cli/promote": {
       "post": {
         "operationId": "apps_auth_api_cli_auth_promote",
@@ -7515,7 +7468,8 @@
               "common",
               "summary",
               "learn",
-              "curriculum"
+              "curriculum",
+              "program-json"
             ],
             "title": "Kind",
             "type": "string"
@@ -11491,66 +11445,9 @@
         "title": "EnvInjectOut",
         "type": "object"
       },
-      "NovaAuthHealthOut": {
-        "additionalProperties": false,
-        "description": "Nova auth health across both paths (ace-web#636).\n\n``connected``/``valid``/``expires_at`` describe the OAuth blob;\n``pat_present``/``pat_valid`` describe the user-scope PAT override\n(the preferred subprocess path); ``usable`` is the run-preflight\nverdict \u2014 at least one path yields a working bearer. Probes are\ncached ~60s server-side. ``last_refresh_error`` \u2014 most recent\nblob-refresh failure, cleared on the next successful refresh.",
-        "properties": {
-          "connected": {
-            "title": "Connected",
-            "type": "boolean"
-          },
-          "valid": {
-            "title": "Valid",
-            "type": "boolean"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "last_refresh_error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Refresh Error"
-          },
-          "pat_present": {
-            "default": false,
-            "title": "Pat Present",
-            "type": "boolean"
-          },
-          "pat_valid": {
-            "default": false,
-            "title": "Pat Valid",
-            "type": "boolean"
-          },
-          "usable": {
-            "default": false,
-            "title": "Usable",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "connected",
-          "valid"
-        ],
-        "title": "NovaAuthHealthOut",
-        "type": "object"
-      },
       "VersionOut": {
         "additionalProperties": false,
-        "description": "Plugin version + remote comparison.\n\nReturned by GET /api/system/version and embedded in SystemOverviewOut.\n``update_available`` is null when the remote check failed (network error\nor rate limit). ``nova_auth`` / ``env_inject`` are operational health\nblocks (ace-web#636) populated only on the standalone version endpoint.",
+        "description": "Plugin version + remote comparison.\n\nReturned by GET /api/system/version and embedded in SystemOverviewOut.\n``update_available`` is null when the remote check failed (network error\nor rate limit). ``env_inject`` is an operational health\nblock (ace-web#636) populated only on the standalone version endpoint.",
         "properties": {
           "plugin_found": {
             "title": "Plugin Found",
@@ -11593,16 +11490,6 @@
             "default": "",
             "title": "Plugin Path",
             "type": "string"
-          },
-          "nova_auth": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NovaAuthHealthOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "env_inject": {
             "anyOf": [
@@ -11928,53 +11815,6 @@
           "scope"
         ],
         "title": "CliAuthUploadOut",
-        "type": "object"
-      },
-      "NovaAuthStatusOut": {
-        "additionalProperties": false,
-        "description": "GET /api/auth/nova/status \u2014 is the Nova MCP credential connected?\n\n``can_manage`` is True for staff + automation accounts \u2014 they get\nthe Connect/Disconnect controls in the UI.\n\n``expires_at`` is an ISO-8601 string when present.  The blob may store\neither an ISO string or a unix-epoch integer; the view normalises to\nstring before validation.",
-        "properties": {
-          "connected": {
-            "title": "Connected",
-            "type": "boolean"
-          },
-          "valid": {
-            "title": "Valid",
-            "type": "boolean"
-          },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
-          "scope": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scope"
-          },
-          "can_manage": {
-            "default": false,
-            "title": "Can Manage",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "connected",
-          "valid"
-        ],
-        "title": "NovaAuthStatusOut",
         "type": "object"
       },
       "CliAuthPromoteOut": {

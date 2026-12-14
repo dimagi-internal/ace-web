@@ -5,7 +5,6 @@ from . import (
     cli_authorize_views,
     google_views,
     invite_views,
-    nova_oauth_views,
     oauth_views,
     password_views,
 )
@@ -33,8 +32,6 @@ urlpatterns = [
     path("callback/", oauth_views.oauth_callback, name="callback"),
     path("logout/", oauth_views.oauth_logout, name="logout"),
     path("me/", oauth_views.me, name="me"),
-    path("nova/initiate/", nova_oauth_views.nova_oauth_initiate, name="nova_initiate"),
-    path("nova/callback/", nova_oauth_views.nova_oauth_callback, name="nova_callback"),
     path("cli/authorize/", cli_authorize_views.cli_authorize, name="cli_authorize"),
 ]
 

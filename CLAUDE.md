@@ -56,10 +56,10 @@ flag-off / local path.
   installed at `~/.claude/plugins/cache/ace/ace/<version>/` so subprocess sessions
   see it. As of PR #177 the cache directory must be a real directory, not a
   symlink — Claude Code 2.x removes symlinks.
-- **Nova plugin** at `/app/vendor/nova`. Requires OAuth 2.1 + PKCE per the
-  late-2025 MCP spec; ace-web runs the dance server-side
-  (`apps/auth/nova_oauth_views.py`) and stages a fresh `.mcp.json` per subprocess
-  spawn with the access_token expanded. See `nova-mcp-oauth.md`.
+- **Nova plugin** at `/app/vendor/nova-plugin` (skills + agents only). ace-web holds
+  no Nova credential: on the legacy in-container `claude -p` path Nova is
+  unauthenticated. Runs belong on canopy runners (`CANOPY_RUN_EXECUTION`), which
+  reach Nova with ACE's own `NOVA_API_KEY` from ACE's canopy vault.
 
 The SA key at `$CLAUDE_PLUGIN_DATA/gws-sa-key.json` is written at container start
 by `docker-entrypoint.sh` from the `ACE_DRIVE_SA_KEY_JSON` env var. The `.env` for
@@ -130,10 +130,10 @@ ace-web/
 ├── apps/
 │   ├── activity/        # Workspace Timeline aggregator
 │   ├── api/             # API root (Ninja registry, MCP bridge, OpenAPI/Scalar/Redoc)
-│   ├── auth/            # Custom User model + Connect OAuth + Nova OAuth
+│   ├── auth/            # Custom User model + Connect OAuth
 │   ├── canopy/          # canopy identity brokering (token exchange), workspace-scoped
 │   │                     # session create, run_dispatch (runs → canopy Turns)
-│   ├── common/          # CLI backend, channels auth, Nova auth flow, problem+json
+│   ├── common/          # CLI backend, channels auth, problem+json
 │   ├── ingest/          # JSONL upload + cost/timing + structure aggregators + pricing
 │   ├── mobile/          # Migration stub only (drops the retired emulator's table)
 │   ├── opps/            # ACE opp Workbench (Drive-backed) + summary page + cache
@@ -282,15 +282,10 @@ that is reconstructible from Drive via `videos_sync_library --direction=import`.
   walkthrough over ace-web's own chat WebSocket, was deleted with that
   WebSocket; don't recreate it against canopy's chat socket — that drives a
   different service's execution and tests the wrong thing.)
-- **Nova MCP integration**: ace-web runs Nova's OAuth 2.1 + PKCE dance server-side
-  and injects a fresh access_token into every `claude -p` subprocess so the
-  bundled Nova plugin's HTTP MCP can authenticate without prompting. Auth flow in
-  `apps/common/nova_auth_flow.py`; views in `apps/auth/nova_oauth_views.py`.
-  Token refresh is serialized across ECS tasks via a Redis SETNX
-  `nova:refresh-lock` (Better-Auth rotates refresh_tokens, so concurrent
-  refreshes from sibling tasks would both fail). Bot-identity write permission
-  gates on `_can_write_global`, not Django's `is_staff`. See `nova-mcp-oauth.md`
-  before touching this.
+- **Nova has no ace-web sign-in.** There is no Nova OAuth flow, stored Nova
+  credential, Nova preflight or Nova health probe in ace-web (removed
+  2026-12-14). Runs execute on canopy runners, which reach Nova with ACE's vault
+  key; don't add an ace-web-side Nova credential back.
 - **Two WebSocket surfaces remain** now that chat's own `SessionConsumer` is
   retired (see below): the opp-workbench live socket (`OppConsumer`,
   `apps/opps/{consumers,routing}.py`, `ws/opps/<slug>/[runs/<run>/]`) and
@@ -519,7 +514,8 @@ that is reconstructible from Drive via `videos_sync_library --direction=import`.
   2026-07-28) it enqueues a **session-targeted** canopy Turn (never agent-
   targeted — `one_executing_turn_per_agent` would serialize every ACE run in the
   fleet) that canopy's cloud runner executes; off, it falls back to
-  `turn_driver.start_turn_subprocess` (local `claude -p` via `CLIBackend`).
+  `turn_driver.start_turn_subprocess` (local `claude -p` via `CLIBackend`; Nova
+  is unauthenticated there, so runs belong on canopy runners).
   Monkeypatch `apps.sessions.turn_driver.start_turn_subprocess`, not
   `run_dispatch`, in tests. Plan: `docs/plans/2026-07-26-run-convergence-ace-side.md`.
   **Who a turn runs as:** the run's owner by default (its first turn; the
@@ -921,7 +917,6 @@ Auth & identity:
 - [user-google-sub-nullable](docs/learnings/user-google-sub-nullable.md) — `google_sub` must be NULL (not `""`); first-login races handled at the DB layer.
 - [drive-service-account](docs/learnings/drive-service-account.md) — opps Workbench talks to Drive via a shared SA, not per-user OAuth; key JSON in `ACE_DRIVE_SA_KEY_JSON`.
 - [connect-oauth-openid-email](docs/learnings/connect-oauth-openid-email.md) — Connect's token introspection returns empty `email` for HQ-linked accounts; request `openid` scope AND `response_type=token` on the token-exchange POST.
-- [nova-mcp-oauth](docs/learnings/nova-mcp-oauth.md) — Nova MCP auth: RFC 8707 `resource` indicator is mandatory; `${VAR:-}` expansion in `.mcp.json` headers beats `headersHelper`; Better-Auth rotates refresh_tokens (need `nova:refresh-lock` SETNX); bot identity uses `_can_write_global` not `is_staff`.
 
 Conversation engine:
 - [cli-stream-json-format](docs/learnings/cli-stream-json-format.md) — Claude CLI stream-json event shapes captured as fixtures; recapture if the CLI is upgraded.

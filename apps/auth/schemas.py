@@ -1,13 +1,11 @@
 """Pydantic v2 schemas for the auth surface JSON endpoints.
 
 Only the JSON-returning auth endpoints get schemas here.  Browser-redirect
-endpoints (Connect OAuth initiate/callback, Nova OAuth
-initiate/callback) stay as plain Django views and have no Pydantic schemas.
+endpoints (Connect OAuth initiate/callback) stay as plain Django views and have no Pydantic schemas.
 
 **Endpoints covered:**
 - ``GET  /api/auth/cli/status``     → ``CliAuthStatusOut``
 - ``POST /api/auth/cli/upload``     → ``CliAuthUploadOut``
-- ``GET  /api/auth/nova/status``    → ``NovaAuthStatusOut``
 - ``GET  /api/auth/me``             → ``MeOut``  (v2 endpoint)
 - ``POST /auth/test-login/``        → ``TestLoginIn``  (dev-only)
 
@@ -82,34 +80,6 @@ class CliAuthExpectedShapeOut(StrictModel):
     """GET /api/auth/cli/expected-shape — schema introspection (public)."""
 
     shape: dict
-
-
-# ── Nova OAuth status ─────────────────────────────────────────────────────────
-
-
-class NovaAuthStatusOut(StrictModel):
-    """GET /api/auth/nova/status — is the Nova MCP credential connected?
-
-    ``can_manage`` is True for staff + automation accounts — they get
-    the Connect/Disconnect controls in the UI.
-
-    ``expires_at`` is an ISO-8601 string when present.  The blob may store
-    either an ISO string or a unix-epoch integer; the view normalises to
-    string before validation.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        from_attributes=True,
-        str_strip_whitespace=True,
-        populate_by_name=True,
-    )
-
-    connected: bool
-    valid: bool
-    expires_at: str | None = None  # ISO-8601 string (normalised from blob)
-    scope: str | None = None
-    can_manage: bool = False
 
 
 # ── Dev-only test login ───────────────────────────────────────────────────────

@@ -9,13 +9,12 @@ import { PRESENCE_PREFERENCE_CHANGED_EVENT } from "@/presence/events";
 import { usePresenceReconnectNonce } from "@/presence/usePresenceReconnectNonce";
 import SettingsPage from "@/pages/SettingsPage";
 
-// SettingsPage fires listTokens/cliAuthStatus/novaAuthStatus on mount
+// SettingsPage fires listTokens/cliAuthStatus on mount
 // regardless of what this test cares about — stub them all so the toggle
 // itself is what's under test.
 function stubUnrelatedSettingsCalls() {
   vi.spyOn(tokensApi, "listTokens").mockResolvedValue([]);
   vi.spyOn(authApi, "cliAuthStatus").mockRejectedValue(new Error("not configured"));
-  vi.spyOn(authApi, "novaAuthStatus").mockRejectedValue(new Error("not configured"));
 }
 
 function renderSettings() {

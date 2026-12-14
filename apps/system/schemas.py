@@ -140,26 +140,6 @@ class McpServerOut(StrictModel):
 # ── Version ──────────────────────────────────────────────────────────────────
 
 
-class NovaAuthHealthOut(StrictModel):
-    """Nova auth health across both paths (ace-web#636).
-
-    ``connected``/``valid``/``expires_at`` describe the OAuth blob;
-    ``pat_present``/``pat_valid`` describe the user-scope PAT override
-    (the preferred subprocess path); ``usable`` is the run-preflight
-    verdict — at least one path yields a working bearer. Probes are
-    cached ~60s server-side. ``last_refresh_error`` — most recent
-    blob-refresh failure, cleared on the next successful refresh.
-    """
-
-    connected: bool
-    valid: bool
-    expires_at: str | None = None
-    last_refresh_error: str | None = None
-    pat_present: bool = False
-    pat_valid: bool = False
-    usable: bool = False
-
-
 class EnvInjectOut(StrictModel):
     """Outcome of the container's ``op inject`` at boot (ace-web#636).
 
@@ -177,8 +157,8 @@ class VersionOut(StrictModel):
 
     Returned by GET /api/system/version and embedded in SystemOverviewOut.
     ``update_available`` is null when the remote check failed (network error
-    or rate limit). ``nova_auth`` / ``env_inject`` are operational health
-    blocks (ace-web#636) populated only on the standalone version endpoint.
+    or rate limit). ``env_inject`` is an operational health
+    block (ace-web#636) populated only on the standalone version endpoint.
     """
 
     plugin_found: bool
@@ -186,7 +166,6 @@ class VersionOut(StrictModel):
     remote_version: str | None = None
     update_available: bool | None = None
     plugin_path: str = ""
-    nova_auth: NovaAuthHealthOut | None = None
     env_inject: EnvInjectOut | None = None
 
 

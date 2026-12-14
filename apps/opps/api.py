@@ -6,7 +6,6 @@ import logging
 from typing import Annotated, NamedTuple
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
-from django.urls import reverse
 from ninja import Path, Query, Router
 
 from apps.api.auth import session_auth
@@ -2102,49 +2101,6 @@ def compare_runs(
 # ---------------------------------------------------------------------------
 
 
-class NovaAuthInvalid(Exception):
-    """Nova auth can't produce a working token — a seeded run including the
-    Nova-dependent phase would halt at Phase 3 (ace-web#636)."""
-
-
-# The phase whose skills need a live Nova MCP bearer.
-NOVA_PHASE = "commcare-setup"
-
-
-def nova_preflight(run_phases: list[int], phases: list[str]) -> None:
-    """Raise NovaAuthInvalid when the run includes the Nova-dependent phase
-    but NEITHER Nova auth path yields a working bearer (ace-web#636).
-
-    Subprocess sessions authenticate via the user-scope PAT override
-    (preferred) or the OAuth-blob fallback, so the gate accepts either.
-    Skips silently when the plugin registry doesn't declare the phase (unit
-    tests, degraded plugin install) — the preflight must never block a run
-    the halt wouldn't have hit. The monkeypatch target in tests is this
-    module-level function.
-    """
-    from apps.canopy import run_dispatch
-    from apps.common import nova_auth_flow
-
-    # A canopy-dispatched run executes on a canopy runner, which reaches Nova
-    # with ACE's own key from ACE's canopy vault. ace-web's stored Nova
-    # credential (PAT override / OAuth blob) is only used by the legacy
-    # in-container `claude -p` path, so it says nothing about whether a
-    # canopy run can build — checking it there blocks runs that would work.
-    if run_dispatch.enabled():
-        return
-    if NOVA_PHASE not in phases:
-        return
-    if (phases.index(NOVA_PHASE) + 1) not in run_phases:
-        return
-    if not nova_auth_flow.validate_any_token():
-        raise NovaAuthInvalid(
-            "Nova auth is not valid on either path (PAT override or OAuth "
-            "blob) — the run would halt at Phase 3. Fix the rendered .env's "
-            "NOVA_API_KEY or reconnect via /auth/nova/initiate/ (see "
-            "docs/learnings/nova-mcp-oauth.md § Recovery)."
-        )
-
-
 def seed_run_for_opp(workspace, slug: str, user, body: SeededRunIn) -> dict:
     """Fork the golden run into a fresh, pre-shaped run, then create a CLI
     session whose first USER turn is a **plain resume** command.
@@ -2212,12 +2168,6 @@ def seed_run_for_opp(workspace, slug: str, user, body: SeededRunIn) -> dict:
             f"--only ordinal {min_ordinal} out of range 1..{len(phases)}"
         )
     fork_at_phase = phases[min_ordinal - 1]
-
-    # Preflight: refuse to mint a run that will halt at Phase 3 because
-    # Nova auth is dead (ace-web#636) — a month of seeded runs died that
-    # way before anyone noticed. Only gates when the Nova-dependent phase
-    # is actually selected.
-    nova_preflight(run_phases, phases)
 
     # Preflight: refuse to mint a run canopy will never execute. The turn is
     # dispatched AS the session owner; a contact is confined to read mode, so
@@ -2353,17 +2303,6 @@ def seeded_run(
             detail=str(exc),
             extras={"code": "run_actor_unverified", "email": exc.email},
         ) from exc
-    except NovaAuthInvalid as exc:
-        raise ProblemError(
-            409,
-            "Nova authentication invalid",
-            type_=TYPE_CONFLICT,
-            detail=str(exc),
-            extras={
-                "code": "nova_auth_invalid",
-                "reconnect_url": reverse("auth:nova_initiate"),
-            },
-        ) from exc
     except FileNotFoundError as exc:
         raise ProblemError(
             404, "Opp or golden run not found", type_=TYPE_NOT_FOUND, detail=str(exc),
@@ -2472,9 +2411,9 @@ def put_library_program(
 def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
     """Do the start-run work up to (not including) dispatching the turn.
 
-    Order: the program check and both preflights come BEFORE any Drive write,
+    Order: the program check and the run-actor preflight come BEFORE any Drive write,
     so a run that would be refused leaves the opp's ``inputs/`` untouched.
-    Raises ``LibraryRunError`` (plain-sentence refusals), ``NovaAuthInvalid``,
+    Raises ``LibraryRunError`` (plain-sentence refusals),
     ``RunActorUnresolvable`` / ``RunActorUnverified``. The monkeypatch target
     in route tests is this module-level function.
     """
@@ -2489,7 +2428,6 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
         write_library_inputs,
     )
     from apps.opps.models import OppWorkspace
-    from apps.opps.skills import all_phases
     from apps.service_accounts.exceptions import ServiceAccountNotFound
 
     row = OppWorkspace.objects.filter(workspace=workspace, slug=slug).first()
@@ -2503,9 +2441,6 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
             "library_program_mismatch",
         )
 
-    # A library run is a full fresh run: every phase is in it.
-    phases = all_phases()
-    nova_preflight(list(range(1, len(phases) + 1)), phases)
     preflight_run_actor((getattr(user, "email", "") or "").strip())
 
     ace_folder_id = access.resolve_ace_root_folder_id(workspace)
@@ -2617,13 +2552,6 @@ def library_run(
                 502, "Could not check with canopy that you can start runs. Try again shortly.",
                 type_=TYPE_UPSTREAM, detail=str(exc),
                 extras={"code": "run_actor_unverified", "email": exc.email},
-            ) from exc
-        except NovaAuthInvalid as exc:
-            raise ProblemError(
-                409, "Nova sign-in is not working, so the app build would fail.",
-                type_=TYPE_CONFLICT, detail=str(exc),
-                extras={"code": "nova_auth_invalid",
-                        "reconnect_url": reverse("auth:nova_initiate")},
             ) from exc
 
         start_turn(result["assistant_message_id"])

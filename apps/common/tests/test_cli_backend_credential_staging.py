@@ -502,20 +502,17 @@ def test_staged_env_symlinks_claude_json_for_user_scope_mcp_overrides(
     monkeypatch, tmp_path
 ):
     """User-scope MCP entries live in ``$HOME/.claude.json`` (a top-level
-    dotfile, NOT inside ``$HOME/.claude/``). The entrypoint registers a
-    user-scope Nova bearer override there to shadow the plugin's
-    OAuth-only MCP entry. Per-session subprocesses must inherit this
-    override or the architect subagent halts at turn 0 with no Nova
-    tools bound (see nova-plugin#2, nova-plugin#13).
+    dotfile, NOT inside ``$HOME/.claude/``). Per-session subprocesses
+    must inherit them through the staged HOME.
     """
     fake_home = tmp_path / "real-home-with-mcp"
     (fake_home / ".claude").mkdir(parents=True)
     claude_json_content = json.dumps({
         "mcpServers": {
-            "nova": {
+            "example": {
                 "type": "http",
-                "url": "https://mcp.commcare.app/mcp",
-                "headers": {"Authorization": "Bearer sk-nova-test"},
+                "url": "https://mcp.example.test/mcp",
+                "headers": {"Authorization": "Bearer sk-example-test"},
             },
         },
     })
