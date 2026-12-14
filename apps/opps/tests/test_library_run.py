@@ -407,3 +407,27 @@ def test_create_opp_refuses_display_name_and_takes_title(client, ws, monkeypatch
     }, content_type="application/json")
     assert new.status_code == 201
     assert seen["title"] == "New Opp"
+
+
+@pytest.mark.django_db
+def test_program_json_is_written_verbatim_as_a_tagged_json_file(client, ws, wired, drive):
+    """The library's machine-readable program (kind ``program-json``) is ACE's
+    to parse: it lands as a plain .json file, bytes unchanged, tagged like the
+    Docs so the next run supersedes it too."""
+    _login(client, ws, "e@example.com", "editor")
+    body = _payload()
+    program = '{"program": "prog-1", "components": [{"key": "savings", "on": true}]}'
+    body["documents"].append({
+        "kind": "program-json", "title": "Smallholder Seasonal program.json", "markdown": program,
+    })
+    r = _post(client, body)
+    assert r.status_code == 202, r.content
+
+    inputs = drive.folder_id("ACE/opp-1/inputs")
+    files = {f.name: f for f in drive.list_files(inputs)}
+    name = next(n for n in files if n.startswith("Smallholder Seasonal program.json"))
+    assert name.endswith(".json")
+    f = files[name]
+    assert f.mime_type == "application/json"
+    assert drive.get_content(f.id, f.mime_type).content == program
+    assert drive.app_properties(f.id)["kind"] == "program-json"

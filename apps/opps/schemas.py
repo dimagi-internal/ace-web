@@ -470,7 +470,7 @@ class SeededRunOut(StrictModel):
 # Spec: ace docs/superpowers/specs/2026-12-10-povgrad-library-app-and-ace-web-embed.md
 # § 3 (the `start-run` host event payload) and § 4 (this endpoint).
 
-LibraryDocKind = Literal["pdd", "common", "summary", "learn", "curriculum"]
+LibraryDocKind = Literal["pdd", "common", "summary", "learn", "curriculum", "program-json"]
 
 #: Cap on the summed markdown of one start-run (UTF-8 bytes). canopy caps a
 #: host event at 1 MiB, so a real payload is well under this.
