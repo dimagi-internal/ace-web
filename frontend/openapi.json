@@ -2922,6 +2922,37 @@
         ]
       }
     },
+    "/api/w/{workspace_slug}/sessions/continue-ended": {
+      "post": {
+        "operationId": "apps_sessions_api_continue_ended",
+        "summary": "Continue ACE runs whose turn ended normally with phases left",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "description": "The third restart case, beside ``resume-interrupted``'s two: a run whose\ncanopy turn ENDED NORMALLY while phases were still pending. Neither\n``Session.interrupted()`` nor ``resumable_after_deploy()`` matches a turn\nreconciled to ``complete``, so before this a multi-turn ``/ace:run`` stalled\nsilently at every clean turn boundary.\n\nJudged per run by ``apps.canopy.run_continue.continue_ended_run``: never\npast a broken/blocked phase, a ``halt``/``blocker`` verdict, ``review`` mode,\na fired operator stop, a ``[BLOCKER]`` in the final message or Phase 9; never\na turn that ended more than ``CONTINUE_WINDOW_SECONDS`` ago; never more than\n``MAX_NO_PROGRESS`` times without the run moving. Called on a schedule\n(``.github/workflows/continue-ended-runs.yml``) and after each deploy.\n\nSame authority as ``resume-interrupted`` \u2014 each run continues as its owner \u2014\nso the same caller gate (``may_run_resume_sweep``).",
+        "tags": [
+          "sessions"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/w/{workspace_slug}/sessions/{slug}/resume": {
       "post": {
         "operationId": "apps_sessions_api_resume_run",

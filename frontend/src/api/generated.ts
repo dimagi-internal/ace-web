@@ -895,6 +895,40 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/w/{workspace_slug}/sessions/continue-ended": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Continue ACE runs whose turn ended normally with phases left
+         * @description The third restart case, beside ``resume-interrupted``'s two: a run whose
+         *     canopy turn ENDED NORMALLY while phases were still pending. Neither
+         *     ``Session.interrupted()`` nor ``resumable_after_deploy()`` matches a turn
+         *     reconciled to ``complete``, so before this a multi-turn ``/ace:run`` stalled
+         *     silently at every clean turn boundary.
+         *
+         *     Judged per run by ``apps.canopy.run_continue.continue_ended_run``: never
+         *     past a broken/blocked phase, a ``halt``/``blocker`` verdict, ``review`` mode,
+         *     a fired operator stop, a ``[BLOCKER]`` in the final message or Phase 9; never
+         *     a turn that ended more than ``CONTINUE_WINDOW_SECONDS`` ago; never more than
+         *     ``MAX_NO_PROGRESS`` times without the run moving. Called on a schedule
+         *     (``.github/workflows/continue-ended-runs.yml``) and after each deploy.
+         *
+         *     Same authority as ``resume-interrupted`` — each run continues as its owner —
+         *     so the same caller gate (``may_run_resume_sweep``).
+         */
+        readonly post: operations["apps_sessions_api_continue_ended"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/w/{workspace_slug}/sessions/{slug}/resume": {
         readonly parameters: {
             readonly query?: never;
@@ -6316,6 +6350,26 @@ export interface operations {
         };
     };
     readonly apps_sessions_api_resume_interrupted: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readonly apps_sessions_api_continue_ended: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
