@@ -147,6 +147,9 @@ describe("ProgramDesignTab", () => {
     // the next view of the latest build must refetch, not show the old one
     expect(dropLibraryBuildCache).toHaveBeenCalled();
     await waitFor(() => expect(location).toBe("/w/ws1/opps/opp-1?view=runs"));
+    // the Runs tab shows it as starting until ACE creates it
+    const pending = JSON.parse(window.sessionStorage.getItem("ace:library-run-start:ws1/opp-1") ?? "null");
+    expect(pending).toMatchObject({ sessionId: "s1", label: "rec-7" });
   });
 
   it("shows the server's sentence when the run is refused", async () => {

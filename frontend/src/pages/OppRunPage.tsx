@@ -14,6 +14,7 @@ import { PhaseView } from "../components/views/PhaseView";
 import { ErrorState, LoadingSpinner } from "../components/opps/LoadingStates";
 import { WorkbenchHeader } from "../components/opps/WorkbenchHeader";
 import { RunsTable } from "../components/opps/RunsTable";
+import { PendingRunRow } from "../components/opps/PendingRunRow";
 import { ViewSwitcher, type ViewTab } from "../components/views/ViewSwitcher";
 import { ReleaseReadinessBadge } from "../components/opps/ReleaseReadinessBadge";
 import { useReplay } from "../components/replay/useReplay";
@@ -399,6 +400,11 @@ export default function OppRunPage() {
       </div>
       {view === "runs" && (
         <div className="min-h-0 flex-1 overflow-y-auto">
+          <PendingRunRow
+            workspaceSlug={workspaceSlug ?? ""}
+            oppSlug={slug}
+            runIds={(snapshot.runs ?? []).map((r) => r.run_id)}
+          />
           <RunsTable
             runs={snapshot.runs ?? []}
             workspaceSlug={workspaceSlug ?? ""}

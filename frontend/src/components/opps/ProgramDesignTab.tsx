@@ -13,6 +13,7 @@ import {
 import { getCsrfToken } from "@/api/csrf";
 import { dropLibraryBuildCache } from "@/api/libraryBuild";
 import { BuiltFromStrip } from "@/components/opps/BuiltFromPanel";
+import { rememberLibraryRun } from "./pendingLibraryRun";
 import { loadCanopyEmbed, type CanopyAppEvent, type MountedApp } from "@/canopy/embedApp";
 
 /**
@@ -216,7 +217,13 @@ function FramedProgram({
           c.workspaceSlug, c.oppSlug, payload, newIdempotencyKey(),
         );
         dropLibraryBuildCache();
-        toast.success("Run started. It will appear in the Runs tab once ACE creates it.");
+        const label =
+          [payload.program_name, payload.program_version].filter((x) => typeof x === "string" && x).join(" ") ||
+          String(payload.program_id ?? "the library program");
+        rememberLibraryRun(c.workspaceSlug, c.oppSlug, {
+          sessionId: result.session_id, label, startedAt: new Date().toISOString(),
+        });
+        toast.success("Build run started. ACE is setting it up; it appears in the Runs list in a few minutes.");
         c.navigate(result.run_url);
       } catch (e) {
         toast.error((e as Error).message);

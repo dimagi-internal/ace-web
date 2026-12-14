@@ -135,13 +135,15 @@ test.describe("Program design → start run → Built from", () => {
 
     // The page goes to the Runs view and says the run started.
     await expect(page).toHaveURL(new RegExp(`/ace/w/${WS}/opps/${OPP}\\?view=runs`));
-    await expect(page.getByText(/Run started/)).toBeVisible();
+    await expect(page.getByText(/Build run started/)).toBeVisible();
 
     // ACE (the fake dispatch) created the run folder: it is on the Runs tab.
     await page.reload();
     // The newest run on the tab is the one this start created.
     const runLinks = page.getByTitle(/^\d{8}-\d{4}$/);
     await expect(runLinks.first()).toBeVisible();
+    // Once the run is in the list, the "Build run starting" row is gone.
+    await expect(page.getByTestId("pending-run")).toHaveCount(0);
     const runId = await runLinks.evaluateAll(
       (els) => els.map((e) => e.getAttribute("title") ?? "").sort().pop() ?? "",
     );
