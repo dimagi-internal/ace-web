@@ -1986,6 +1986,20 @@ def test_nova_preflight_passes_when_auth_valid(monkeypatch):
     opps_api.nova_preflight([3], ["p1", "p2", "commcare-setup"])  # must not raise
 
 
+def test_nova_preflight_skips_for_canopy_dispatched_runs(monkeypatch):
+    """Canopy runners use ACE's vault Nova key, not ace-web's stored credential."""
+    from apps.opps import api as opps_api
+
+    probed = []
+    monkeypatch.setattr("apps.canopy.run_dispatch.enabled", lambda: True)
+    monkeypatch.setattr(
+        "apps.common.nova_auth_flow.validate_any_token",
+        lambda: probed.append(1) is None and False,
+    )
+    opps_api.nova_preflight([3], ["p1", "p2", "commcare-setup"])  # must not raise
+    assert probed == []
+
+
 @pytest.mark.django_db
 def test_seeded_run_409_nova_auth_invalid(member_client, monkeypatch):
     """A dead Nova auth turns the seeded-run action into 409 nova_auth_invalid

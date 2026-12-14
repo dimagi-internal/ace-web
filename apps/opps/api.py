@@ -2122,8 +2122,16 @@ def nova_preflight(run_phases: list[int], phases: list[str]) -> None:
     the halt wouldn't have hit. The monkeypatch target in tests is this
     module-level function.
     """
+    from apps.canopy import run_dispatch
     from apps.common import nova_auth_flow
 
+    # A canopy-dispatched run executes on a canopy runner, which reaches Nova
+    # with ACE's own key from ACE's canopy vault. ace-web's stored Nova
+    # credential (PAT override / OAuth blob) is only used by the legacy
+    # in-container `claude -p` path, so it says nothing about whether a
+    # canopy run can build — checking it there blocks runs that would work.
+    if run_dispatch.enabled():
+        return
     if NOVA_PHASE not in phases:
         return
     if (phases.index(NOVA_PHASE) + 1) not in run_phases:
