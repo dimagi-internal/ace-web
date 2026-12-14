@@ -3,7 +3,7 @@ name: E2E
 # Playwright end-to-end specs that run against a real ace-web server
 # (uvicorn + config.settings.e2e + config.asgi_e2e) with the e2e fakes
 # (apps/opps/e2e_fakes.py: in-memory Drive, fake run dispatch) and canopy's
-# app embed stubbed in the browser. No Docker, Postgres or Redis.
+# app embed stubbed in the browser. No Postgres; a Redis service for /api/health.
 #
 # Runs the specs listed in SPECS below. The older specs under e2e/tests/
 # (sessions, system-smoke, opp-lifecycle) predate the current UI and do not
@@ -48,6 +48,15 @@ jobs:
     # Pinned: Playwright's chromium does not support ubuntu-latest (26.04) yet.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    services:
+      # /api/health (the webServer's readiness URL) pings ACE_REDIS_URL
+      # (default redis://localhost:6379/0). The Django cache stays per-process.
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
