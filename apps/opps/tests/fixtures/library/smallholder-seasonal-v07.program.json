@@ -1,0 +1,1303 @@
+{
+ "format": "povgrad-program/1",
+ "library_version": "2.2.1",
+ "program": {
+  "key": "smallholder-seasonal-v07",
+  "name": "Smallholder Seasonal",
+  "version": "v0.7",
+  "status": "draft",
+  "based_on": "smallholder-seasonal",
+  "generated": "10 December 2026",
+  "replaces": "Smallholder Seasonal v0.6",
+  "coach_role": "Coach",
+  "savings_group_name": "farmer group"
+ },
+ "components": [
+  {
+   "key": "community-entry",
+   "name": "Community entry",
+   "phase": "find",
+   "enabled": true,
+   "variant": {
+    "key": "community-entry.walk",
+    "name": "Markets and services walk"
+   },
+   "choices": [
+    {
+     "key": "community-entry.walk#0/focus",
+     "label": "Focus",
+     "kind": "single_select",
+     "unit": "",
+     "value": "farming",
+     "text": "farming",
+     "set": true
+    },
+    {
+     "key": "community-entry.walk#0/compound-count",
+     "label": "Compound count",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on (feeds the survey coverage count);",
+     "set": true
+    },
+    {
+     "key": "community-entry.walk#0/health-facilities",
+     "label": "Health facilities",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "On only where staff use it to build the services directory",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "household-id",
+   "name": "Household identification",
+   "phase": "find",
+   "enabled": true,
+   "variant": {
+    "key": "household-id.enumeration",
+    "name": "Area enumeration"
+   },
+   "choices": [
+    {
+     "key": "household-id.enumeration#0/come-back-attempts",
+     "label": "Come-back attempts",
+     "kind": "number",
+     "unit": "tries",
+     "value": 3,
+     "text": "3",
+     "set": true
+    },
+    {
+     "key": "household-id.enumeration#0/paid-surveys-per-coach-per-day",
+     "label": "Paid surveys per coach per day",
+     "kind": "number",
+     "unit": "surveys a day",
+     "value": 25,
+     "text": "25",
+     "set": true
+    },
+    {
+     "key": "household-id.enumeration#0/failed-door-rate-per-dwelling-and-cap",
+     "label": "Failed-door rate (per dwelling) and cap",
+     "kind": "text",
+     "unit": "",
+     "value": null,
+     "text": "placeholders",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "eligibility",
+   "name": "Eligibility assessment",
+   "phase": "find",
+   "enabled": true,
+   "variant": {
+    "key": "eligibility.scorecard",
+    "name": "Scorecard survey (a section)"
+   },
+   "choices": [
+    {
+     "key": "eligibility.scorecard#0/question-set",
+     "label": "Question set",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "Nigeria 2018 PPI as published",
+     "set": true
+    },
+    {
+     "key": "eligibility.scorecard#0/regional-questions-slot",
+     "label": "Regional questions slot",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on, scored separately and never mixed into the PPI score",
+     "set": true
+    },
+    {
+     "key": "eligibility.scorecard#0/categorical-flags",
+     "label": "Categorical flags",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on (female-headed, widowed head, a member with a disability, displaced, many dependents)",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "validation",
+   "name": "Verification and validation",
+   "phase": "find",
+   "enabled": true,
+   "variant": {
+    "key": "validation.meeting",
+    "name": "Community validation meeting"
+   },
+   "choices": [
+    {
+     "key": "validation.meeting#0/list-source",
+     "label": "List source",
+     "kind": "single_select",
+     "unit": "",
+     "value": "provisional-list-from-the-scorecard-ranking",
+     "text": "provisional list",
+     "set": true
+    },
+    {
+     "key": "validation.meeting#0/objection-reasons",
+     "label": "Objection reasons",
+     "kind": "multi_select",
+     "unit": "",
+     "value": [
+      "not-poor-enough",
+      "does-not-exist-or-has-moved",
+      "listed-twice",
+      "other"
+     ],
+     "text": "not poor enough; does not exist or has moved; listed twice; other, with a note",
+     "set": true
+    },
+    {
+     "key": "validation.meeting#0/final-selection",
+     "label": "Final selection",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "program staff, with replacements from a hidden waiting list",
+     "set": true
+    },
+    {
+     "key": "validation.meeting#0/separate-discussion-for-another-group",
+     "label": "Separate discussion for another group",
+     "kind": "yes_no",
+     "unit": "",
+     "value": false,
+     "text": "off until the context assessment says otherwise (Trickle Up Round 3)",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "enrollment",
+   "name": "Enrollment",
+   "phase": "find",
+   "enabled": true,
+   "variant": {
+    "key": "enrollment.visit",
+    "name": "Enrollment visit"
+   },
+   "choices": [
+    {
+     "key": "enrollment.visit#0/who-is-enrolled",
+     "label": "Who is enrolled",
+     "kind": "single_select",
+     "unit": "",
+     "value": "every-adult-woman-who-eats-from-the-pot",
+     "text": "every adult woman",
+     "set": true
+    },
+    {
+     "key": "enrollment.visit#0/a-man-where-there-is-no-adult-woman",
+     "label": "A man where there is no adult woman",
+     "kind": "single_select",
+     "unit": "",
+     "value": "enrolled",
+     "text": "enrolled",
+     "set": true
+    },
+    {
+     "key": "enrollment.visit#0/phone-and-id-questions",
+     "label": "Phone and ID questions",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "at the survey",
+     "set": true
+    },
+    {
+     "key": "enrollment.visit#0/dwelling-photo",
+     "label": "Dwelling photo",
+     "kind": "single_select",
+     "unit": "",
+     "value": "shown-from-the-survey",
+     "text": "shown from the survey",
+     "set": true
+    },
+    {
+     "key": "enrollment.visit#0/not-found-attempts",
+     "label": "Not-found attempts",
+     "kind": "number",
+     "unit": "tries",
+     "value": 3,
+     "text": "3",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "onboarding",
+   "name": "Account and ID onboarding",
+   "phase": "find",
+   "enabled": true,
+   "variant": {
+    "key": "onboarding.checklist",
+    "name": "Onboarding checklist"
+   },
+   "choices": [
+    {
+     "key": "onboarding.checklist#0/account",
+     "label": "Account",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "wallet",
+     "set": true
+    },
+    {
+     "key": "onboarding.checklist#0/opened-by",
+     "label": "Opened by",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "registration day, or the coach at a later visit",
+     "set": true
+    },
+    {
+     "key": "onboarding.checklist#0/account-details-recorded-by",
+     "label": "Account details recorded by",
+     "kind": "single_select",
+     "unit": "",
+     "value": "the-coach",
+     "text": "the coach",
+     "set": true
+    },
+    {
+     "key": "onboarding.checklist#0/paid-when",
+     "label": "Paid when",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "visit completed (decided 11 Nov; a visit is paid for being done, never for what is recorded)",
+     "set": true
+    },
+    {
+     "key": "onboarding.checklist#0/program-phone",
+     "label": "Program phone",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "given, with lost, broken or taken phones logged and replaced case by case off-platform",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "consumption",
+   "name": "Consumption support",
+   "phase": "support",
+   "enabled": true,
+   "variant": {
+    "key": "consumption.flat-transfer",
+    "name": "Flat recurring remote transfer"
+   },
+   "choices": [
+    {
+     "key": "consumption.flat-transfer#0/amount",
+     "label": "Amount",
+     "kind": "money",
+     "unit": "",
+     "value": null,
+     "text": "placeholder, set from a market check before each lean season",
+     "set": true
+    },
+    {
+     "key": "consumption.flat-transfer#0/schedule",
+     "label": "Schedule",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "from about two months before the first grant payment to the end of the Year 1 lean season (about months 5 to 11); none in the Year 2 lean season, so graduation is judged on a lean season without support",
+     "set": true
+    },
+    {
+     "key": "consumption.flat-transfer#0/skip-months",
+     "label": "Skip months",
+     "kind": "single_select",
+     "unit": "",
+     "value": "none",
+     "text": "none (decided 12 Nov for Kaduna-adjacent: the 10 transfers run in months 1 to 10 without a break, which keeps the same total and ends support two months before the graduation assessment)",
+     "set": true
+    },
+    {
+     "key": "consumption.flat-transfer#0/extra-cycle-on-extension",
+     "label": "Extra cycle on extension",
+     "kind": "yes_no",
+     "unit": "",
+     "value": false,
+     "text": "off (decided 17 Nov: the six months after month 24 fall in the harvest and dry season, so there is no lean season to cover, and a transfer paid before the reassessment would blur it; Trickle Up asked for a cycle)",
+     "set": true
+    },
+    {
+     "key": "consumption.flat-transfer#0/co-wives",
+     "label": "Co-wives",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "Yes",
+     "set": true
+    },
+    {
+     "key": "consumption.flat-transfer#0/government-support",
+     "label": "Government support",
+     "kind": "single_select",
+     "unit": "",
+     "value": "top-up-rule",
+     "text": "top-up rule, decided off-platform and imported; until then, the full amount",
+     "set": true
+    },
+    {
+     "key": "consumption.flat-transfer#0/rail",
+     "label": "Rail",
+     "kind": "single_select",
+     "unit": "",
+     "value": "mobile-money",
+     "text": "mobile money",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "savings",
+   "name": "Savings",
+   "phase": "support",
+   "enabled": true,
+   "variant": {
+    "key": "savings.vsla",
+    "name": "Savings group (VSLA)"
+   },
+   "choices": [
+    {
+     "key": "savings.vsla#0/group-name-in-the-app",
+     "label": "Group name in the app",
+     "kind": "text",
+     "unit": "",
+     "value": "\"farmer group\"",
+     "text": "\"farmer group\"",
+     "set": true
+    },
+    {
+     "key": "savings.vsla#0/formed",
+     "label": "Formed",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "about a month after enrollment",
+     "set": true
+    },
+    {
+     "key": "savings.vsla#0/group-size",
+     "label": "Group size",
+     "kind": "number",
+     "unit": "members",
+     "value": {
+      "min": 15,
+      "max": 25
+     },
+     "text": "15 to 25 (standard VSLA practice)",
+     "set": true
+    },
+    {
+     "key": "savings.vsla#0/per-member-record",
+     "label": "Per-member record",
+     "kind": "single_select",
+     "unit": "",
+     "value": "every-session",
+     "text": "every session",
+     "set": true
+    },
+    {
+     "key": "savings.vsla#0/cycle-and-share-out",
+     "label": "Cycle and share-out",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "before a main planting (which one is open: a first cycle ending before the Year 1 planting is only about 6 months)",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "business-groups",
+   "name": "Business group formation",
+   "phase": "support",
+   "enabled": false,
+   "variant": null,
+   "choices": []
+  },
+  {
+   "key": "livelihood",
+   "name": "Livelihood planning",
+   "phase": "support",
+   "enabled": true,
+   "variant": {
+    "key": "livelihood.costed-menu",
+    "name": "Costed menu plan"
+   },
+   "choices": [
+    {
+     "key": "livelihood.costed-menu#0/diversification",
+     "label": "Diversification",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "at least two, and at least one not dependent on the main rainy-season crop (a dry-season crop, animals or processing), so the plan can meet graduation criterion 2 (decided 17 Nov)",
+     "set": true
+    },
+    {
+     "key": "livelihood.costed-menu#0/grant-ceiling-per-participant",
+     "label": "Grant ceiling per participant",
+     "kind": "money",
+     "unit": "",
+     "value": null,
+     "text": "placeholder",
+     "set": true
+    },
+    {
+     "key": "livelihood.costed-menu#0/off-menu-activities",
+     "label": "Off-menu activities",
+     "kind": "single_select",
+     "unit": "",
+     "value": "allowed",
+     "text": "allowed (decided 11 November)",
+     "set": true
+    },
+    {
+     "key": "livelihood.costed-menu#0/off-menu-proposal-deadline",
+     "label": "Off-menu proposal deadline",
+     "kind": "number",
+     "unit": "weeks before the grant list is drawn up",
+     "value": null,
+     "text": "placeholder (added 17 Nov; the Learn text shows it as {off-menu deadline})",
+     "set": true
+    },
+    {
+     "key": "livelihood.costed-menu#0/over-more-than-one-visit",
+     "label": "Over more than one visit",
+     "kind": "single_select",
+     "unit": "",
+     "value": "allowed",
+     "text": "allowed",
+     "set": true
+    },
+    {
+     "key": "livelihood.costed-menu#0/count-per-package",
+     "label": "Count per package",
+     "kind": "single_select",
+     "unit": "",
+     "value": "shown",
+     "text": "shown",
+     "set": true
+    },
+    {
+     "key": "livelihood.costed-menu#0/hard-cap-per-package-per-area",
+     "label": "Hard cap per package per area",
+     "kind": "yes_no",
+     "unit": "",
+     "value": false,
+     "text": "Off by default",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "sessions",
+   "name": "Training and coaching sessions",
+   "phase": "support",
+   "enabled": true,
+   "variant": {
+    "key": "sessions.group",
+    "name": "Group session"
+   },
+   "choices": [
+    {
+     "key": "sessions.group#0/frequency",
+     "label": "Frequency",
+     "kind": "single_select",
+     "unit": "",
+     "value": "weekly-with-more-around-planting-and-harvest",
+     "text": "weekly with more around planting and harvest",
+     "set": true
+    },
+    {
+     "key": "sessions.group#0/what-can-happen-today",
+     "label": "What can happen today",
+     "kind": "multi_select",
+     "unit": "",
+     "value": null,
+     "text": "all except harvest ticks; harvest ticks Smallholder only",
+     "set": true
+    },
+    {
+     "key": "sessions.group#0/missed-sessions-in-a-row-before-a-flagged-visit",
+     "label": "Missed sessions in a row before a flagged visit",
+     "kind": "number",
+     "unit": "sessions in a row",
+     "value": 2,
+     "text": "2",
+     "set": true
+    },
+    {
+     "key": "sessions.group#0/core-session-attendance-for-a-grant-tranche",
+     "label": "Core-session attendance for a grant tranche",
+     "kind": "single_select",
+     "unit": "",
+     "value": "none",
+     "text": "none",
+     "set": true
+    },
+    {
+     "key": "sessions.group#0/rates",
+     "label": "Rates",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "placeholders",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "asset-transfer",
+   "name": "Asset transfer",
+   "phase": "support",
+   "enabled": true,
+   "variant": {
+    "key": "asset-transfer.cash-grant",
+    "name": "Cash grant with follow-up visit"
+   },
+   "choices": [
+    {
+     "key": "asset-transfer.cash-grant#0/recipient",
+     "label": "Recipient",
+     "kind": "single_select",
+     "unit": "",
+     "value": "participant",
+     "text": "participant",
+     "set": true
+    },
+    {
+     "key": "asset-transfer.cash-grant#0/amount",
+     "label": "Amount",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "the farm plan's total, up to the grant ceiling, in two parts: the first for the first season's inputs and the second activity, the second for the next season (split set per program)",
+     "set": true
+    },
+    {
+     "key": "asset-transfer.cash-grant#0/tranches",
+     "label": "Tranches",
+     "kind": "single_select",
+     "unit": "",
+     "value": "two",
+     "text": "two",
+     "set": true
+    },
+    {
+     "key": "asset-transfer.cash-grant#0/timing",
+     "label": "Timing",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "before the Year 1 main planting (first) and the Year 2 main planting (second)",
+     "set": true
+    },
+    {
+     "key": "asset-transfer.cash-grant#0/conditions",
+     "label": "Conditions",
+     "kind": "multi_select",
+     "unit": "",
+     "value": null,
+     "text": "first on enrolled, account confirmed, plan saved, not exited, window open; second on the first confirmed and the harvest visit recording that her first-season plan was carried out (not a profit test), not exited, window open",
+     "set": true
+    },
+    {
+     "key": "asset-transfer.cash-grant#0/follow-up-due-within",
+     "label": "Follow-up due within",
+     "kind": "number",
+     "unit": "days",
+     "value": 14,
+     "text": "14",
+     "set": true
+    },
+    {
+     "key": "asset-transfer.cash-grant#0/form",
+     "label": "Form",
+     "kind": "single_select",
+     "unit": "",
+     "value": "cash",
+     "text": "cash; in kind or mixed in an area where markets are weak or inputs cannot be bought locally, set per area (Trickle Up Round 3)",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "coaching",
+   "name": "Coaching",
+   "phase": "support",
+   "enabled": true,
+   "variant": {
+    "key": "coaching.home-visit",
+    "name": "Home visit"
+   },
+   "choices": [
+    {
+     "key": "coaching.home-visit#0/group-sessions-alongside",
+     "label": "Group sessions alongside",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/routine-schedule",
+     "label": "Routine schedule",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "extended support: monthly home visits for the 6 months, with the action plan set at the first (decided 17 Nov)",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/home-visit-track",
+     "label": "Home-visit track",
+     "kind": "yes_no",
+     "unit": "",
+     "value": null,
+     "text": "every two weeks for 6 months, then monthly",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/readiness-review",
+     "label": "Readiness review",
+     "kind": "yes_no",
+     "unit": "",
+     "value": null,
+     "text": "about month 21, three months before the final assessment at about month 24 (decided 11 Nov)",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/unscheduled-visits",
+     "label": "Unscheduled visits",
+     "kind": "number",
+     "unit": "paid visits per woman per month",
+     "value": 2,
+     "text": "2 per woman per month (decided 11 Nov)",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/other-visits-count-as-the-month-s-visit",
+     "label": "Other visits count as the month's visit",
+     "kind": "multi_select",
+     "unit": "",
+     "value": null,
+     "text": "on",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/phone-check-in-in-insecure-areas",
+     "label": "Phone check-in in insecure areas",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on; the call counts as that month's paid visit, with GPS waived. Please flag it so it can be back-checked. [SH-3.12-phone-checkin]",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/food-check",
+     "label": "Food check",
+     "kind": "single_select",
+     "unit": "",
+     "value": "quarterly",
+     "text": "quarterly",
+     "set": true
+    },
+    {
+     "key": "coaching.home-visit#0/transfer-arrived-check",
+     "label": "Transfer-arrived check",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on a sample (decided 12 Nov)",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "monitoring",
+   "name": "Progress monitoring",
+   "phase": "track",
+   "enabled": true,
+   "variant": {
+    "key": "monitoring.harvest-visit",
+    "name": "Harvest visit"
+   },
+   "choices": [
+    {
+     "key": "monitoring.harvest-visit#0/due-within",
+     "label": "Due within",
+     "kind": "number",
+     "unit": "days from her harvest",
+     "value": 14,
+     "text": "14",
+     "set": true
+    },
+    {
+     "key": "monitoring.harvest-visit#0/non-crop-check-in",
+     "label": "Non-crop check-in",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "outcomes",
+   "name": "Outcome measurement",
+   "phase": "track",
+   "enabled": true,
+   "variant": {
+    "key": "outcomes.survey",
+    "name": "Outcome survey"
+   },
+   "choices": [
+    {
+     "key": "outcomes.survey#0/rounds",
+     "label": "Rounds",
+     "kind": "multi_select",
+     "unit": "",
+     "value": [
+      "baseline",
+      "midline",
+      "endline",
+      "reassessment-for-women-given-extended-support",
+      "follow-up"
+     ],
+     "text": "baseline (after the enrollment visit), midline (Year 1), endline (Year 2, after a lean season without support), follow-up, all at the end of a lean season (decided 12 Nov); the reassessment for women given extended support comes about month 30, in the dry season, when savings and stock are seasonally high, so its results are compared with the month 24 results with care (decided 17 Nov); the reassessment asks the full survey (without the HDDS) and the criteria form in the same visit, as at endline (decided 17 Nov)",
+     "set": true
+    },
+    {
+     "key": "outcomes.survey#0/follow-up-round",
+     "label": "Follow-up round",
+     "kind": "yes_no",
+     "unit": "",
+     "value": true,
+     "text": "on, 12 months, for every woman whose support ended, not only graduates",
+     "set": true
+    },
+    {
+     "key": "outcomes.survey#0/baseline-tries-before-she-leaves-the-program",
+     "label": "Baseline tries before she leaves the program",
+     "kind": "number",
+     "unit": "tries",
+     "value": 3,
+     "text": "3 (decided 11 Nov)",
+     "set": true
+    },
+    {
+     "key": "outcomes.survey#0/program-specific-questions",
+     "label": "Program-specific questions",
+     "kind": "text",
+     "unit": "",
+     "value": "income by activity, including dry-season crops",
+     "text": "income by activity, including dry-season crops",
+     "set": true
+    },
+    {
+     "key": "outcomes.survey#0/hdds-local-foods",
+     "label": "HDDS group A: local staple foods",
+     "kind": "text",
+     "unit": "",
+     "value": "tuwo, masa, pap (koko or ogi)",
+     "text": "tuwo, masa, pap (koko or ogi) (ACE's proposal, not yet confirmed by Sophie) [SH-3.14-hdds]",
+     "set": true
+    },
+    {
+     "key": "outcomes.survey#0/hdds-local-grain",
+     "label": "HDDS group A: local grain",
+     "kind": "text",
+     "unit": "",
+     "value": "acha",
+     "text": "acha (ACE's proposal, not yet confirmed by Sophie) [SH-3.14-hdds]",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "graduation",
+   "name": "Graduation and exit",
+   "phase": "track",
+   "enabled": true,
+   "variant": {
+    "key": "graduation.extension",
+    "name": "Graduation with extension"
+   },
+   "choices": [
+    {
+     "key": "graduation.extension#0/criteria",
+     "label": "Criteria",
+     "kind": "text",
+     "unit": "",
+     "value": "seven (below)",
+     "text": "seven (below)",
+     "set": true
+    },
+    {
+     "key": "graduation.extension#0/rule",
+     "label": "Rule",
+     "kind": "number",
+     "unit": "of the other criteria, besides the required ones",
+     "value": 4,
+     "text": "food plus 4 of the other 6 (provisional)",
+     "set": true
+    },
+    {
+     "key": "graduation.extension#0/thresholds",
+     "label": "Thresholds",
+     "kind": "text",
+     "unit": "",
+     "value": null,
+     "text": "Placeholder amounts in the criteria below, kept in a lookup table so they can change after baseline",
+     "set": true
+    },
+    {
+     "key": "graduation.extension#0/timing",
+     "label": "Timing",
+     "kind": "single_select",
+     "unit": "",
+     "value": null,
+     "text": "after the Year 2 lean season, which has no lean-season money, about month 24",
+     "set": true
+    },
+    {
+     "key": "graduation.extension#0/extension",
+     "label": "Extension",
+     "kind": "number",
+     "unit": "months of extended support",
+     "value": 6,
+     "text": "6 months, no extra transfer cycle (decided 17 Nov)",
+     "set": true
+    },
+    {
+     "key": "graduation.extension#0/closure-visit-due-within",
+     "label": "Closure visit due within",
+     "kind": "number",
+     "unit": "days of the result",
+     "value": 14,
+     "text": "14",
+     "set": true
+    },
+    {
+     "key": "graduation.extension#0/coach-pay-per-graduate",
+     "label": "Coach pay per graduate",
+     "kind": "yes_no",
+     "unit": "",
+     "value": false,
+     "text": "off",
+     "set": true
+    }
+   ]
+  },
+  {
+   "key": "supervision",
+   "name": "Supervision",
+   "phase": "oversee",
+   "enabled": true,
+   "variant": {
+    "key": "supervision.off-platform",
+    "name": "Off-platform observation and back-checks (supported)"
+   },
+   "choices": []
+  }
+ ],
+ "blocks": [
+  "form.asset-transfer.cash-grant",
+  "form.coaching.home-visit",
+  "form.community-entry.walk"
+ ],
+ "criteria": [
+  {
+   "number": 1,
+   "criterion": "Enough food in at least 11 of the last 12 months (required)",
+   "required": true,
+   "alone_only": false
+  }
+ ],
+ "changes": [
+  {
+   "id": "C-S11-assessment-end",
+   "result": "applied",
+   "change": "replace",
+   "target": "S11. Learn",
+   "location": "block:standard.S11",
+   "source": "T-SH (1a1eae324764c8fd), Sophie 22 Nov 2026 19:28 ET, item A3. (Learn lesson text 22 Nov already says this; the common doc does not.)"
+  }
+ ],
+ "undecided": [
+  {
+   "kind": "open-question",
+   "key": "Q1",
+   "title": "The 22 Nov option-spec-library changes have never been seen.",
+   "components": [
+    "household-id",
+    "enrollment",
+    "outcomes",
+    "graduation"
+   ],
+   "blocks": [
+    "shared.H1",
+    "shared.H2",
+    "shared.H3",
+    "shared.H5",
+    "shared.H6",
+    "shared.H7",
+    "shared.H8"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q2",
+   "title": "How many privacy tries before the graduation criteria form sets a criterion aside: two or three?",
+   "components": [
+    "graduation"
+   ],
+   "blocks": [
+    "shared.H4"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q3",
+   "title": "Her share per co-owned item, or an equal split?",
+   "components": [
+    "graduation"
+   ],
+   "blocks": []
+  },
+  {
+   "kind": "open-question",
+   "key": "Q4",
+   "title": "Which local staple foods go in the HDDS group A placeholder (both programs)?",
+   "components": [
+    "outcomes"
+   ],
+   "blocks": [
+    "instrument.hdds"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q6",
+   "title": "Smallholder graduation rule points ACE raised on 8 Dec (T-SD, unanswered):",
+   "components": [
+    "graduation"
+   ],
+   "blocks": []
+  },
+  {
+   "kind": "open-question",
+   "key": "Q8",
+   "title": "Concern-record privacy (H7) blocks any launch with real participants.",
+   "components": [],
+   "blocks": [
+    "shared.H7"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q11",
+   "title": "Texts that do not exist yet.",
+   "components": [
+    "enrollment",
+    "outcomes",
+    "coaching",
+    "asset-transfer",
+    "graduation",
+    "eligibility"
+   ],
+   "blocks": [
+    "instrument.ppi",
+    "standard.S12"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q12",
+   "title": "Smallholder FIES has not been checked against FAO's published 12-month household text.",
+   "components": [
+    "outcomes"
+   ],
+   "blocks": [
+    "instrument.fies"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q13",
+   "title": "The surveys are too long and have never been timed.",
+   "components": [
+    "outcomes",
+    "graduation"
+   ],
+   "blocks": []
+  },
+  {
+   "kind": "open-question",
+   "key": "Q14",
+   "title": "Should app screens call the participant \"She\"?",
+   "components": [],
+   "blocks": [
+    "shared.H8",
+    "standard.S11"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q15",
+   "title": "Pictures are on hold",
+   "components": [
+    "coaching"
+   ],
+   "blocks": []
+  },
+  {
+   "kind": "open-question",
+   "key": "Q16",
+   "title": "Menu builder access.",
+   "components": [
+    "livelihood"
+   ],
+   "blocks": []
+  },
+  {
+   "kind": "open-question",
+   "key": "Q17",
+   "title": "D8 status sync.",
+   "components": [
+    "outcomes",
+    "graduation"
+   ],
+   "blocks": []
+  },
+  {
+   "kind": "open-question",
+   "key": "Q18",
+   "title": "End-of-form lines.",
+   "components": [],
+   "blocks": [
+    "standard.S12"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q19",
+   "title": "Who does the D11 assessment rule cover?",
+   "components": [],
+   "blocks": [
+    "standard.S11"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q20",
+   "title": "Builds that differ from what she asked for and that she has not explicitly accepted:",
+   "components": [
+    "household-id",
+    "community-entry"
+   ],
+   "blocks": [
+    "shared.H5"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q21",
+   "title": "Texts that exist only in the live apps.",
+   "components": [
+    "graduation",
+    "coaching",
+    "outcomes",
+    "savings"
+   ],
+   "blocks": [
+    "standard.S12"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q22",
+   "title": "Stale lines in the baseline Smallholder PDD.",
+   "components": [
+    "graduation"
+   ],
+   "blocks": [
+    "standard.S12"
+   ]
+  },
+  {
+   "kind": "open-question",
+   "key": "Q23",
+   "title": "Truncated demo comment.",
+   "components": [
+    "sessions"
+   ],
+   "blocks": []
+  },
+  {
+   "kind": "open-question",
+   "key": "Q24",
+   "title": "Process items still open (not design):",
+   "components": [],
+   "blocks": []
+  },
+  {
+   "kind": "reconstructed",
+   "key": "script.screen_notes@smallholder-seasonal-v07",
+   "title": "On-screen notes: reconstructed, confirm with Sophie",
+   "detail": "script.screen_notes@smallholder-seasonal + SH-2.1.6-end-of-form"
+  },
+  {
+   "kind": "reconstructed",
+   "key": "shared.H1@2026-12-10",
+   "title": "H1. Visit outcome first: reconstructed, confirm with Sophie",
+   "detail": "C-H1-outcome (source/sophie-latest); the 22 Nov library tab text was never readable, so this is rebuilt from her email wording"
+  },
+  {
+   "kind": "reconstructed",
+   "key": "shared.H2@2026-12-10",
+   "title": "H2. Location: reconstructed, confirm with Sophie",
+   "detail": "C-H2-location (source/sophie-latest); the 22 Nov library tab text was never readable, so this is rebuilt from her email wording"
+  },
+  {
+   "kind": "reconstructed",
+   "key": "shared.H3@2026-12-10",
+   "title": "H3. Consent: reconstructed, confirm with Sophie",
+   "detail": "C-H3-consent (source/sophie-latest); the 22 Nov library tab text was never readable, so this is rebuilt from her email wording"
+  },
+  {
+   "kind": "reconstructed",
+   "key": "shared.H5@2026-12-10",
+   "title": "H5. She asked to stop: reconstructed, confirm with Sophie",
+   "detail": "C-H5-stop (source/sophie-latest); the 22 Nov library tab text was never readable, so this is rebuilt from her email wording"
+  },
+  {
+   "kind": "reconstructed",
+   "key": "shared.H6@2026-12-10",
+   "title": "H6. Exit: reconstructed, confirm with Sophie",
+   "detail": "C-H6-not-seen (source/sophie-latest); the 22 Nov library tab text was never readable, so this is rebuilt from her email wording"
+  },
+  {
+   "kind": "reconstructed",
+   "key": "shared.H7@2026-12-10",
+   "title": "H7. Concern and referral: reconstructed, confirm with Sophie",
+   "detail": "C-H7-concerns, C-H7-urgency-status (source/sophie-latest); the 22 Nov library tab text was never readable, so this is rebuilt from her email wording"
+  },
+  {
+   "kind": "reconstructed",
+   "key": "shared.H8@2026-12-10",
+   "title": "H8. Wording on screen: reconstructed, confirm with Sophie",
+   "detail": "C-H8-wording (source/sophie-latest); the 22 Nov library tab text was never readable, so this is rebuilt from her email wording"
+  },
+  {
+   "kind": "placeholder",
+   "key": "household-id.enumeration#0/failed-door-rate-per-dwelling-and-cap",
+   "title": "Failed-door rate (per dwelling) and cap: placeholders"
+  },
+  {
+   "kind": "placeholder",
+   "key": "consumption.flat-transfer#0/amount",
+   "title": "Amount: placeholder, set from a market check before each lean season"
+  },
+  {
+   "kind": "placeholder",
+   "key": "livelihood.costed-menu#0/grant-ceiling-per-participant",
+   "title": "Grant ceiling per participant: placeholder"
+  },
+  {
+   "kind": "placeholder",
+   "key": "livelihood.costed-menu#0/off-menu-proposal-deadline",
+   "title": "Off-menu proposal deadline: placeholder (added 17 Nov; the Learn text shows it as {off-menu deadline})"
+  },
+  {
+   "kind": "placeholder",
+   "key": "sessions.group#0/rates",
+   "title": "Rates: placeholders"
+  },
+  {
+   "kind": "placeholder",
+   "key": "graduation.extension#0/thresholds",
+   "title": "Thresholds: Placeholder amounts in the criteria below, kept in a lookup table so they can change after baseline"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Consumption transfer",
+   "title": "Consumption transfer"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Grant",
+   "title": "Grant"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Worker pay rates, daily limits, budgets",
+   "title": "Worker pay rates, daily limits, budgets"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Graduation amounts (savings, productive assets)",
+   "title": "Graduation amounts (savings, productive assets)"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Farm plan menu packages and prices",
+   "title": "Farm plan menu packages and prices"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Off-menu proposal deadline (weeks before the grant list)",
+   "title": "Off-menu proposal deadline (weeks before the grant list)"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Seasonal calendar per area",
+   "title": "Seasonal calendar per area"
+  },
+  {
+   "kind": "placeholder",
+   "key": "specifics:Organization name, complaints number, safety contact, local services list",
+   "title": "Organization name, complaints number, safety contact, local services list"
+  },
+  {
+   "kind": "not-applied",
+   "key": "SH-2.1.13-plainwords",
+   "title": "SH-2.1.13-plainwords was not applied",
+   "detail": "Needs text that no readable source holds: the approved plain-words wording for criteria 4 and 5 and the two readiness questions exists only in the built Coach apps (open question Q21)."
+  },
+  {
+   "kind": "not-applied",
+   "key": "SH-concern-blocker",
+   "title": "SH-concern-blocker was not applied",
+   "detail": "Already in the baseline: H7 keeps concern records at the coach's place and lists the pre-launch blocker (open question Q8)."
+  }
+ ]
+}

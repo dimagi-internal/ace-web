@@ -9,6 +9,7 @@ import { ApiError } from "../api/client";
 import type { OppSnapshot } from "../api/types.ws";
 import { ForkOppDialog } from "../components/opps/ForkOppDialog";
 import { ProgramDesignTab } from "../components/opps/ProgramDesignTab";
+import { BuiltFromView, useLibraryBuild } from "../components/opps/BuiltFromPanel";
 import { PhaseView } from "../components/views/PhaseView";
 import { ErrorState, LoadingSpinner } from "../components/opps/LoadingStates";
 import { WorkbenchHeader } from "../components/opps/WorkbenchHeader";
@@ -45,6 +46,10 @@ const VIEW_TABS: ViewTab[] = [
   // "Start a build run" starts `/ace:run <ws>/<slug>` with the generated docs.
   { kind: "design", label: "Program design" },
 ];
+
+// Shown only for a run that was built from a content-library program: the
+// program, components and settings it was given (apps/opps/library_build.py).
+const BUILT_FROM_TAB: ViewTab = { kind: "built", label: "Built from" };
 
 // Cheap human form for the initial loading label, before the API
 // returns the real display_name. "leep-paint-collection" → "Leep Paint
@@ -105,6 +110,13 @@ export default function OppRunPage() {
     lineageScope,
   );
   const [lineageFilter, setLineageFilter] = useState<LineageFilter>("all");
+  // What this run was built from (the content library), if anything. The tab
+  // appears only when there is something to show.
+  const libraryBuild = useLibraryBuild(
+    workspaceSlug ?? "",
+    state.kind === "loaded" ? slug : "",
+    state.kind === "loaded" ? state.snapshot.current_run.run_id : null,
+  );
   const liveDecisionIds = useMemo(
     () =>
       state.kind === "loaded"
@@ -336,7 +348,15 @@ export default function OppRunPage() {
         </div>
       )}
       <div className="flex items-center border-b border-border bg-background">
-        <ViewSwitcher current={view} tabs={VIEW_TABS} onChange={changeView} />
+        <ViewSwitcher
+          current={view}
+          tabs={
+            libraryBuild.build?.found || view === "built"
+              ? [...VIEW_TABS, BUILT_FROM_TAB]
+              : VIEW_TABS
+          }
+          onChange={changeView}
+        />
         {!(replay.active && view === "phase") && (
           <button
             type="button"
@@ -408,6 +428,15 @@ export default function OppRunPage() {
       {view === "design" && (
         <div className="flex min-h-0 flex-1 flex-col">
           <ProgramDesignTab workspaceSlug={workspaceSlug ?? ""} oppSlug={slug} />
+        </div>
+      )}
+      {view === "built" && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <BuiltFromView
+            workspaceSlug={workspaceSlug ?? ""}
+            oppSlug={slug}
+            runId={loadedRunId}
+          />
         </div>
       )}
       {view === "phase" && (

@@ -508,6 +508,30 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/w/{workspace_slug}/opps/{slug}/library-build": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * The library program a run was built from
+         * @description Without ``run_id``: the program in the opp's current ``inputs/`` — what
+         *     the latest library build used and the next run reads. With ``run_id``: the
+         *     newest library program written by the time that run started (its id is
+         *     its UTC start), wherever a later build has since moved it. ``found:
+         *     false`` with a plain ``reason`` when there is none.
+         */
+        readonly get: operations["apps_opps_api_get_library_build"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/w/{workspace_slug}/opps/{slug}/health": {
         readonly parameters: {
             readonly query?: never;
@@ -2839,6 +2863,128 @@ export interface components {
              * @default
              */
             readonly idempotency_key: string;
+        };
+        /** LibraryBuildComponentOut */
+        readonly LibraryBuildComponentOut: {
+            /** Name */
+            readonly name: string;
+            /** Enabled */
+            readonly enabled: boolean;
+            /** Variant */
+            readonly variant?: string | null;
+            /**
+             * Settings
+             * @default []
+             */
+            readonly settings: readonly components["schemas"]["LibraryBuildSettingOut"][];
+        };
+        /** LibraryBuildCountsOut */
+        readonly LibraryBuildCountsOut: {
+            /** Components On */
+            readonly components_on: number;
+            /** Components Total */
+            readonly components_total: number;
+            /** Settings Set */
+            readonly settings_set: number;
+            /** Open Questions */
+            readonly open_questions: number;
+        };
+        /** LibraryBuildFileOut */
+        readonly LibraryBuildFileOut: {
+            /** Id */
+            readonly id: string;
+            /** Name */
+            readonly name: string;
+            /** Url */
+            readonly url: string;
+        };
+        /**
+         * LibraryBuildOut
+         * @description The library program a run was built from (``run_id`` given), or the
+         *     one the next run reads (no ``run_id``). ``found: false`` carries a plain
+         *     ``reason`` and nothing else.
+         */
+        readonly LibraryBuildOut: {
+            /** Found */
+            readonly found: boolean;
+            /** Run Id */
+            readonly run_id?: string | null;
+            /** Reason */
+            readonly reason?: string | null;
+            /**
+             * Superseded
+             * @default false
+             */
+            readonly superseded: boolean;
+            /** Generated At */
+            readonly generated_at?: string | null;
+            /**
+             * Library Program Url
+             * @default
+             */
+            readonly library_program_url: string;
+            readonly file?: components["schemas"]["LibraryBuildFileOut"] | null;
+            readonly program?: components["schemas"]["LibraryBuildProgramOut"] | null;
+            /**
+             * Library Version
+             * @default
+             */
+            readonly library_version: string;
+            /**
+             * Phases
+             * @default []
+             */
+            readonly phases: readonly components["schemas"]["LibraryBuildPhaseOut"][];
+            /**
+             * Open Questions
+             * @default []
+             */
+            readonly open_questions: readonly components["schemas"]["LibraryBuildQuestionOut"][];
+            readonly counts?: components["schemas"]["LibraryBuildCountsOut"] | null;
+        };
+        /** LibraryBuildPhaseOut */
+        readonly LibraryBuildPhaseOut: {
+            /** Key */
+            readonly key: string;
+            /** Label */
+            readonly label: string;
+            /**
+             * Components
+             * @default []
+             */
+            readonly components: readonly components["schemas"]["LibraryBuildComponentOut"][];
+        };
+        /** LibraryBuildProgramOut */
+        readonly LibraryBuildProgramOut: {
+            /** Key */
+            readonly key: string;
+            /** Name */
+            readonly name: string;
+            /** Version */
+            readonly version: string;
+            /** Status */
+            readonly status: string;
+            /** Replaces */
+            readonly replaces?: string | null;
+        };
+        /** LibraryBuildQuestionOut */
+        readonly LibraryBuildQuestionOut: {
+            /** Title */
+            readonly title: string;
+            /**
+             * Components
+             * @default []
+             */
+            readonly components: readonly string[];
+        };
+        /** LibraryBuildSettingOut */
+        readonly LibraryBuildSettingOut: {
+            /** Label */
+            readonly label: string;
+            /** Text */
+            readonly text: string;
+            /** Set */
+            readonly set: boolean;
         };
         /**
          * OppHealthOut
@@ -5631,6 +5777,31 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    readonly apps_opps_api_get_library_build: {
+        readonly parameters: {
+            readonly query?: {
+                readonly run_id?: string | null;
+            };
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+                readonly slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["LibraryBuildOut"];
+                };
             };
         };
     };

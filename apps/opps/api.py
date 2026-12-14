@@ -32,6 +32,7 @@ from .schemas import (
     ForkProgress,
     GateDecisionIn,
     GateOut,
+    LibraryBuildOut,
     LibraryProgramIn,
     LibraryRunIn,
     OppCardOut,
@@ -2348,6 +2349,14 @@ def _canopy_browser_base() -> str:
     return (settings.CANOPY_BASE_URL or "").rstrip("/")
 
 
+def library_programs_url() -> str:
+    """The library app's programs list on canopy ("" when canopy is not set)."""
+    from django.conf import settings
+
+    base = _canopy_browser_base()
+    return f"{base}/w/{settings.CANOPY_WORKSPACE}/apps/{LIBRARY_APP_KEY}/programs" if base else ""
+
+
 def library_program_payload(workspace, slug: str, user) -> dict:
     from django.conf import settings
 
@@ -2363,7 +2372,7 @@ def library_program_payload(workspace, slug: str, user) -> dict:
         "canopy_app": settings.CANOPY_APP_NAME,
         "canopy_workspace": ws,
         "app_key": LIBRARY_APP_KEY,
-        "library_url": f"{base}/w/{ws}/apps/{LIBRARY_APP_KEY}/programs" if base else "",
+        "library_url": library_programs_url(),
         "can_edit": perms.can(user, workspace, perms.CONTENT_WRITE),
     }
 
@@ -2474,6 +2483,11 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
         row.library_program_id = body.program_id
         row.save(update_fields=["library_program_id", "updated_at"])
 
+    # The opp's program files just changed: the Built-from view re-lists.
+    from django.core.cache import cache
+
+    cache.delete(library_build_files_cache_key(workspace, slug))
+
     label = " ".join(p for p in (body.program_name, body.program_version) if p) or body.program_id
     session, assistant = create_run_session(workspace, slug, user, program_label=label)
     return {
@@ -2564,6 +2578,100 @@ def library_run(
     finally:
         if cache_key:
             cache.delete(f"{cache_key}:lock")
+
+
+# ---------------------------------------------------------------------------
+# GET /w/{workspace_slug}/opps/{slug}/library-build[?run_id=]
+# What a run was built from (or what the next run reads). apps/opps/library_build.py
+# ---------------------------------------------------------------------------
+
+#: The program files under an opp's inputs change only when someone starts a
+#: library run (which drops this key), so a short TTL just bounds staleness
+#: from writes made outside ace-web.
+LIBRARY_BUILD_FILES_TTL = 120
+#: A program file's id + modifiedTime pins its bytes: summaries keep a day.
+LIBRARY_BUILD_SUMMARY_TTL = 24 * 60 * 60
+
+
+def library_build_files_cache_key(workspace, slug: str) -> str:
+    return f"ace:library-build:v1:files:{workspace.pk}:{slug}"
+
+
+def load_library_build(workspace, slug: str, run_id: str | None) -> dict:
+    """The ``LibraryBuildOut`` payload. The monkeypatch target in route tests."""
+    from django.core.cache import cache
+
+    from apps.opps import access
+    from apps.opps import library_build as lb
+    from apps.opps.drive_cache import CachedDriveClient
+    from apps.opps.drive_client import get_drive_client
+    from apps.service_accounts.exceptions import ServiceAccountNotFound
+
+    ace_folder_id = access.resolve_ace_root_folder_id(workspace)
+    if ace_folder_id is None:
+        return lb.not_found(run_id, "This workspace has no ACE Drive folder configured.")
+    try:
+        drive = CachedDriveClient(get_drive_client(workspace=workspace), bypass=False)
+    except ServiceAccountNotFound:
+        return lb.not_found(run_id, "Drive is not configured for this workspace.")
+
+    files_key = library_build_files_cache_key(workspace, slug)
+    files = cache.get(files_key)
+    if files is None:
+        try:
+            files = lb.find_program_files(drive, ace_root_folder_id=ace_folder_id, opp_slug=slug)
+        except FileNotFoundError as exc:
+            raise ProblemError(
+                404, f"No opp named {slug!r}", type_=TYPE_NOT_FOUND) from exc
+        cache.set(files_key, files, timeout=LIBRARY_BUILD_FILES_TTL)
+
+    if run_id:
+        start = lb.run_start_from_id(run_id) or lb.run_started_at(
+            drive, ace_root_folder_id=ace_folder_id, opp_slug=slug, run_id=run_id)
+        if start is None:
+            return lb.not_found(run_id, "This run's start time could not be read.")
+        chosen = lb.pick_for_run(files, start)
+        if chosen is None:
+            return lb.not_found(
+                run_id, "This run was not built from a program in the content library.")
+    else:
+        chosen = lb.pick_current(files)
+        if chosen is None:
+            return lb.not_found(
+                None, "No build has been started from the content library for this opp yet.")
+
+    summary_key = f"ace:library-build:v1:summary:{chosen.id}:{chosen.modified_time or ''}"
+    summary = cache.get(summary_key)
+    if summary is None:
+        try:
+            summary = lb.read_program(drive, chosen)
+        except ValueError:
+            log.warning("library-build: unreadable program file %s", chosen.id, exc_info=True)
+            return lb.not_found(run_id, f"The program file {chosen.name} could not be read.")
+        cache.set(summary_key, summary, timeout=LIBRARY_BUILD_SUMMARY_TTL)
+
+    return lb.build_payload(chosen, summary, run_id=run_id, library_url=library_programs_url())
+
+
+@router.get(
+    "/{slug}/library-build",
+    response=LibraryBuildOut,
+    summary="The library program a run was built from",
+)
+def get_library_build(
+    request: HttpRequest,
+    workspace_slug: Annotated[str, Path()],
+    slug: Annotated[str, Path()],
+    run_id: Annotated[str | None, Query()] = None,
+) -> LibraryBuildOut:
+    """Without ``run_id``: the program in the opp's current ``inputs/`` — what
+    the latest library build used and the next run reads. With ``run_id``: the
+    newest library program written by the time that run started (its id is
+    its UTC start), wherever a later build has since moved it. ``found:
+    false`` with a plain ``reason`` when there is none."""
+    workspace = resolve_workspace_for_member(request, workspace_slug)
+    rid = (run_id or "").strip() or None
+    return LibraryBuildOut.model_validate(load_library_build(workspace, slug, rid))
 
 
 # ---------------------------------------------------------------------------

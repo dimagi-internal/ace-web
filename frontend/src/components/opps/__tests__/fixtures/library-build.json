@@ -1,0 +1,686 @@
+{
+ "found": true,
+ "run_id": "20261214-1730",
+ "reason": null,
+ "superseded": false,
+ "generated_at": "2026-12-14T17:29:26.000Z",
+ "library_program_url": "https://canopy.dimagi.com/w/connect/apps/povgrad-library/program?program=smallholder-seasonal-v07",
+ "file": {
+  "id": "file-1",
+  "name": "Smallholder Seasonal v0.7 program.json (library 2.2.1, 2026-12-14).json",
+  "url": "https://drive.google.com/file/d/file-1/view"
+ },
+ "program": {
+  "key": "smallholder-seasonal-v07",
+  "name": "Smallholder Seasonal",
+  "version": "v0.7",
+  "status": "draft",
+  "replaces": "Smallholder Seasonal v0.6"
+ },
+ "library_version": "2.2.1",
+ "phases": [
+  {
+   "key": "find",
+   "label": "Find",
+   "components": [
+    {
+     "name": "Community entry",
+     "enabled": true,
+     "variant": "Markets and services walk",
+     "settings": [
+      {
+       "label": "Focus",
+       "text": "farming",
+       "set": true
+      },
+      {
+       "label": "Compound count",
+       "text": "on (feeds the survey coverage count)",
+       "set": true
+      },
+      {
+       "label": "Health facilities",
+       "text": "On only where staff use it to build the services directory",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Household identification",
+     "enabled": true,
+     "variant": "Area enumeration",
+     "settings": [
+      {
+       "label": "Come-back attempts",
+       "text": "3 tries",
+       "set": true
+      },
+      {
+       "label": "Paid surveys per coach per day",
+       "text": "25 surveys a day",
+       "set": true
+      },
+      {
+       "label": "Failed-door rate (per dwelling) and cap",
+       "text": "placeholders",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Eligibility assessment",
+     "enabled": true,
+     "variant": "Scorecard survey (a section)",
+     "settings": [
+      {
+       "label": "Question set",
+       "text": "Nigeria 2018 PPI as published",
+       "set": true
+      },
+      {
+       "label": "Regional questions slot",
+       "text": "on, scored separately and never mixed into the PPI score",
+       "set": true
+      },
+      {
+       "label": "Categorical flags",
+       "text": "on (female-headed, widowed head, a member with a disability, displaced, many dependents)",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Verification and validation",
+     "enabled": true,
+     "variant": "Community validation meeting",
+     "settings": [
+      {
+       "label": "List source",
+       "text": "provisional list",
+       "set": true
+      },
+      {
+       "label": "Objection reasons",
+       "text": "not poor enough; does not exist or has moved; listed twice; other, with a note",
+       "set": true
+      },
+      {
+       "label": "Final selection",
+       "text": "program staff, with replacements from a hidden waiting list",
+       "set": true
+      },
+      {
+       "label": "Separate discussion for another group",
+       "text": "off until the context assessment says otherwise (Trickle Up Round 3)",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Enrollment",
+     "enabled": true,
+     "variant": "Enrollment visit",
+     "settings": [
+      {
+       "label": "Who is enrolled",
+       "text": "every adult woman",
+       "set": true
+      },
+      {
+       "label": "A man where there is no adult woman",
+       "text": "enrolled",
+       "set": true
+      },
+      {
+       "label": "Phone and ID questions",
+       "text": "at the survey",
+       "set": true
+      },
+      {
+       "label": "Dwelling photo",
+       "text": "shown from the survey",
+       "set": true
+      },
+      {
+       "label": "Not-found attempts",
+       "text": "3 tries",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Account and ID onboarding",
+     "enabled": true,
+     "variant": "Onboarding checklist",
+     "settings": [
+      {
+       "label": "Account",
+       "text": "wallet",
+       "set": true
+      },
+      {
+       "label": "Opened by",
+       "text": "registration day, or the coach at a later visit",
+       "set": true
+      },
+      {
+       "label": "Account details recorded by",
+       "text": "the coach",
+       "set": true
+      },
+      {
+       "label": "Paid when",
+       "text": "visit completed (decided 11 Nov; a visit is paid for being done, never for what is recorded)",
+       "set": true
+      },
+      {
+       "label": "Program phone",
+       "text": "given, with lost, broken or taken phones logged and replaced case by case off-platform",
+       "set": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "support",
+   "label": "Support",
+   "components": [
+    {
+     "name": "Consumption support",
+     "enabled": true,
+     "variant": "Flat recurring remote transfer",
+     "settings": [
+      {
+       "label": "Amount",
+       "text": "placeholder, set from a market check before each lean season",
+       "set": true
+      },
+      {
+       "label": "Schedule",
+       "text": "from about two months before the first grant payment to the end of the Year 1 lean season (about months 5 to 11); none in the Year 2 lean season, so graduation is judged on a lean season without support",
+       "set": true
+      },
+      {
+       "label": "Skip months",
+       "text": "none (decided 12 Nov for Kaduna-adjacent: the 10 transfers run in months 1 to 10 without a break, which keeps the same total and ends support two months before the graduation assessment)",
+       "set": true
+      },
+      {
+       "label": "Extra cycle on extension",
+       "text": "off (decided 17 Nov: the six months after month 24 fall in the harvest and dry season, so there is no lean season to cover, and a transfer paid before the reassessment would blur it; Trickle Up asked for a cycle)",
+       "set": true
+      },
+      {
+       "label": "Co-wives",
+       "text": "Yes",
+       "set": true
+      },
+      {
+       "label": "Government support",
+       "text": "top-up rule, decided off-platform and imported; until then, the full amount",
+       "set": true
+      },
+      {
+       "label": "Rail",
+       "text": "mobile money",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Savings",
+     "enabled": true,
+     "variant": "Savings group (VSLA)",
+     "settings": [
+      {
+       "label": "Group name in the app",
+       "text": "\"farmer group\"",
+       "set": true
+      },
+      {
+       "label": "Formed",
+       "text": "about a month after enrollment",
+       "set": true
+      },
+      {
+       "label": "Group size",
+       "text": "15 to 25 (standard VSLA practice)",
+       "set": true
+      },
+      {
+       "label": "Per-member record",
+       "text": "every session",
+       "set": true
+      },
+      {
+       "label": "Cycle and share-out",
+       "text": "before a main planting (which one is open: a first cycle ending before the Year 1 planting is only about 6 months)",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Business group formation",
+     "enabled": false,
+     "variant": null,
+     "settings": []
+    },
+    {
+     "name": "Livelihood planning",
+     "enabled": true,
+     "variant": "Costed menu plan",
+     "settings": [
+      {
+       "label": "Diversification",
+       "text": "at least two, and at least one not dependent on the main rainy-season crop (a dry-season crop, animals or processing), so the plan can meet graduation criterion 2 (decided 17 Nov)",
+       "set": true
+      },
+      {
+       "label": "Grant ceiling per participant",
+       "text": "placeholder",
+       "set": true
+      },
+      {
+       "label": "Off-menu activities",
+       "text": "allowed (decided 11 November)",
+       "set": true
+      },
+      {
+       "label": "Off-menu proposal deadline",
+       "text": "placeholder (added 17 Nov; the Learn text shows it as {off-menu deadline})",
+       "set": true
+      },
+      {
+       "label": "Over more than one visit",
+       "text": "allowed",
+       "set": true
+      },
+      {
+       "label": "Count per package",
+       "text": "shown",
+       "set": true
+      },
+      {
+       "label": "Hard cap per package per area",
+       "text": "Off by default",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Training and coaching sessions",
+     "enabled": true,
+     "variant": "Group session",
+     "settings": [
+      {
+       "label": "Frequency",
+       "text": "weekly with more around planting and harvest",
+       "set": true
+      },
+      {
+       "label": "What can happen today",
+       "text": "all except harvest ticks; harvest ticks Smallholder only",
+       "set": true
+      },
+      {
+       "label": "Missed sessions in a row before a flagged visit",
+       "text": "2 sessions in a row",
+       "set": true
+      },
+      {
+       "label": "Core-session attendance for a grant tranche",
+       "text": "none",
+       "set": true
+      },
+      {
+       "label": "Rates",
+       "text": "placeholders",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Asset transfer",
+     "enabled": true,
+     "variant": "Cash grant with follow-up visit",
+     "settings": [
+      {
+       "label": "Recipient",
+       "text": "participant",
+       "set": true
+      },
+      {
+       "label": "Amount",
+       "text": "the farm plan's total, up to the grant ceiling, in two parts: the first for the first season's inputs and the second activity, the second for the next season (split set per program)",
+       "set": true
+      },
+      {
+       "label": "Tranches",
+       "text": "two",
+       "set": true
+      },
+      {
+       "label": "Timing",
+       "text": "before the Year 1 main planting (first) and the Year 2 main planting (second)",
+       "set": true
+      },
+      {
+       "label": "Conditions",
+       "text": "first on enrolled, account confirmed, plan saved, not exited, window open; second on the first confirmed and the harvest visit recording that her first-season plan was carried out (not a profit test), not exited, window open",
+       "set": true
+      },
+      {
+       "label": "Follow-up due within",
+       "text": "14 days",
+       "set": true
+      },
+      {
+       "label": "Form",
+       "text": "cash; in kind or mixed in an area where markets are weak or inputs cannot be bought locally, set per area (Trickle Up Round 3)",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Coaching",
+     "enabled": true,
+     "variant": "Home visit",
+     "settings": [
+      {
+       "label": "Group sessions alongside",
+       "text": "on",
+       "set": true
+      },
+      {
+       "label": "Routine schedule",
+       "text": "extended support: monthly home visits for the 6 months, with the action plan set at the first (decided 17 Nov)",
+       "set": true
+      },
+      {
+       "label": "Home-visit track",
+       "text": "every two weeks for 6 months, then monthly",
+       "set": true
+      },
+      {
+       "label": "Readiness review",
+       "text": "about month 21, three months before the final assessment at about month 24 (decided 11 Nov)",
+       "set": true
+      },
+      {
+       "label": "Unscheduled visits",
+       "text": "2 per woman per month (decided 11 Nov)",
+       "set": true
+      },
+      {
+       "label": "Other visits count as the month's visit",
+       "text": "on",
+       "set": true
+      },
+      {
+       "label": "Phone check-in in insecure areas",
+       "text": "on; the call counts as that month's paid visit, with GPS waived. Please flag it so it can be back-checked. [SH-3.12-phone-checkin]",
+       "set": true
+      },
+      {
+       "label": "Food check",
+       "text": "quarterly",
+       "set": true
+      },
+      {
+       "label": "Transfer-arrived check",
+       "text": "on a sample (decided 12 Nov)",
+       "set": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "track",
+   "label": "Track",
+   "components": [
+    {
+     "name": "Progress monitoring",
+     "enabled": true,
+     "variant": "Harvest visit",
+     "settings": [
+      {
+       "label": "Due within",
+       "text": "14 days from her harvest",
+       "set": true
+      },
+      {
+       "label": "Non-crop check-in",
+       "text": "on",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Outcome measurement",
+     "enabled": true,
+     "variant": "Outcome survey",
+     "settings": [
+      {
+       "label": "Rounds",
+       "text": "baseline (after the enrollment visit), midline (Year 1), endline (Year 2, after a lean season without support), follow-up, all at the end of a lean season (decided 12 Nov); the reassessment for women given extended support comes about month 30, in the dry season, when savings and stock are seasonally high, so its results are compared with the month 24 results with care (decided 17 Nov); the reassessment asks the full survey (without the HDDS) and the criteria form in the same visit, as at endline (decided 17 Nov)",
+       "set": true
+      },
+      {
+       "label": "Follow-up round",
+       "text": "on, 12 months, for every woman whose support ended, not only graduates",
+       "set": true
+      },
+      {
+       "label": "Baseline tries before she leaves the program",
+       "text": "3 (decided 11 Nov)",
+       "set": true
+      },
+      {
+       "label": "Program-specific questions",
+       "text": "income by activity, including dry-season crops",
+       "set": true
+      },
+      {
+       "label": "HDDS group A: local staple foods",
+       "text": "tuwo, masa, pap (koko or ogi) (ACE's proposal, not yet confirmed by Sophie) [SH-3.14-hdds]",
+       "set": true
+      },
+      {
+       "label": "HDDS group A: local grain",
+       "text": "acha (ACE's proposal, not yet confirmed by Sophie) [SH-3.14-hdds]",
+       "set": true
+      }
+     ]
+    },
+    {
+     "name": "Graduation and exit",
+     "enabled": true,
+     "variant": "Graduation with extension",
+     "settings": [
+      {
+       "label": "Criteria",
+       "text": "seven (below)",
+       "set": true
+      },
+      {
+       "label": "Rule",
+       "text": "food plus 4 of the other 6 (provisional)",
+       "set": true
+      },
+      {
+       "label": "Thresholds",
+       "text": "Placeholder amounts in the criteria below, kept in a lookup table so they can change after baseline",
+       "set": true
+      },
+      {
+       "label": "Timing",
+       "text": "after the Year 2 lean season, which has no lean-season money, about month 24",
+       "set": true
+      },
+      {
+       "label": "Extension",
+       "text": "6 months, no extra transfer cycle (decided 17 Nov)",
+       "set": true
+      },
+      {
+       "label": "Closure visit due within",
+       "text": "14 days of the result",
+       "set": true
+      },
+      {
+       "label": "Coach pay per graduate",
+       "text": "off",
+       "set": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "oversee",
+   "label": "Oversee",
+   "components": [
+    {
+     "name": "Supervision",
+     "enabled": true,
+     "variant": "Off-platform observation and back-checks (supported)",
+     "settings": []
+    }
+   ]
+  }
+ ],
+ "open_questions": [
+  {
+   "title": "The 22 Nov option-spec-library changes have never been seen.",
+   "components": [
+    "Household identification",
+    "Enrollment",
+    "Outcome measurement",
+    "Graduation and exit"
+   ]
+  },
+  {
+   "title": "How many privacy tries before the graduation criteria form sets a criterion aside: two or three?",
+   "components": [
+    "Graduation and exit"
+   ]
+  },
+  {
+   "title": "Her share per co-owned item, or an equal split?",
+   "components": [
+    "Graduation and exit"
+   ]
+  },
+  {
+   "title": "Which local staple foods go in the HDDS group A placeholder (both programs)?",
+   "components": [
+    "Outcome measurement"
+   ]
+  },
+  {
+   "title": "Smallholder graduation rule points ACE raised on 8 Dec (T-SD, unanswered):",
+   "components": [
+    "Graduation and exit"
+   ]
+  },
+  {
+   "title": "Concern-record privacy (H7) blocks any launch with real participants.",
+   "components": []
+  },
+  {
+   "title": "Texts that do not exist yet.",
+   "components": [
+    "Enrollment",
+    "Outcome measurement",
+    "Coaching",
+    "Asset transfer",
+    "Graduation and exit",
+    "Eligibility assessment"
+   ]
+  },
+  {
+   "title": "Smallholder FIES has not been checked against FAO's published 12-month household text.",
+   "components": [
+    "Outcome measurement"
+   ]
+  },
+  {
+   "title": "The surveys are too long and have never been timed.",
+   "components": [
+    "Outcome measurement",
+    "Graduation and exit"
+   ]
+  },
+  {
+   "title": "Should app screens call the participant \"She\"?",
+   "components": []
+  },
+  {
+   "title": "Pictures are on hold",
+   "components": [
+    "Coaching"
+   ]
+  },
+  {
+   "title": "Menu builder access.",
+   "components": [
+    "Livelihood planning"
+   ]
+  },
+  {
+   "title": "D8 status sync.",
+   "components": [
+    "Outcome measurement",
+    "Graduation and exit"
+   ]
+  },
+  {
+   "title": "End-of-form lines.",
+   "components": []
+  },
+  {
+   "title": "Who does the D11 assessment rule cover?",
+   "components": []
+  },
+  {
+   "title": "Builds that differ from what she asked for and that she has not explicitly accepted:",
+   "components": [
+    "Household identification",
+    "Community entry"
+   ]
+  },
+  {
+   "title": "Texts that exist only in the live apps.",
+   "components": [
+    "Graduation and exit",
+    "Coaching",
+    "Outcome measurement",
+    "Savings"
+   ]
+  },
+  {
+   "title": "Stale lines in the baseline Smallholder PDD.",
+   "components": [
+    "Graduation and exit"
+   ]
+  },
+  {
+   "title": "Truncated demo comment.",
+   "components": [
+    "Training and coaching sessions"
+   ]
+  },
+  {
+   "title": "Process items still open (not design):",
+   "components": []
+  }
+ ],
+ "counts": {
+  "components_on": 16,
+  "components_total": 17,
+  "settings_set": 78,
+  "open_questions": 20
+ }
+}

@@ -11,6 +11,8 @@ import {
   type LibraryProgram,
 } from "@/api/libraryRun";
 import { getCsrfToken } from "@/api/csrf";
+import { dropLibraryBuildCache } from "@/api/libraryBuild";
+import { BuiltFromStrip } from "@/components/opps/BuiltFromPanel";
 import { loadCanopyEmbed, type CanopyAppEvent, type MountedApp } from "@/canopy/embedApp";
 
 /**
@@ -213,6 +215,7 @@ function FramedProgram({
         const result = await startLibraryRun(
           c.workspaceSlug, c.oppSlug, payload, newIdempotencyKey(),
         );
+        dropLibraryBuildCache();
         toast.success("Run started. It will appear in the Runs tab once ACE creates it.");
         c.navigate(result.run_url);
       } catch (e) {
@@ -270,6 +273,7 @@ function FramedProgram({
           </button>
         )}
       </div>
+      <BuiltFromStrip workspaceSlug={workspaceSlug} oppSlug={oppSlug} />
       {failed && (
         <div className="m-6 rounded border border-border bg-muted/40 p-4 text-sm" role="alert">
           <p className="font-medium">The program library could not be shown here.</p>

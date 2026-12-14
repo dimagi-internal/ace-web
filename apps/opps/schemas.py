@@ -551,3 +551,74 @@ class LibraryProgramOut(StrictModel):
     app_key: str
     library_url: str
     can_edit: bool
+
+
+# --- PovGrad library: what a run was built from --------------------------
+# GET /w/{ws}/opps/{slug}/library-build[?run_id=] — apps/opps/library_build.py
+
+
+class LibraryBuildProgramOut(StrictModel):
+    key: str
+    name: str
+    version: str
+    status: str
+    replaces: str | None = None
+
+
+class LibraryBuildSettingOut(StrictModel):
+    label: str
+    text: str
+    set: bool
+
+
+class LibraryBuildComponentOut(StrictModel):
+    name: str
+    enabled: bool
+    #: The chosen way of running it (the library's variant), when on.
+    variant: str | None = None
+    settings: list[LibraryBuildSettingOut] = []
+
+
+class LibraryBuildPhaseOut(StrictModel):
+    key: str
+    label: str
+    components: list[LibraryBuildComponentOut] = []
+
+
+class LibraryBuildQuestionOut(StrictModel):
+    title: str
+    components: list[str] = []
+
+
+class LibraryBuildCountsOut(StrictModel):
+    components_on: int
+    components_total: int
+    settings_set: int
+    open_questions: int
+
+
+class LibraryBuildFileOut(StrictModel):
+    id: str
+    name: str
+    url: str
+
+
+class LibraryBuildOut(StrictModel):
+    """The library program a run was built from (``run_id`` given), or the
+    one the next run reads (no ``run_id``). ``found: false`` carries a plain
+    ``reason`` and nothing else."""
+
+    found: bool
+    run_id: str | None = None
+    reason: str | None = None
+    #: True when a later build has moved this program into inputs/superseded/.
+    superseded: bool = False
+    #: When the build wrote the program file (Drive modifiedTime, ISO-8601).
+    generated_at: str | None = None
+    library_program_url: str = ""
+    file: LibraryBuildFileOut | None = None
+    program: LibraryBuildProgramOut | None = None
+    library_version: str = ""
+    phases: list[LibraryBuildPhaseOut] = []
+    open_questions: list[LibraryBuildQuestionOut] = []
+    counts: LibraryBuildCountsOut | None = None

@@ -26,6 +26,12 @@ Two jobs:
    Channels' channel layer already uses ``InMemoryChannelLayer`` via
    ``config/settings/e2e.py``.
 
+3. Installs ``apps.opps.e2e_fakes``: an in-memory Drive (the workspace's
+   Drive root is its ``ACE`` folder, ``ACE_DRIVE_ROOT_FOLDER_ID = "fake-1"``
+   in ``config/settings/e2e.py``) and a run dispatch that creates the run
+   folder the way ``/ace:run`` does, so the opp pages and the library
+   start-run can be driven end to end without Google or canopy.
+
 This file is only referenced by ``config/settings/e2e.py`` and is not
 imported by any production code path. It is safe to delete in prod.
 """
@@ -47,7 +53,12 @@ async def _fake_get_redis():
 
 _redis_client_module.get_redis = _fake_get_redis  # type: ignore[assignment]
 
+# e2e_fakes imports nothing Django at module level; install() runs after the
+# app (and Django) is set up. It refuses unless settings.ACE_E2E_FAKES.
+from apps.opps import e2e_fakes as _e2e_fakes  # noqa: E402
 from config.asgi import application as _inner_application  # noqa: E402
+
+_e2e_fakes.install()
 
 _WS_PREFIX = "/ace"
 
