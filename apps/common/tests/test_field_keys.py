@@ -129,3 +129,66 @@ def test_reencrypt_service_accounts():
     sa.refresh_from_db()
     assert sa.credential_json == "k"
     assert field_keys.reencrypt_service_accounts(ServiceAccount)["moved"] == 0
+
+
+# --- rotating the field key itself (ACE_FIELD_ENCRYPTION_KEY_FALLBACKS) ------
+
+OLD_KEY = b"the-old-field-key"
+NEW_KEY = b"the-new-field-key"
+
+
+@pytest.mark.django_db
+def test_field_key_rotation_reads_through_fallback_then_reencrypt_moves_rows():
+    with override_settings(FIELD_ENCRYPTION_KEY=OLD_KEY):
+        cred = UserCredential.objects.create(
+            user=get_user_model().objects.create_user(email="rot@dimagi.com"),
+            blob_encrypted=BLOB,
+            token_prefix="sk-ant-oat01-ab",
+        )
+        sa = ServiceAccount.objects.create(
+            name="drive", credential_type="api_key", credential_encrypted=encrypt("sa-k")
+        )
+
+    # New key, old one as a fallback: everything still reads.
+    with override_settings(FIELD_ENCRYPTION_KEY=NEW_KEY, FIELD_ENCRYPTION_KEY_FALLBACKS=[OLD_KEY]):
+        assert UserCredential.objects.get(pk=cred.pk).blob_encrypted == BLOB
+        assert ServiceAccount.objects.get(pk=sa.pk).credential_json == "sa-k"
+        assert field_keys.reencrypt_user_credentials(connection, TABLE)["moved"] == 1
+        assert field_keys.reencrypt_service_accounts(ServiceAccount)["moved"] == 1
+        assert field_keys.reencrypt_user_credentials(connection, TABLE)["already"] == 1
+
+    # Fallback dropped: the moved rows open under the new key alone.
+    with override_settings(FIELD_ENCRYPTION_KEY=NEW_KEY, FIELD_ENCRYPTION_KEY_FALLBACKS=[]):
+        assert UserCredential.objects.get(pk=cred.pk).blob_encrypted == BLOB
+        assert ServiceAccount.objects.get(pk=sa.pk).credential_json == "sa-k"
+
+
+@pytest.mark.django_db
+def test_without_the_fallback_an_old_key_row_is_unreadable_not_corrupted():
+    with override_settings(FIELD_ENCRYPTION_KEY=OLD_KEY):
+        cred = UserCredential.objects.create(
+            user=get_user_model().objects.create_user(email="lost@dimagi.com"),
+            blob_encrypted=BLOB,
+            token_prefix="sk-ant-oat01-ab",
+        )
+    before = _raw_blob(cred.pk)
+    with override_settings(FIELD_ENCRYPTION_KEY=NEW_KEY):
+        assert field_keys.reencrypt_user_credentials(connection, TABLE)["unreadable"] == 1
+    assert _raw_blob(cred.pk) == before
+
+
+@pytest.mark.django_db
+def test_legacy_rows_survive_secret_key_rotation_via_secret_key_fallbacks():
+    cred = _legacy_row()  # written under the pre-#956 SECRET_KEY scheme, never moved
+    sa = ServiceAccount.objects.create(
+        name="old",
+        credential_type="api_key",
+        credential_encrypted=field_keys.legacy_token_fernet().encrypt(b"k").decode(),
+    )
+    from django.conf import settings
+
+    old_secret = settings.SECRET_KEY
+    with override_settings(SECRET_KEY="rotated", SECRET_KEY_FALLBACKS=[old_secret]):
+        assert UserCredential.objects.get(pk=cred.pk).blob_encrypted == BLOB
+        assert ServiceAccount.objects.get(pk=sa.pk).credential_json == "k"
+        assert field_keys.reencrypt_user_credentials(connection, TABLE)["moved"] == 1

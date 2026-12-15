@@ -36,3 +36,21 @@ def test_cache_uses_the_db_after_the_channel_layer(monkeypatch):
         importlib.reload(base)
         assert base.CACHES["default"]["LOCATION"] == cache_url
         assert base.CHANNEL_LAYERS["default"]["CONFIG"]["hosts"] == [redis_url]
+
+
+def test_tls_redis_auth_token_reaches_channels_cache_and_clients(monkeypatch):
+    """REDIS_AUTH_TOKEN goes into the URL's password for every consumer, and the cache
+    still moves to the next db with a password in the URL."""
+    import config.settings.base as base
+
+    monkeypatch.setenv("REDIS_URL", "rediss://tls.example:6379/2")
+    monkeypatch.setenv("REDIS_AUTH_TOKEN", "t0k/en")
+    try:
+        importlib.reload(base)
+        assert base.ACE_REDIS_URL == "rediss://:t0k%2Fen@tls.example:6379/2"
+        assert base.CHANNEL_LAYERS["default"]["CONFIG"]["hosts"] == [base.ACE_REDIS_URL]
+        assert base.CACHES["default"]["LOCATION"] == "rediss://:t0k%2Fen@tls.example:6379/3"
+    finally:
+        monkeypatch.delenv("REDIS_AUTH_TOKEN")
+        monkeypatch.setenv("REDIS_URL", "redis://localhost:6379/0")
+        importlib.reload(base)

@@ -47,6 +47,8 @@ frontend/tsconfig.tsbuildinfo
 
 # Secrets
 *.pem
+# ...except AWS's public RDS CA bundle, which the image must carry (config/db_tls.py).
+!config/certs/rds-global-bundle.pem
 oauth-token
 claude-data/
 

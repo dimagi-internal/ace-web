@@ -2,6 +2,9 @@
 
 Run it after a rolling deploy to pick up any row an old task wrote under the
 legacy SECRET_KEY scheme while the migration had already run. Idempotent.
+It also moves rows off ACE_FIELD_ENCRYPTION_KEY_FALLBACKS onto the current
+field key: the second step of a field-key rotation (apps/common/field_keys.py).
+Drop a fallback only once this reports ``unreadable: 0``.
 ``--to-legacy`` puts everything back, before rolling back to older code.
 """
 

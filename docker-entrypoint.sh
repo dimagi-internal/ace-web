@@ -139,4 +139,13 @@ fi
 # belong on canopy runners (CANOPY_RUN_EXECUTION), which reach Nova with
 # ACE's own vault key.
 
+# Would DB sslmode=verify-full work? For the web server only: one extra connection and one
+# `DB_TLS_PROBE alias=... ok=...` line in CloudWatch. Backgrounded and `|| true`, so it never
+# delays or fails the boot, and `exec` below still makes the server PID 1 (the finished probe
+# is left as one zombie entry, which costs nothing). Step 2 of config/db_tls.py's rollout;
+# delete once DB_SSLMODE=verify-full is live.
+if [ "${1:-}" = "uvicorn" ]; then
+    (python /app/manage.py db_tls_check --no-fail || true) &
+fi
+
 exec "$@"

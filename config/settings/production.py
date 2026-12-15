@@ -34,6 +34,12 @@ ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")  # noqa: F405
 
 # No default — fail loud on misconfiguration.
 SECRET_KEY = env("DJANGO_SECRET_KEY")  # noqa: F405
+# Old keys that still VERIFY (sessions, signed cookies, password-reset tokens) but never sign,
+# so SECRET_KEY can rotate without logging everyone out: new key in DJANGO_SECRET_KEY, old one
+# here (comma-separated), deploy, drop it after the session age. The stored-credential columns
+# are keyed from ACE_FIELD_ENCRYPTION_KEY, not SECRET_KEY (apps/common/field_keys.py); their
+# legacy read path also tries these fallbacks. No other app code HMACs with SECRET_KEY.
+SECRET_KEY_FALLBACKS = env.list("DJANGO_SECRET_KEY_FALLBACKS", default=[])  # noqa: F405
 
 # Standard DATABASE_URL — AWS RDS will provide it.
 DATABASES = {"default": env.db("DATABASE_URL")}  # noqa: F405
@@ -58,6 +64,13 @@ if env.bool("DB_USE_POOL", default=True):  # noqa: F405
         "max_size": env.int("DB_POOL_MAX_SIZE", default=8),  # noqa: F405
         "timeout": env.int("DB_POOL_TIMEOUT", default=10),  # noqa: F405
     }
+
+# TLS to Postgres. Unset = libpq's default (encrypted, certificate NOT checked). verify-full
+# checks the RDS certificate against config/certs/rds-global-bundle.pem. Staged rollout and
+# the one-setting rollback: config/db_tls.py.
+from config.db_tls import apply_tls as _apply_db_tls  # noqa: E402
+
+_apply_db_tls(DATABASES, env("DB_SSLMODE", default=""), env("DB_SSLROOTCERT", default=None))  # noqa: F405
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = True
