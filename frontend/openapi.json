@@ -1434,7 +1434,7 @@
             "description": "OK"
           }
         },
-        "description": "Fork the golden into a fresh, pre-shaped run and start a plain resume \u2014\nby launching ``manage.py drive_turn`` as a detached process that drives the\nturn through the SAME turn-driver + channel-layer broadcast path as a human\ntyping into the workbench chat. Run shape is structural (ace#672): the\nforked run's ``run_state.yaml`` already encodes seed-prefix/target/skipped,\nso the seeded turn is a plain ``/ace:run <slug>/<run_id>`` resume, not a\n``--seed-from``/``--only`` flag command. The session is a normal, openable,\nlive session; the run is decoupled from this request's event loop (which is\nwhy an in-request ``create_task`` didn't work \u2014 ace-web#585). Exposed as an\nMCP tool (``x-mcp-expose``). Returns 202 (the run executes asynchronously).",
+        "description": "Fork the golden into a fresh, pre-shaped run and start a plain resume \u2014\nby handing the turn to canopy (``apps.canopy.run_dispatch.start_turn``).\nRun shape is structural (ace#672): the forked run's ``run_state.yaml``\nalready encodes seed-prefix/target/skipped, so the seeded turn is a plain\n``/ace:run <slug>/<run_id>`` resume, not a ``--seed-from``/``--only`` flag\ncommand. The session is a normal, openable, live session. Exposed as an\nMCP tool (``x-mcp-expose``). Returns 202 (the run executes asynchronously).",
         "tags": [
           "opps"
         ],

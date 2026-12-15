@@ -445,14 +445,11 @@ export interface paths {
         /**
          * Launch a first-class seeded run (headless)
          * @description Fork the golden into a fresh, pre-shaped run and start a plain resume —
-         *     by launching ``manage.py drive_turn`` as a detached process that drives the
-         *     turn through the SAME turn-driver + channel-layer broadcast path as a human
-         *     typing into the workbench chat. Run shape is structural (ace#672): the
-         *     forked run's ``run_state.yaml`` already encodes seed-prefix/target/skipped,
-         *     so the seeded turn is a plain ``/ace:run <slug>/<run_id>`` resume, not a
-         *     ``--seed-from``/``--only`` flag command. The session is a normal, openable,
-         *     live session; the run is decoupled from this request's event loop (which is
-         *     why an in-request ``create_task`` didn't work — ace-web#585). Exposed as an
+         *     by handing the turn to canopy (``apps.canopy.run_dispatch.start_turn``).
+         *     Run shape is structural (ace#672): the forked run's ``run_state.yaml``
+         *     already encodes seed-prefix/target/skipped, so the seeded turn is a plain
+         *     ``/ace:run <slug>/<run_id>`` resume, not a ``--seed-from``/``--only`` flag
+         *     command. The session is a normal, openable, live session. Exposed as an
          *     MCP tool (``x-mcp-expose``). Returns 202 (the run executes asynchronously).
          */
         readonly post: operations["apps_opps_api_seeded_run"];
