@@ -270,6 +270,10 @@ Resources:
               Value: "https://connect.dimagi.com"
             - Name: CSRF_TRUSTED_ORIGINS
               Value: "https://labs.connect.dimagi.com"
+            # Verify the RDS certificate (config/db_tls.py). DB_TLS_PROBE read ok=true
+            # in /ecs/labs-jj-ace-web first. Rollback: delete these two lines, deploy.
+            - Name: DB_SSLMODE
+              Value: "verify-full"
             - Name: DJANGO_ALLOWED_HOSTS
               Value: "labs.connect.dimagi.com,localhost"
             - Name: DJANGO_DEBUG
