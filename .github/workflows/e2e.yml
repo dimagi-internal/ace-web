@@ -10,17 +10,16 @@ name: E2E
 # pass; add a spec here once it is green locally (`cd e2e && CI=1 bunx
 # playwright test <spec>`).
 
+#
+# REQUIRED CHECK: the job name `playwright e2e` is a required status check
+# in the `main protection` ruleset. So the pull_request trigger has NO path
+# filter: a required check that never reports blocks the PR forever. Keep
+# the job name stable, and keep only green specs in SPECS (a flaky spec here
+# blocks every merge).
+
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "apps/**"
-      - "config/**"
-      - "frontend/**"
-      - "e2e/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".github/workflows/e2e.yml"
   push:
     branches: [main]
     paths:

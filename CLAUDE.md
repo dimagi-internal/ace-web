@@ -963,7 +963,10 @@ Repo / merge process:
   hashers; ~20s for the full unit suite — no Postgres needed). Frontend:
   `bun run test` from `frontend/`. **Required checks** (`main protection`
   ruleset, strict — branch must be up to date): `pytest + ruff`, `schemathesis
-  contract tests`, `basedpyright`. The frontend job (`tsc + vitest + build`) is
+  contract tests`, `basedpyright`, `playwright e2e` (`.github/workflows/e2e.yml`;
+  only the specs in its `SPECS` list, today the library spec
+  `e2e/tests/program-design.spec.ts` — the older e2e specs do not pass and are
+  not run). The frontend job (`tsc + vitest + build`) is
   **NOT** required, so run `bun run test` + `bunx tsc -b` locally before arming
   auto-merge on a frontend change.
 - **Post-deploy probe**: `LABS_TOKEN=... uv run --extra walkthrough python
