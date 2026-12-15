@@ -37,35 +37,24 @@ The broader ACE plugin (CRISPR-Connect orchestration) lives in `../ace/`. ace-we
 a separate module — its design spec lives here, not there. This repo is consumed as
 a git submodule from `ace`, but day-to-day work happens here.
 
-## Vendored Claude plugins
+## Vendored ACE plugin
 
-The Docker image bundles two Claude plugins at build time. **ace-web does not run
-Claude itself and stores no one's Claude login:** runs execute on canopy's cloud
-runner — see "Programmatic runs execute on canopy" below. The baked plugin feeds
-the System Overview tab.
+The Docker image bundles the ACE plugin's files at build time. **ace-web does not
+run Claude, stores no one's Claude login, and holds no plugin credentials:** runs
+execute on canopy's cloud runner — see "Programmatic runs execute on canopy"
+below. The image has no Claude CLI, no 1Password CLI and no Nova plugin.
 
-- **ACE plugin** at `/app/vendor/ace`. The System Overview tab (`apps/system/`)
-  reads skill/agent/manifest metadata from `ACE_PLUGIN_PATH`. The plugin is also
-  installed at `~/.claude/plugins/cache/ace/ace/<version>/` so subprocess sessions
-  see it. As of PR #177 the cache directory must be a real directory, not a
-  symlink — Claude Code 2.x removes symlinks.
-- **Nova plugin** at `/app/vendor/nova-plugin` (skills + agents only). ace-web holds
-  no Nova credential: on the legacy in-container `claude -p` path Nova is
-  unauthenticated. Runs belong on canopy runners (`CANOPY_RUN_EXECUTION`), which
-  reach Nova with ACE's own `NOVA_API_KEY` from ACE's canopy vault.
-
-The SA key at `$CLAUDE_PLUGIN_DATA/gws-sa-key.json` is written at container start
-by `docker-entrypoint.sh` from the `ACE_DRIVE_SA_KEY_JSON` env var. The `.env` for
-plugin MCPs is rendered via `op inject` at container start (see
-`mcp-bootstrap-container-traps.md` for traps).
+- **ACE plugin** at `/app/vendor/ace`, a symlink to
+  `/app/vendor/plugins/ace/<version>/`. The System Overview tab (`apps/system/`),
+  the skill registry and run forking read its files from `ACE_PLUGIN_PATH`. They
+  are read, never run, so there is no `npm install`.
 
 **Plugin auto-update on boot:** the image bakes the plugin at build time, but
 `dimagi-internal/ace` bumps several times a day while ace-web only rebuilds on its own
 merges. So `docker-entrypoint.sh` runs `scripts/refresh-ace-plugin.sh` at
 container start: it shallow-clones the latest `main`, and if its `VERSION`
-differs from the baked one, swaps the fresh tree into the plugin cache
-(reusing baked `node_modules` when the lockfile is unchanged, else `npm install`)
-and repoints `/app/vendor/ace`. Net effect — **a plain `deploy-ace-web-labs.yml`
+differs from the baked one, swaps the fresh tree in under
+`/app/vendor/plugins/ace/` and repoints `/app/vendor/ace`. Net effect — **a plain `deploy-ace-web-labs.yml`
 run picks up the latest plugin on every task** (each task refreshes its own
 ephemeral layer; no shared volume, scales to >1 task), no image rebuild needed.
 Fully fail-safe: any error leaves the baked plugin in place. Kill-switch:
@@ -936,7 +925,7 @@ Frontend:
 
 Deploy & infrastructure:
 - [alb-nginx-django-https](docs/learnings/alb-nginx-django-https.md) — `SECURE_PROXY_SSL_HEADER` + nginx `$real_scheme` map preserve the ALB's `https`; every `proxy_pass` must rewrite `Host` so ALB health checks don't trip `ALLOWED_HOSTS`.
-- [mcp-bootstrap-container-traps](docs/learnings/mcp-bootstrap-container-traps.md) — (1) `op inject` parses `{{ }}` and `op://` literals inside `.env.tpl` comments and aborts; (2) `npx tsx` from a cwd without `node_modules` triggers a registry install that races Claude Code's 30s MCP connection timeout.
+- [mcp-bootstrap-container-traps](docs/learnings/mcp-bootstrap-container-traps.md) — **Historical:** the container no longer runs plugin MCPs (no `op inject`, no Claude CLI). (1) `op inject` parses `{{ }}` and `op://` literals inside `.env.tpl` comments and aborts; (2) `npx tsx` from a cwd without `node_modules` triggers a registry install that races Claude Code's 30s MCP connection timeout.
 - [long-running-turns-vs-deploys](docs/learnings/long-running-turns-vs-deploys.md) — ECS task replacement kills in-flight `claude -p` subprocesses; Drive state is the durable source of truth. **Mostly moot in prod since 2026-07-28:** with `CANOPY_RUN_EXECUTION=true` runs execute on canopy's cloud runner, so an ace-web deploy doesn't kill them. It still applies to the flag-off / local `claude -p` path: don't avoid the deploy; resume the run from Drive once it lands. For `/ace:run`, that's the `<opp>/<run-id>` form (e.g. `/ace:run bednet-spot-check/20260524-2354`) which reads the existing `run_state.yaml` and continues at the first non-`complete` phase.
 
 QA / probe:
