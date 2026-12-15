@@ -21,6 +21,11 @@ if _explicit_field_key:
     FIELD_ENCRYPTION_KEY = _explicit_field_key.encode("utf-8")
 else:
     FIELD_ENCRYPTION_KEY = SECRET_KEY.encode("utf-8")
+# Older field keys, newest first, that still decrypt but never encrypt: how the field key
+# rotates (apps/common/field_keys.py). Comma-separated in the environment.
+FIELD_ENCRYPTION_KEY_FALLBACKS = [
+    k.encode("utf-8") for k in env.list("ACE_FIELD_ENCRYPTION_KEY_FALLBACKS", default=[]) if k
+]
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 # base.py default is empty so a misconfigured production deploy fails loudly
 # instead of silently disabling Host header validation. development.py overrides
@@ -109,7 +114,14 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Local dev and AWS prod both point at a real Redis; tests override this
 # back to InMemoryChannelLayer in config/settings/test.py for speed and
 # isolation. See docs/learnings/channels-single-instance.md.
-REDIS_URL = env("REDIS_URL", default="redis://localhost:6379/0")
+# REDIS_AUTH_TOKEN (a Secrets Manager secret, for the TLS+AUTH ElastiCache: connect-labs
+# infra/redis-tls-migration.md) is spliced into the URL's password, so REDIS_URL itself
+# stays plain environment (rediss://host:6379/2). Unset = the URL as given.
+from config.redis_url import with_auth as _redis_with_auth  # noqa: E402
+
+REDIS_URL = _redis_with_auth(
+    env("REDIS_URL", default="redis://localhost:6379/0"), env("REDIS_AUTH_TOKEN", default="")
+)
 ACE_REDIS_URL = REDIS_URL
 CHANNEL_LAYERS = {
     "default": {

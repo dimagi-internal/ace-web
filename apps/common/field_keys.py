@@ -18,6 +18,15 @@ those first and then the exact legacy SECRET_KEY scheme, so rows written before
 the migration (or by an old task during a rolling deploy) still open. The
 ``reencrypt_*`` functions move a row from the legacy keys to the current ones;
 the data migrations run them, and ``manage.py reencrypt_field_keys`` re-runs them.
+
+The field key is versioned: ``FIELD_ENCRYPTION_KEY_FALLBACKS``
+(``ACE_FIELD_ENCRYPTION_KEY_FALLBACKS``, comma-separated, newest first) are older field
+keys that still READ but never write. To rotate the field key: set the new key as
+``ACE_FIELD_ENCRYPTION_KEY`` and the old one as a fallback, deploy, run
+``manage.py reencrypt_field_keys`` (it reports ``unreadable: 0`` when every row opened),
+then drop the fallback. The legacy path likewise tries ``SECRET_KEY`` and each
+``SECRET_KEY_FALLBACKS`` entry, so rotating SECRET_KEY cannot strand a row an old task
+wrote under the pre-#956 scheme.
 """
 
 from __future__ import annotations
@@ -58,32 +67,60 @@ def _field_secret() -> bytes:
     return force_bytes(settings.FIELD_ENCRYPTION_KEY)
 
 
+def _fallback_field_secrets() -> list[bytes]:
+    """Older field keys, newest first: read, never written."""
+    return [force_bytes(s) for s in getattr(settings, "FIELD_ENCRYPTION_KEY_FALLBACKS", []) if s]
+
+
+def _legacy_secrets() -> list:
+    """SECRET_KEY, then each SECRET_KEY_FALLBACKS entry: the pre-#956 scheme's keys."""
+    return [settings.SECRET_KEY, *[s for s in getattr(settings, "SECRET_KEY_FALLBACKS", []) if s]]
+
+
 # --- UserCredential.blob_encrypted (django-cryptography bytes) ---------------
 
 
-def current_field_cipher() -> FernetBytes:
-    secret = _field_secret()
+def _field_cipher(secret: bytes) -> FernetBytes:
     return FernetBytes(_subkey(secret, b"blob aes"), FernetSigner(_subkey(secret, b"blob hmac")))
 
 
-def legacy_field_cipher() -> FernetBytes:
+def current_field_cipher() -> FernetBytes:
+    return _field_cipher(_field_secret())
+
+
+def legacy_field_cipher(secret=None) -> FernetBytes:
     """What ``encrypt()`` used before: AES from PBKDF2(SECRET_KEY), HMAC with SECRET_KEY."""
-    return FernetBytes(
-        _django_cryptography_aes_key(settings.SECRET_KEY), FernetSigner(settings.SECRET_KEY)
-    )
+    secret = settings.SECRET_KEY if secret is None else secret
+    return FernetBytes(_django_cryptography_aes_key(secret), FernetSigner(secret))
+
+
+def _readable_field_ciphers():
+    """Every cipher a stored blob may be under, most likely first (lazily: PBKDF2 is slow)."""
+    yield current_field_cipher()
+    for secret in _fallback_field_secrets():
+        yield _field_cipher(secret)
+    for secret in _legacy_secrets():
+        yield legacy_field_cipher(secret)
+
+
+def _decrypt_with_any(ciphers, data: bytes, ttl: int | None = None) -> bytes:
+    error: Exception | None = None
+    for cipher in ciphers:
+        try:
+            return cipher.decrypt(data, ttl)
+        except _FAILED as exc:
+            error = exc
+    raise error if error else DCInvalidToken
 
 
 class KeyringFernetBytes:
-    """Stands in for a field's FernetBytes: writes current, reads current then legacy."""
+    """Stands in for a field's FernetBytes: writes current; reads current, fallbacks, legacy."""
 
     def encrypt(self, data: bytes | str) -> bytes:
         return current_field_cipher().encrypt(data)
 
     def decrypt(self, data: bytes, ttl: int | None = None) -> bytes:
-        try:
-            return current_field_cipher().decrypt(data, ttl)
-        except _FAILED:
-            return legacy_field_cipher().decrypt(data, ttl)
+        return _decrypt_with_any(_readable_field_ciphers(), data, ttl)
 
 
 def keyring(field):
@@ -97,34 +134,47 @@ def keyring(field):
 
 
 def reencrypt_field_blob(blob: bytes, *, to_legacy: bool = False) -> bytes | None:
-    """The blob under the target keys, or None when it is already there."""
-    target, source = (
-        (legacy_field_cipher(), current_field_cipher())
-        if to_legacy
-        else (current_field_cipher(), legacy_field_cipher())
-    )
+    """The blob under the target keys, or None when it is already there.
+
+    The target is the current field key (or, ``to_legacy``, SECRET_KEY's legacy scheme); the
+    source is whichever readable key opens it, so this also moves rows off a fallback key.
+    """
+    target = legacy_field_cipher() if to_legacy else current_field_cipher()
     try:
         target.decrypt(blob)
         return None
     except _FAILED:
         pass
-    return target.encrypt(source.decrypt(blob))
+    return target.encrypt(_decrypt_with_any(_readable_field_ciphers(), blob))
 
 
 # --- ServiceAccount.credential_encrypted (Fernet token text) ----------------
 
 
+def _token_fernet(secret: bytes) -> Fernet:
+    return Fernet(base64.urlsafe_b64encode(_subkey(secret, b"service-account fernet")))
+
+
 def current_token_fernet() -> Fernet:
-    return Fernet(base64.urlsafe_b64encode(_subkey(_field_secret(), b"service-account fernet")))
+    return _token_fernet(_field_secret())
 
 
-def legacy_token_fernet() -> Fernet:
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(settings.SECRET_KEY.encode()).digest()))
+def legacy_token_fernet(secret=None) -> Fernet:
+    secret = settings.SECRET_KEY if secret is None else secret
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(force_bytes(secret)).digest()))
+
+
+def _readable_token_fernets() -> list[Fernet]:
+    return [
+        current_token_fernet(),
+        *[_token_fernet(s) for s in _fallback_field_secrets()],
+        *[legacy_token_fernet(s) for s in _legacy_secrets()],
+    ]
 
 
 def token_keyring() -> MultiFernet:
-    """Encrypts with the current key; decrypts with current, then legacy."""
-    return MultiFernet([current_token_fernet(), legacy_token_fernet()])
+    """Encrypts with the current key; decrypts with current, fallbacks, then legacy."""
+    return MultiFernet(_readable_token_fernets())
 
 
 def reencrypt_token(token: str, *, to_legacy: bool = False) -> str | None:
@@ -135,7 +185,7 @@ def reencrypt_token(token: str, *, to_legacy: bool = False) -> str | None:
         return None
     except InvalidToken:
         pass
-    ring = MultiFernet([target, current_token_fernet(), legacy_token_fernet()])
+    ring = MultiFernet([target, *_readable_token_fernets()])
     return ring.rotate(token.encode()).decode()
 
 
