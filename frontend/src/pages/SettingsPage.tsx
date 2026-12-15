@@ -3,7 +3,6 @@ import { Copy, Key, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 
-import { Badge } from "canopy-ui/ui";
 import { Button } from "canopy-ui/ui";
 import { Input } from "canopy-ui/ui";
 import {
@@ -14,10 +13,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "canopy-ui/ui";
-import { cliAuthStatus, promoteCliAuthToGlobal } from "@/api/auth";
 import { getPresencePreference, setPresencePreference } from "@/api/presence";
 import { createToken, listTokens, revokeToken, type PersonalToken } from "@/api/tokens";
-import type { CliAuthStatus } from "@/api/types.ws";
 import { notifyPresencePreferenceChanged } from "@/presence/events";
 
 export default function SettingsPage() {
@@ -26,7 +23,6 @@ export default function SettingsPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [rawToken, setRawToken] = useState<string | null>(null);
-  const [cliStatus, setCliStatus] = useState<CliAuthStatus | null>(null);
   // Defaults to visible (matches the backend default in
   // apps/presence/models.py) so the toggle doesn't flash "off" while the
   // preference is still loading.
@@ -40,14 +36,7 @@ export default function SettingsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const loadCliStatus = useCallback(() => {
-    cliAuthStatus()
-      .then(setCliStatus)
-      .catch(() => setCliStatus(null));
-  }, []);
-
   useEffect(load, [load]);
-  useEffect(loadCliStatus, [loadCliStatus]);
 
   // Presence is an enhancement, not a critical setting — a failed fetch
   // just leaves the toggle at its default rather than surfacing an error.
@@ -69,17 +58,6 @@ export default function SettingsPage() {
     } catch {
       toast.error("Could not save that preference");
       setShowPresence(!next);
-    }
-  };
-
-  const handlePromote = async () => {
-    try {
-      await promoteCliAuthToGlobal();
-      toast.success("Promoted to shared fallback");
-      loadCliStatus();
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "Promote failed";
-      toast.error(message);
     }
   };
 
@@ -125,59 +103,6 @@ export default function SettingsPage() {
             Open System Overview →
           </Link>
         </section>
-
-        {cliStatus && (
-          <section className="mt-10 max-w-2xl">
-            <h2 className="text-base font-semibold">Claude Max subscription</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Powers web chat — the server calls Anthropic with your Claude Max
-              subscription (OAuth, not an API key). Upload from your laptop via
-              the <code>/ace-web:create-cli-credentials</code> skill.
-            </p>
-
-            <div className="mt-4 rounded border border-border p-4">
-              <div className="flex items-center justify-between">
-                <div className="font-medium">Your subscription</div>
-                <Badge variant={cliStatus.user.has_blob ? "default" : "outline"}>
-                  {cliStatus.user.has_blob
-                    ? cliStatus.authenticated
-                      ? "Active"
-                      : "Uploaded but failing"
-                    : "Not uploaded"}
-                </Badge>
-              </div>
-              {cliStatus.user.token_prefix && (
-                <code className="mt-2 block text-xs text-muted-foreground">
-                  {cliStatus.user.token_prefix}…
-                </code>
-              )}
-            </div>
-
-            <div className="mt-3 rounded border border-border p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="font-medium">Shared fallback</div>
-                  <div className="text-xs text-muted-foreground">
-                    Used when a user hasn't uploaded their own subscription.
-                  </div>
-                </div>
-                <Badge variant={cliStatus.global.has_blob ? "default" : "outline"}>
-                  {cliStatus.global.has_blob ? "Configured" : "Missing"}
-                </Badge>
-              </div>
-              {cliStatus.user.has_blob && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-3"
-                  onClick={handlePromote}
-                >
-                  Promote my subscription to shared fallback (admin only)
-                </Button>
-              )}
-            </div>
-          </section>
-        )}
 
         <section className="mt-10 max-w-2xl">
           <h2 className="text-base font-semibold">Presence</h2>

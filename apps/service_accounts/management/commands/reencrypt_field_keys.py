@@ -1,4 +1,5 @@
-"""Re-key stored credentials onto FIELD_ENCRYPTION_KEY (what the 0003/0002 migrations do).
+"""Re-key stored service-account credentials onto FIELD_ENCRYPTION_KEY (what the
+service_accounts 0002 migration does).
 
 Run it after a rolling deploy to pick up any row an old task wrote under the
 legacy SECRET_KEY scheme while the migration had already run. Idempotent.
@@ -9,10 +10,8 @@ Drop a fallback only once this reports ``unreadable: 0``.
 """
 
 from django.core.management.base import BaseCommand
-from django.db import connection
 
-from apps.common.field_keys import reencrypt_service_accounts, reencrypt_user_credentials
-from apps.common.models import UserCredential
+from apps.common.field_keys import reencrypt_service_accounts
 from apps.service_accounts.models import ServiceAccount
 
 
@@ -23,8 +22,5 @@ class Command(BaseCommand):
         parser.add_argument("--to-legacy", action="store_true")
 
     def handle(self, *args, to_legacy=False, **options):
-        table = UserCredential._meta.db_table
-        creds = reencrypt_user_credentials(connection, table, to_legacy=to_legacy)
         accounts = reencrypt_service_accounts(ServiceAccount, to_legacy=to_legacy)
-        self.stdout.write(f"user credentials: {creds}")
         self.stdout.write(f"service accounts: {accounts}")

@@ -13,7 +13,7 @@ export class ApiError extends Error {
 const API_PREFIX = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
 
 function buildUrl(path: string): string {
-  // `path` is always something like "/api/sessions" or "/api/auth/cli/start"
+  // `path` is always something like "/api/sessions" or "/api/auth/me"
   // (starts with a slash). Prefix with BASE_URL so it becomes
   // "/ace/api/sessions" in prod or "/api/sessions" in dev.
   return API_PREFIX + path;

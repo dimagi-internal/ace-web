@@ -2,9 +2,8 @@
 
 Session + Message are NOT chat-only: they're the record of every assistant
 turn ACE drives, whether from a human typing (retired — see canopy-web) or a
-programmatic run (``apps.opps.api::seeded_run``, the ``drive_turn`` mgmt
-command). turn_driver.py is the shared execution path
-for both. See the PR that retired the interactive chat UI (apps/sessions/
+programmatic run (``apps.opps.api::seeded_run``), which executes on canopy
+(``apps.canopy.run_dispatch``). See the PR that retired the interactive chat UI (apps/sessions/
 consumers.py, drafts.py, presence.py, routing.py, and the Draft/ShareToken
 models) for why this app is not a "legacy chat app" in the narrow sense.
 
@@ -205,7 +204,7 @@ class Session(models.Model):
         ``interrupted()`` only sees (A); (B) was discovered by live validation
         (ECS sends SIGTERM first, so most deploy-kills are gracefully cancelled,
         not left streaming). Both are resumable from run_state.yaml; a genuine
-        logic error (``CLIBackendError: ...``) is not (its detail doesn't start
+        logic error (``canopy-dispatch: ...``) is not (its detail doesn't start
         with ``cancelled``).
 
         Age-bounded by ``max_age_seconds`` so undateable null-heartbeat corpses

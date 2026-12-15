@@ -13,8 +13,8 @@ if (BASE_DIR / ".env").exists():
 
 # --- Core ---
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="dev-insecure-key-change-me")
-# Field-level encryption key for UserCredential.blob_encrypted (and any
-# future EncryptedTextField columns). Prod REQUIRES a dedicated key via
+# Field-level encryption key for ServiceAccount.credential_encrypted
+# (apps/common/field_keys.py). Prod REQUIRES a dedicated key via
 # ACE_FIELD_ENCRYPTION_KEY; dev/CI falls back to SECRET_KEY for ergonomics.
 _explicit_field_key = env("ACE_FIELD_ENCRYPTION_KEY", default="")
 if _explicit_field_key:
@@ -278,17 +278,8 @@ ACE_RESET_RATE_LIMIT_EMAIL = (3, 3600)
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID", default="")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET", default="")
 
-# --- Claude integration ---
-# CLI backend (Phase 2): spawns `claude -p` as a subprocess. The OAuth token
-# is persisted in the ace_common_systemconfig DB table (see auth_flow.py) —
-# no on-disk token file, no Secrets Manager entry.
-ACE_CLAUDE_HOME = env(
-    "ACE_CLAUDE_HOME",
-    default=str(BASE_DIR / ".ace-claude-home"),
-)
-# API backend (fallback): direct Anthropic API access when CLI is not connected.
-# Set via ANTHROPIC_API_KEY env var or AWS Secrets Manager.
-ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", default="")
+# ace-web does not run Claude: runs execute on canopy (CANOPY_RUN_EXECUTION
+# below), and ace-web stores no one's Claude login.
 
 # Top-level Drive folder that holds ACE opportunities. Default matches the
 # ACE plugin convention.
@@ -356,14 +347,13 @@ ACE_WEB_BASE_URL = env("ACE_WEB_BASE_URL", default="")
 # subprocess for automated Playwright E2E testing. See
 # docs/learnings/playwright-test-hooks.md for the rationale.
 #
-# SECURITY: the test-login view and FakeCLIBackend must be impossible to
-# reach in production. We belt-and-suspenders this three ways:
+# SECURITY: the test-login view must be impossible to reach in production.
+# We belt-and-suspenders this three ways:
 #   1. Defaults are False here.
 #   2. development.py is the only settings module that sets them True.
 #   3. The test-login view AND its URL registration additionally require
 #      DEBUG=True, which production.py / connectlabs.py disable.
 ACE_ALLOW_TEST_LOGIN = env.bool("ACE_ALLOW_TEST_LOGIN", default=False)
-ACE_USE_FAKE_CLI_BACKEND = env.bool("ACE_USE_FAKE_CLI_BACKEND", default=False)
 
 ACE_PUBLIC_BASE_URL = env("ACE_PUBLIC_BASE_URL",
                           default="https://labs.connect.dimagi.com/ace")

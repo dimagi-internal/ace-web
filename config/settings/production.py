@@ -55,7 +55,7 @@ _db_options["connect_timeout"] = 10
 # for roles with privileges of the rds_reserved role"). max_size is the hard
 # per-process ceiling — excess concurrency waits up to `timeout` for a free
 # connection instead of opening a new one. min_size is kept low because each
-# headless run subprocess (drive_turn) opens its own pool. DB_USE_POOL=false is
+# process opens its own pool. DB_USE_POOL=false is
 # an env kill-switch (no code redeploy) if it ever misbehaves under load.
 if env.bool("DB_USE_POOL", default=True):  # noqa: F405
     _db["CONN_MAX_AGE"] = 0  # Django requires CONN_MAX_AGE=0 alongside a pool

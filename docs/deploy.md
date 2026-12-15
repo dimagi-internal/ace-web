@@ -103,33 +103,6 @@ SecretString and delivered to ECS as env var `ACE_DRIVE_SA_KEY_JSON`.
 
 **Rotation:** see `docs/learnings/drive-service-account.md`.
 
-### Claude CLI OAuth token
-
-`apps/common/auth_flow.py` persists the OAuth token from `claude setup-token`
-in Postgres (the shared RDS `ace_web` database) via the
-`ace_common_systemconfig` table — key `claude_oauth_token`. RDS is durable
-across ECS task replacements and deploys, so the token is captured once via
-`/ace/auth/cli` and survives indefinitely (~1-year OAuth token lifetime).
-
-There is **no** Secrets Manager entry and **no** on-disk token file. Nothing
-to create in AWS.
-
-**First-time setup:** log in at `https://labs.connect.dimagi.com/ace/auth/cli`
-and complete the CLI auth flow. The token lands in `SystemConfig` and is
-eager-loaded into `CLAUDE_CODE_OAUTH_TOKEN` the first time any chat code
-path runs.
-
-**Bootstrapping from an existing token:** if you already have a token (e.g.
-from a local `claude setup-token` run) and want to seed the DB without going
-through the browser flow, set `CLAUDE_CODE_OAUTH_TOKEN` in the task
-environment once and restart the service — `load_stored_token()` detects the
-env-injected token and backfills it into the DB on first use. Afterwards you
-can remove the env var; the DB row is the source of truth.
-
-**Rotation:** re-auth through `/ace/auth/cli`. `store_token()` overwrites the
-DB row and invalidates the live-check cache so the new token is used
-immediately.
-
 ### ALB target-group stickiness
 
 **Owned by CloudFormation** — the target group's `stickiness.*` attributes
@@ -137,15 +110,8 @@ are declared in `deploy/aws/ace-web.cfn.yaml` (moved there from a workflow
 step in PR #696), so every deploy re-applies them and any manual change is
 healed. You should not need to set this by hand.
 
-What still depends on it: the **flag-off / local run path**.
-`apps/common/cli_backend.py` keeps one long-lived
-`claude -p --input-format stream-json` subprocess per Django Session in a
-per-task in-memory pool, and stickiness keeps consecutive turns on the task
-that already has one (avoiding the ~5–30s MCP-startup cost). In prod
-(`CANOPY_RUN_EXECUTION=true`) programmatic runs execute on canopy's runner
-instead, so this matters much less than it used to. (The PTY
-`claude setup-token` auth flow that also needed stickiness was deleted in
-PR #100; CLI credentials are uploaded now.)
+Nothing in ace-web depends on it for runs any more: they execute on canopy,
+and the in-container `claude -p` runner it once served was removed.
 
 To inspect the live values:
 
@@ -219,15 +185,10 @@ production.
 ## E2E tests
 
 Phase 3's multi-player WebSocket flow has a Playwright smoke test at
-`e2e/tests/multiplayer.spec.ts`. It uses two dev-only hooks gated by
-`ACE_ALLOW_TEST_LOGIN` and `ACE_USE_FAKE_CLI_BACKEND` (both True only
-in `config/settings/development.py` + `config/settings/e2e.py`):
-
-- `POST /auth/test-login/` creates or logs in a `@dimagi.com` user
-  without going through OAuth.
-- `FakeCLIBackend` replaces the real `CLIBackend` with a scripted
-  echo response so the test asserts on deterministic content without
-  a real Claude CLI subprocess.
+`e2e/tests/multiplayer.spec.ts`. It uses a dev-only hook gated by
+`ACE_ALLOW_TEST_LOGIN` (True only in `config/settings/development.py` +
+`config/settings/e2e.py`): `POST /auth/test-login/` creates or logs in a
+`@dimagi.com` user without going through OAuth.
 
 The suite runs the whole stack (Django + Channels + React) against a
 file-backed sqlite, `InMemoryChannelLayer`, and fakeredis via

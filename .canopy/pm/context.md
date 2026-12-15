@@ -17,7 +17,7 @@ A browser-based chat + opportunity Workbench harness for the ACE (CRISPR-Connect
 - Django 6.1 + Channels 4 + DRF (ASGI/uvicorn), React 19 + Vite + Tailwind 3.4 + shadcn/ui
 - Postgres (RDS in prod), AWS ECS Fargate behind connect-labs ALB at `/ace/*`
 - Google Drive via shared service account (`ace-drive` in `apps/service_accounts/registry`); supports per-user impersonation via `ImpersonationGrant`
-- Claude CLI subprocess (`apps/common/CLIBackend`) using a global subscription credential blob in `SystemConfig` (per-user creds are future work)
+- ACE runs execute on canopy (`apps/canopy/run_dispatch.py`); ace-web runs no Claude process and stores no Claude logins
 - Vendored `ace` plugin at `/app/vendor/ace` for skill metadata + slash commands
 
 ## Current State
@@ -31,6 +31,5 @@ A browser-based chat + opportunity Workbench harness for the ACE (CRISPR-Connect
 - Drive is the source of truth — don't propose Postgres mirrors of opp content
 - Visualization view is refresh-to-update, not live-pushed
 - Plugin-driven dynamic skill registry — adding a skill is a one-file edit in `../ace`, not in this repo
-- Per-user CLI credentials are explicitly future work (`docs/plans/2026-04-18-per-user-cli-credentials.md`) — relevant to "web-only user runs their own Claude" story
 - The team uses tags (free-form) on `OppWorkspace` to group sibling opps; multi-run was deliberately removed
 - For first-impression / new-user-polish work, prefer ONE bundled PR over per-finding splits (validated 2026-04-28-user-value)

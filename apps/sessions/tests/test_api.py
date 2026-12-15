@@ -613,14 +613,14 @@ def test_resume_interrupted_relaunches_ace_runs(owner_client, monkeypatch):
     _make_interrupted(workspace, user)
     spawned = []
     monkeypatch.setattr(
-        "apps.sessions.turn_driver.start_turn_subprocess", lambda mid: spawned.append(mid)
+        "apps.canopy.run_dispatch.start_turn", lambda mid, actor=None: spawned.append(mid)
     )
     resp = client.post(f"/api/w/{workspace.slug}/sessions/resume-interrupted")
     assert resp.status_code == 200
     body = resp.json()
     assert body["count"] == 1
     assert body["resumed"][0]["opp_run_id"] == "20260604-1551"
-    assert len(spawned) == 1  # driver actually re-spawned
+    assert len(spawned) == 1  # the run was handed to canopy again
 
 
 @pytest.mark.django_db
@@ -638,7 +638,7 @@ def test_resume_interrupted_skips_non_opp_sessions(owner_client, monkeypatch):
     Message.objects.create(
         session=s, turn_index=1, role="assistant", status="streaming", content={}
     )
-    monkeypatch.setattr("apps.sessions.turn_driver.start_turn_subprocess", lambda mid: None)
+    monkeypatch.setattr("apps.canopy.run_dispatch.start_turn", lambda mid, actor=None: None)
     resp = client.post(f"/api/w/{workspace.slug}/sessions/resume-interrupted")
     assert resp.json()["count"] == 0
 
@@ -648,7 +648,7 @@ def test_resume_run_422_for_non_opp_session(member_client, monkeypatch):
     from apps.sessions.models import Session
     client, workspace, user = member_client
     s = Session.create_with_owner(owner=user, workspace=workspace, source="web")
-    monkeypatch.setattr("apps.sessions.turn_driver.start_turn_subprocess", lambda mid: None)
+    monkeypatch.setattr("apps.canopy.run_dispatch.start_turn", lambda mid, actor=None: None)
     resp = client.post(f"/api/w/{workspace.slug}/sessions/{s.slug}/resume")
     assert resp.status_code == 422
 
@@ -668,16 +668,9 @@ def test_resume_run_routes_through_the_canopy_dispatch_seam(member_client, monke
     monkeypatch.setattr(
         "apps.canopy.run_dispatch.start_turn", lambda mid, actor=None: called.append(mid),
     )
-    # Belt and braces: a regression to calling the subprocess directly would
-    # otherwise spawn a REAL detached `manage.py drive_turn` in CI.
-    spawned = []
-    monkeypatch.setattr(
-        "apps.sessions.turn_driver.start_turn_subprocess", lambda mid: spawned.append(mid)
-    )
     resp = client.post(f"/api/w/{workspace.slug}/sessions/{s.slug}/resume")
     assert resp.status_code == 202
     assert called == [resp.json()["assistant_message_id"]]
-    assert spawned == []  # the route went through the seam, not around it
 
 
 @pytest.mark.django_db
@@ -708,7 +701,7 @@ def test_resume_interrupted_relaunches_graceful_cancel(owner_client, monkeypatch
     )
     spawned = []
     monkeypatch.setattr(
-        "apps.sessions.turn_driver.start_turn_subprocess", lambda mid: spawned.append(mid)
+        "apps.canopy.run_dispatch.start_turn", lambda mid, actor=None: spawned.append(mid)
     )
     resp = client.post(f"/api/w/{workspace.slug}/sessions/resume-interrupted")
     assert resp.status_code == 200

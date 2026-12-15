@@ -134,10 +134,9 @@ elif [ ! -f "$ACE_ENV_TPL" ]; then
     echo "[entrypoint] No .env.tpl found at $ACE_ENV_TPL — skipping op inject. Did the ACE plugin clone succeed?"
 fi
 
-# No Nova credential is registered here: ace-web holds none, so on the
-# legacy in-container `claude -p` path Nova is unauthenticated. Runs
-# belong on canopy runners (CANOPY_RUN_EXECUTION), which reach Nova with
-# ACE's own vault key.
+# No Nova or Claude credential is registered here: ace-web holds none and
+# runs no Claude process. Runs execute on canopy runners
+# (CANOPY_RUN_EXECUTION), which reach Nova with ACE's own vault key.
 
 # Would DB sslmode=verify-full work? For the web server only: one extra connection and one
 # `DB_TLS_PROBE alias=... ok=...` line in CloudWatch. Backgrounded and `|| true`, so it never

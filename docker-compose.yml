@@ -68,10 +68,6 @@ services:
       # Dev-only test-login endpoint (POST /auth/test-login/) for scripted
       # smoke tests + Playwright. Requires DEBUG=True (already set above).
       ACE_ALLOW_TEST_LOGIN: ${ACE_ALLOW_TEST_LOGIN:-false}
-      # Fake CLI backend so chat works without a real Claude subscription
-      # locally. Flip to False in .env to talk to a real Claude (requires
-      # CLI auth shipped to the container — see ace-web:create-cli-credentials).
-      ACE_USE_FAKE_CLI_BACKEND: ${ACE_USE_FAKE_CLI_BACKEND:-True}
       # ElevenLabs TTS for /api/w/<ws>/videos/.../edit → npm run render.
       # Without this the render runs silent; voiceover comes back missing.
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}

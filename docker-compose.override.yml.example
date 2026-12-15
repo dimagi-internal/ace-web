@@ -19,10 +19,8 @@
 # `@functools.cache` on `apps/system/reader.load_system_overview`).
 #
 # Tradeoff: the host checkout's `node_modules/` (or lack thereof)
-# overlays the image's vendored deps — fine when running with
-# ACE_USE_FAKE_CLI_BACKEND=True (default in dev) since no MCP server
-# is spawned. If you need to talk to real MCP servers locally, also
-# `npm install` inside the host plugin dir.
+# overlays the image's vendored deps — fine, since ace-web spawns no MCP
+# server itself (runs execute on canopy).
 
 services:
   app:

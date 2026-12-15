@@ -262,37 +262,6 @@ def test_run_plugin_refresh_missing_script(monkeypatch, tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# POST /system/cli-diag (admin/staff only)
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_cli_diag_non_admin_403(auth_client, monkeypatch):
-    resp = auth_client.post("/api/system/cli-diag")
-    assert resp.status_code == 403
-
-
-@pytest.mark.django_db
-def test_cli_diag_admin_200(db, client, monkeypatch):
-    admin = User.objects.create_user(email="admin@dimagi-ai.com")
-    client.force_login(admin)
-    monkeypatch.setattr(
-        "apps.system.api.run_cli_diag",
-        lambda user, prompt=None, timeout_seconds=30.0: {
-            "elapsed_seconds": 1.0,
-            "returncode": 0,
-            "stream_event_count": 3,
-            "stderr_tail": "",
-            "init_summary": None,
-            "tool_uses": [],
-        },
-    )
-    resp = client.post("/api/system/cli-diag")
-    assert resp.status_code == 200
-    assert resp.json()["returncode"] == 0
-
-
-# ---------------------------------------------------------------------------
 # Invited outside reviewers (invite-only login) are signed in but not Dimagi.
 # ---------------------------------------------------------------------------
 

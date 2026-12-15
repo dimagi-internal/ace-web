@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from apps.auth.schemas import (
-    CliAuthUploadOut,
     DevLoginIn,
     MeOut,
 )
@@ -27,17 +26,6 @@ def test_me_out_with_workspaces():
     d = me.model_dump()
     assert d["workspaces"][0]["slug"] == "dimagi-team"
     assert d["is_staff"] is True
-
-
-def test_cli_auth_upload_out():
-    out = CliAuthUploadOut(
-        stored=True,
-        authenticated=True,
-        token_prefix="sk-ant-oat01-abc",
-        scope="user",
-    )
-    assert out.scope == "user"
-    assert out.stored is True
 
 
 def test_dev_login_in_defaults():

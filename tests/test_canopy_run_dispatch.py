@@ -147,30 +147,32 @@ def test_a_null_turn_id_from_canopy_is_a_dispatch_failure():
 
 
 @override_settings(**CONFIGURED_BUT_UNFLAGGED)
-def test_start_turn_spawns_the_subprocess_when_disabled():
+def test_start_turn_fails_the_run_clearly_when_disabled():
+    """ace-web no longer runs Claude itself, so with the flag off the run has
+    nowhere to go: it is marked failed with the reason, never left pending."""
     session, assistant = _run()
     assert settings.CANOPY_BASE_URL and settings.CANOPY_SIGNING_KEY  # flag is the only guard
-    with mock.patch("apps.sessions.turn_driver.start_turn_subprocess") as spawn:
-        run_dispatch.start_turn(assistant.id)
-    spawn.assert_called_once_with(assistant.id)
+    run_dispatch.start_turn(assistant.id)
+    assistant.refresh_from_db()
+    assert assistant.status == "error"
+    assert assistant.error_detail == f"canopy-dispatch: {run_dispatch.RUN_EXECUTION_OFF}"
+    assert not assistant.error_detail.startswith("cancelled")  # not re-resumed after deploys
 
 
 @override_settings(**ON)
-def test_start_turn_dispatches_to_canopy_and_never_spawns_when_enabled():
+def test_start_turn_dispatches_to_canopy_when_enabled():
     session, assistant = _run()
     ex, create, send, stop = _patched()
-    with mock.patch("apps.sessions.turn_driver.start_turn_subprocess") as spawn:
-        with ex, create, send, stop:
-            run_dispatch.start_turn(assistant.id)
-    spawn.assert_not_called()
+    with ex, create, send, stop:
+        run_dispatch.start_turn(assistant.id)
     assistant.refresh_from_db()
     assert assistant.canopy_turn_id == "turn-9"
 
 
 @override_settings(**CONFIGURED_BUT_UNFLAGGED)
 def test_start_turn_makes_no_outbound_canopy_call_when_disabled():
-    """The flag-off path must be byte-for-byte the old behaviour: spawn, and
-    touch canopy not at all. Any outbound call would blow up here.
+    """The flag-off path touches canopy not at all. Any outbound call would
+    blow up here.
 
     Wired to canopy (base URL + credential set, as in production) with the flag
     at its settings default, so a flipped default reaches the network and fails.
@@ -181,14 +183,11 @@ def test_start_turn_makes_no_outbound_canopy_call_when_disabled():
         "apps.canopy.client.urllib.request.urlopen",
         side_effect=AssertionError("canopy must not be called with the flag off"),
     ):
-        with mock.patch("apps.sessions.turn_driver.start_turn_subprocess") as spawn:
-            run_dispatch.start_turn(assistant.id)
-    spawn.assert_called_once_with(assistant.id)
+        run_dispatch.start_turn(assistant.id)
     session.refresh_from_db()
     assistant.refresh_from_db()
     assert session.canopy_session_id == ""
     assert assistant.canopy_turn_id == ""
-    assert assistant.status == "pending"
 
 
 @override_settings(**ON)

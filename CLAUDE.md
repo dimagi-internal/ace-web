@@ -25,17 +25,13 @@ public run summary, and the videos app.
 - **Archive**: `docs/archive/` — learnings/plans/specs for code that no longer
   exists (retired chat stream, `{data, error}` envelope, …). Not guidance;
   `docs/archive/README.md` says why each was archived.
-- **Architecture docs**: `docs/architecture/cli-credentials.md` (per-user
-  `UserCredential` blobs, shipped PR #117, with the global `SystemConfig` row as
-  fallback), `docs/architecture/mcp-surface.md`,
+- **Architecture docs**: `docs/architecture/mcp-surface.md`,
   `docs/architecture/workspace-activity.md`
 - **QA**: `docs/qa/e2e-probe.md` — re-runnable Playwright probe of every UI
   surface; lives at `scripts/qa/labs_probe.py`. Run it after every deploy.
 - **Deploy runbook**: `docs/deploy.md`
 - **Pattern source** for new backend code: `../canopy-web/` (sibling repo)
 - **Project Claude helpers**: `.claude/skills/ace-web/` and `.claude/commands/ace-web/`
-  (notably `ace-web:create-cli-credentials` to ship local Claude CLI auth up to a
-  deployed instance)
 
 The broader ACE plugin (CRISPR-Connect orchestration) lives in `../ace/`. ace-web is
 a separate module — its design spec lives here, not there. This repo is consumed as
@@ -43,13 +39,10 @@ a git submodule from `ace`, but day-to-day work happens here.
 
 ## Vendored Claude plugins
 
-The Docker image bundles two Claude plugins at build time so `claude -p` subprocesses
-spawned by `CLIBackend` have ACE skills, slash commands, and MCP servers available.
-**In prod those subprocesses are the fallback path, not the main one:** with
-`CANOPY_RUN_EXECUTION=true` (set in `deploy/aws/ace-web.cfn.yaml` since 2026-07-28)
-programmatic runs execute on canopy's cloud runner — see "Programmatic runs execute
-on canopy" below. The baked plugin still feeds the System Overview tab and the
-flag-off / local path.
+The Docker image bundles two Claude plugins at build time. **ace-web does not run
+Claude itself and stores no one's Claude login:** runs execute on canopy's cloud
+runner — see "Programmatic runs execute on canopy" below. The baked plugin feeds
+the System Overview tab.
 
 - **ACE plugin** at `/app/vendor/ace`. The System Overview tab (`apps/system/`)
   reads skill/agent/manifest metadata from `ACE_PLUGIN_PATH`. The plugin is also
@@ -498,11 +491,9 @@ that is reconstructible from Drive via `videos_sync_library --direction=import`.
   view, `SessionStructurePage` → `StructureTab`) is a **different, still-live
   route** that survived unchanged. `apps/sessions` itself is **not** a
   "legacy chat app" you can delete wholesale, though: `Session`/`Message`/
-  `SessionParticipant`/`IngestUpload` and `turn_driver.py` (+ the CLI/API
-  backend selection machinery in `apps/common`) are live production
+  `SessionParticipant`/`IngestUpload` are live production
   infrastructure for **programmatic** ACE runs — the MCP-exposed
-  `apps.opps.api::seeded_run`, the `drive_turn` management command,
-  the post-deploy `resume-interrupted` self-heal, and
+  `apps.opps.api::seeded_run`, the post-deploy `resume-interrupted` self-heal, and
   `apps.ingest`/`apps.activity` all depend on them regardless of
   whether any human is chatting interactively. See
   `apps/sessions/models.py`'s module docstring and the chat-retirement PR's
@@ -513,11 +504,10 @@ that is reconstructible from Drive via `videos_sync_library --direction=import`.
   `CANOPY_RUN_EXECUTION` on (it is `true` in `deploy/aws/ace-web.cfn.yaml` since
   2026-07-28) it enqueues a **session-targeted** canopy Turn (never agent-
   targeted — `one_executing_turn_per_agent` would serialize every ACE run in the
-  fleet) that canopy's cloud runner executes; off, it falls back to
-  `turn_driver.start_turn_subprocess` (local `claude -p` via `CLIBackend`; Nova
-  is unauthenticated there, so runs belong on canopy runners).
-  Monkeypatch `apps.sessions.turn_driver.start_turn_subprocess`, not
-  `run_dispatch`, in tests. Plan: `docs/plans/2026-07-26-run-convergence-ace-side.md`.
+  fleet) that canopy's cloud runner executes; off, the run is marked failed with
+  that reason, since ace-web has no in-container runner (removed with the stored
+  Claude logins). Monkeypatch `apps.canopy.run_dispatch.start_turn` in tests.
+  Plan: `docs/plans/2026-07-26-run-convergence-ace-side.md`.
   **Who a turn runs as:** the run's owner by default (its first turn; the
   post-deploy sweep, which nobody clicked). A turn a PERSON causes passes
   `start_turn(..., actor=request.user)` — today `POST /sessions/{slug}/resume`,

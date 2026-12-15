@@ -3,7 +3,6 @@ import { Navigate, createBrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { PublicLayout } from "./components/PublicLayout";
 import { WorkspaceAccessGate } from "./components/workspaces/WorkspaceAccessGate";
-import { AuthCliPage } from "./pages/AuthCliPage";
 import { CanopyChatRoutePage } from "./pages/ChatPage";
 import { ChatRedirectPage, LegacyChatSlugRedirect } from "./pages/ChatRedirectPage";
 import InviteAcceptPage from "./pages/InviteAcceptPage";
@@ -115,7 +114,6 @@ export const router = createBrowserRouter(
         { path: "invite/:token", element: <InviteAcceptPage /> },
         { path: "settings", element: <SettingsPage /> },
         { path: "system", element: <SystemPage /> },
-        { path: "auth/cli", element: <AuthCliPage /> },
 
         // Legacy redirects: bare /opps, /sessions, /chat — resolve to the
         // user's first workspace (or /welcome if none). Deep links with

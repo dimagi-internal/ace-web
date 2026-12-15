@@ -4,8 +4,6 @@ Only the JSON-returning auth endpoints get schemas here.  Browser-redirect
 endpoints (Connect OAuth initiate/callback) stay as plain Django views and have no Pydantic schemas.
 
 **Endpoints covered:**
-- ``GET  /api/auth/cli/status``     → ``CliAuthStatusOut``
-- ``POST /api/auth/cli/upload``     → ``CliAuthUploadOut``
 - ``GET  /api/auth/me``             → ``MeOut``  (v2 endpoint)
 - ``POST /auth/test-login/``        → ``TestLoginIn``  (dev-only)
 
@@ -13,8 +11,6 @@ endpoints (Connect OAuth initiate/callback) stay as plain Django views and have 
 workspace list embedded in ``MeOut``.
 """
 from __future__ import annotations
-
-from pydantic import ConfigDict
 
 from apps.common.schemas import StrictModel, WorkspaceRefOut
 
@@ -34,52 +30,6 @@ class MeOut(StrictModel):
     display_name: str
     is_staff: bool = False
     workspaces: list[WorkspaceRefOut] = []
-
-
-# ── CLI credential upload ─────────────────────────────────────────────────────
-
-
-class CliAuthStatusOut(StrictModel):
-    """GET /api/auth/cli/status — is the stored credential live?
-
-    ``authenticated`` reflects whatever backend the chat path will pick
-    (user blob first, then global).  ``user.has_blob`` / ``global.has_blob``
-    indicate which scopes have a stored credential.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-        from_attributes=True,
-        str_strip_whitespace=True,
-        populate_by_name=True,
-    )
-
-    authenticated: bool
-    user: dict  # {has_blob: bool, token_prefix: str | None}
-    global_: dict  # {has_blob: bool} — field rename: "global" is a keyword
-
-
-class CliAuthUploadOut(StrictModel):
-    """POST /api/auth/cli/upload — credential blob accepted response."""
-
-    stored: bool
-    authenticated: bool
-    token_prefix: str
-    scope: str  # "user" | "global"
-
-
-class CliAuthPromoteOut(StrictModel):
-    """POST /api/auth/cli/promote — promote user blob to global scope."""
-
-    promoted: bool
-    authenticated: bool
-    token_prefix: str | None = None
-
-
-class CliAuthExpectedShapeOut(StrictModel):
-    """GET /api/auth/cli/expected-shape — schema introspection (public)."""
-
-    shape: dict
 
 
 # ── Dev-only test login ───────────────────────────────────────────────────────

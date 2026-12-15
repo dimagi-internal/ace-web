@@ -113,9 +113,9 @@ on every backend image build so deploys always pick up `main`.
 
 ### Trying it out — no credentials needed
 
-The dev container ships with two escape hatches enabled
-(`ACE_ALLOW_TEST_LOGIN=True`, `ACE_USE_FAKE_CLI_BACKEND=True` — both
-set automatically by `config/settings/development.py`):
+The dev container ships with a test-login escape hatch enabled
+(`ACE_ALLOW_TEST_LOGIN=True`, set automatically by
+`config/settings/development.py`):
 
 1. On the sign-in page, use the **"Sign in as test user"** form at the
    bottom — type any email, get logged in. No Connect OAuth
@@ -127,16 +127,14 @@ set automatically by `config/settings/development.py`):
    checkout running plus a `CANOPY_SIGNING_KEY` (see `CLAUDE.md`'s
    "Chat is canopy-hosted, full stop" section) — without one,
    `GET /api/canopy/status` reports `enabled: false` and the chat surfaces
-   show "chat is unreachable" rather than a dead page. `FakeCLIBackend`
-   instead governs the **programmatic** run path (`seeded_run`,
-   `drive_turn`), which still runs through `apps/common/CLIBackend`.
+   show "chat is unreachable" rather than a dead page. ACE runs execute on
+   canopy too: with run execution off, starting one marks it failed.
 
 That's enough to click around and understand the surface area. To use
 ACE for real, configure Connect OAuth (`CONNECT_OAUTH_CLIENT_ID`
 + `CONNECT_OAUTH_CLIENT_SECRET` in `.env`), point a workspace at a real
-Drive folder shared with the service account, wire up the canopy
-credential for chat, and upload claude CLI credentials via
-`/ace-web:create-cli-credentials` for programmatic runs.
+Drive folder shared with the service account, and wire up the canopy
+credential for chat and runs.
 
 ## Stack
 
@@ -150,12 +148,9 @@ credential for chat, and upload claude CLI credentials via
   `SessionConsumer` (chat) was retired along with ace-web's own chat UI.
 - **Drive access**: shared Google service account, key in AWS Secrets
   Manager (`ACE_DRIVE_SA_KEY_JSON`)
-- **Claude**: interactive chat executes on canopy-web's runner fleet, not
-  in this repo. `apps/common/CLIBackend` (local Claude CLI subprocess,
-  subscription credential blob in `SystemConfig`) still backs
-  **programmatic** ACE runs (`seeded_run`, `drive_turn`), with a
-  canopy-harness dispatch path (`apps/canopy/run_dispatch.py`) migrating
-  those too, gated behind `CANOPY_RUN_EXECUTION` (off by default).
+- **Claude**: chat and ACE runs execute on canopy-web's runner fleet, not
+  in this repo (`apps/canopy/run_dispatch.py`, `CANOPY_RUN_EXECUTION`).
+  ace-web runs no Claude process and stores no one's Claude login.
 
 ## Deploy
 

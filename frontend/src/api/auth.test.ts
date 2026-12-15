@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * `src/api/auth.ts` had NO tests, and its calls read the response body
  * a second time — `await response.json()` after `apiClient` had already consumed
  * it to build `data`. That throws "body stream already read" every single time,
- * so `promoteCliAuthToGlobal` and `getCurrentUser`'s fallback
- * were dead on arrival in production. Nothing noticed, because nothing here ran.
+ * so `getCurrentUser`'s fallback
+ * was dead on arrival in production. Nothing noticed, because nothing here ran.
  *
  * The mock therefore models what openapi-fetch ACTUALLY returns — `{data, error,
  * response}` with the body SPENT. A `json()` that throws is the whole point: it
@@ -14,12 +14,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const getMock = vi.fn();
-const postMock = vi.fn();
 
 vi.mock("./apiClient", () => ({
   apiClient: {
     GET: (...args: unknown[]) => getMock(...args),
-    POST: (...args: unknown[]) => postMock(...args),
   },
 }));
 
@@ -36,30 +34,11 @@ const ok = (data: unknown) => ({
   response: { ok: true, status: 200, json: spent() },
 });
 
-const failed = (status = 500) => ({
-  data: undefined,
-  error: { detail: "boom" },
-  response: { ok: false, status, json: spent() },
-});
-
 beforeEach(() => {
   getMock.mockReset();
-  postMock.mockReset();
 });
 
 describe("auth.ts against a real openapi-fetch response shape", () => {
-  it("promoteCliAuthToGlobal uses the parsed body, not a second read", async () => {
-    postMock.mockResolvedValueOnce(ok({ promoted: true, scope: "global" }));
-    const { promoteCliAuthToGlobal } = await import("./auth");
-    await expect(promoteCliAuthToGlobal()).resolves.toMatchObject({ promoted: true });
-  });
-
-  it("promoteCliAuthToGlobal reports the status when the call fails", async () => {
-    postMock.mockResolvedValueOnce(failed(503));
-    const { promoteCliAuthToGlobal } = await import("./auth");
-    await expect(promoteCliAuthToGlobal()).rejects.toThrow(/503/);
-  });
-
   it("getCurrentUser maps the parsed body", async () => {
     getMock.mockResolvedValueOnce(
       ok({ id: 7, email: "ace@dimagi-ai.com", display_name: "ACE" }),

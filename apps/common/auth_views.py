@@ -1,11 +1,6 @@
-"""CLI credential access helpers.
+"""Who may make instance-wide changes: staff and ACE automation accounts.
 
-The DRF-decorated endpoint functions that previously lived here were removed
-in the Phase 5 API modernisation.  All traffic now flows through the Ninja v2
-router (``apps/auth/api.py``).
-
-This module retains ``_can_write_global`` because it is imported by
-``apps/auth/api.py`` for the CLI credential upload / promote endpoints.
+Used by ``apps/api/deps.py``.
 """
 from __future__ import annotations
 
