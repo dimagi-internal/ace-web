@@ -2,7 +2,7 @@
 
 **Date**: 2026-05-02
 **Context**: Wiring the ACE plugin's MCP servers (ace-gdrive, ace-ocs, ace-connect, ace-mobile) so `claude -p` subprocesses spawned by `CLIBackend` can call `mcp__plugin_ace_*` tools. Spans ace PR #73 (`.env.tpl` op-inject fix) and ace-web PR #186 (global `tsx`).
-**Status**: Active — read this before touching `Dockerfile`, `docker-entrypoint.sh`, the ACE plugin's `.env.tpl`, or any new plugin that ships stdio MCP servers via `npx`.
+**Status**: Historical. The container no longer runs Claude or the plugin's MCP servers, and no longer runs `op inject`; kept for anyone wiring stdio MCPs into a container again.
 
 ## Problem
 

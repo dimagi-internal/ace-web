@@ -103,16 +103,13 @@ Resources:
         # deploy. 5s (canopy-web's value) lets in-flight HTTP requests land.
         - Key: deregistration_delay.timeout_seconds
           Value: "5"
-        # LOAD-BEARING, not a preference: pins each browser to one ECS task via
-        # the AWSALB cookie so a Session's long-lived `claude` subprocess pool is
-        # reused across turns. Without it a 2-task service re-rolls task affinity
-        # on every WebSocket (~50% reuse).
+        # Off: it pinned browsers to one task for the in-container `claude`
+        # process pool, which is gone (runs execute on canopy). Live updates go
+        # through the Redis channel layer, so any task can serve any browser.
+        # Stated as "false" rather than deleted: CloudFormation leaves an
+        # attribute that disappears from the template at its last value.
         - Key: stickiness.enabled
-          Value: "true"
-        - Key: stickiness.type
-          Value: lb_cookie
-        - Key: stickiness.lb_cookie.duration_seconds
-          Value: "3600"
+          Value: "false"
 
   ListenerRule:
     Type: AWS::ElasticLoadBalancingV2::ListenerRule
@@ -209,12 +206,6 @@ Resources:
               Value: "dimagi.com,dimagi-ai.com,dimagi-associate.com"
             - Name: ACE_WEB_BASE_URL
               Value: "https://labs.connect.dimagi.com/ace"
-            # The 1Password vault ACE's .env.tpl reads (`op://${AGENT_VAULT}/…`
-            # since ace@7e683db6). canopy-web records it as ACE's op_vault; the
-            # entrypoint's `op inject` fails without it (#917). It must match
-            # what OP_SERVICE_ACCOUNT_TOKEN can see.
-            - Name: AGENT_VAULT
-              Value: "Agent-Ace"
             - Name: AWS_REGION
               Value: "us-east-1"
             # Simulation captures (apps/opps/simulation_store.py): the labs media
@@ -324,8 +315,6 @@ Resources:
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:canopy-web/google-oauth-client-id-19kNtL"
             - Name: GOOGLE_OAUTH_CLIENT_SECRET
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:canopy-web/google-oauth-client-secret-Gqi4wn"
-            - Name: OP_SERVICE_ACCOUNT_TOKEN
-              ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-op-service-account-token-aW4N8Y"
             - Name: REDIS_URL
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-redis-url-H4HN9I"
           LogConfiguration:
@@ -379,8 +368,8 @@ Resources:
       # to ignore failing ALB checks on a young task; it never delays admitting
       # a healthy one, so it costs a deploy nothing. And ace-web starts slower
       # than canopy-web: the image pull alone was ~80s on 2026-10-13, then the
-      # entrypoint refreshes the ACE plugin and runs `op inject` before the api
-      # boots. A shorter grace buys no speed and risks killing a slow start.
+      # entrypoint refreshes the ACE plugin before the api boots. A shorter
+      # grace buys no speed and risks killing a slow start.
       HealthCheckGracePeriodSeconds: 120
       DeploymentConfiguration:
         MinimumHealthyPercent: 100
