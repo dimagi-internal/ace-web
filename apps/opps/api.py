@@ -2353,17 +2353,31 @@ def library_programs_url() -> str:
     return f"{base}/w/{settings.CANOPY_WORKSPACE}/apps/{LIBRARY_APP_KEY}/programs" if base else ""
 
 
+def library_program_label(name: str | None, version: str | None) -> str | None:
+    """``"Smallholder Seasonal v0.7"``; None when the name is not known."""
+    name = (name or "").strip()
+    if not name:
+        return None
+    return " ".join(p for p in (name, (version or "").strip()) if p)
+
+
 def library_program_payload(workspace, slug: str, user) -> dict:
     from django.conf import settings
 
     from apps.opps.models import OppWorkspace
 
     row = OppWorkspace.objects.filter(workspace=workspace, slug=slug).only(
-        "library_program_id").first()
+        "library_program_id", "library_program_name", "library_program_version").first()
     base = _canopy_browser_base()
     ws = settings.CANOPY_WORKSPACE
+    linked = bool(row and row.library_program_id)
+    name = (row.library_program_name or None) if linked else None
+    version = (row.library_program_version or None) if linked else None
     return {
         "library_program_id": (row.library_program_id or None) if row else None,
+        "library_program_name": name,
+        "library_program_version": version,
+        "library_program_label": library_program_label(name, version),
         "canopy_base_url": base,
         "canopy_app": settings.CANOPY_APP_NAME,
         "canopy_workspace": ws,
@@ -2406,8 +2420,16 @@ def put_library_program(
         defaults={"display_name": slug, "created_by": request.user,
                   "tenancy": dict(workspace.default_tenancy or {})},
     )
-    row.library_program_id = (body.library_program_id or "").strip() or None
-    row.save(update_fields=["library_program_id", "updated_at"])
+    new_id = (body.library_program_id or "").strip() or None
+    fields = ["library_program_id", "updated_at"]
+    if new_id != row.library_program_id:
+        # The stored name belongs to the old program; the next start-run (or
+        # build read) names the new one.
+        row.library_program_name = None
+        row.library_program_version = None
+        fields += ["library_program_name", "library_program_version"]
+    row.library_program_id = new_id
+    row.save(update_fields=fields)
     payload = LibraryProgramOut.model_validate(
         library_program_payload(workspace, slug, request.user)).model_dump(mode="json")
     return JsonResponse(payload)
@@ -2438,11 +2460,16 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
     row = OppWorkspace.objects.filter(workspace=workspace, slug=slug).first()
     linked = (row.library_program_id or "") if row else ""
     if linked and linked != body.program_id:
+        linked_label = library_program_label(
+            row.library_program_name, row.library_program_version)
+        asked_label = library_program_label(body.program_name, body.program_version)
         raise LibraryRunError(
             409,
-            f"This opp is linked to library program {linked}, but the page asked to "
-            f"run program {body.program_id}. Open the opp's own program, or change "
-            "the link on the Program design tab.",
+            f"This opp is linked to the library program "
+            f"{f'{linked_label} ({linked})' if linked_label else linked}, but the page "
+            f"asked to run "
+            f"{f'{asked_label} ({body.program_id})' if asked_label else body.program_id}. "
+            "Open the opp's own program, or change the link on the Program design tab.",
             "library_program_mismatch",
         )
 
@@ -2469,15 +2496,30 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
         today=timezone.localdate(),
     )
 
+    # The page names the program it runs: keep that name with the link so the
+    # tab shows it without asking canopy. An empty name keeps what is stored.
+    name = (body.program_name or "").strip()
+    version = (body.program_version or "").strip()
     if row is None:
         row = OppWorkspace.objects.create(
             workspace=workspace, slug=slug, display_name=slug, created_by=user,
             tenancy=dict(workspace.default_tenancy or {}),
             library_program_id=body.program_id,
+            library_program_name=name or None,
+            library_program_version=(version or None) if name else None,
         )
-    elif not linked:
-        row.library_program_id = body.program_id
-        row.save(update_fields=["library_program_id", "updated_at"])
+    else:
+        fields = []
+        if not linked:
+            row.library_program_id = body.program_id
+            fields.append("library_program_id")
+        if name and (name, version) != (row.library_program_name or "",
+                                        row.library_program_version or ""):
+            row.library_program_name = name
+            row.library_program_version = version or None
+            fields += ["library_program_name", "library_program_version"]
+        if fields:
+            row.save(update_fields=[*fields, "updated_at"])
 
     # The opp's program files just changed: the Built-from view re-lists.
     from django.core.cache import cache
@@ -2647,7 +2689,35 @@ def load_library_build(workspace, slug: str, run_id: str | None) -> dict:
             return lb.not_found(run_id, f"The program file {chosen.name} could not be read.")
         cache.set(summary_key, summary, timeout=LIBRARY_BUILD_SUMMARY_TTL)
 
+    if not run_id:
+        remember_library_program_name(workspace, slug, summary.get("program") or {})
     return lb.build_payload(chosen, summary, run_id=run_id, library_url=library_programs_url())
+
+
+def remember_library_program_name(workspace, slug: str, program: dict) -> None:
+    """Backfill the linked program's name from the current build's program
+    file (rows linked before ace-web kept the name). Only when the file is
+    the linked program's and the row has no name yet; never raises."""
+    from django.db.models import Q
+
+    from apps.opps.models import OppWorkspace
+
+    key = str(program.get("key") or "")
+    name = str(program.get("name") or "").strip()
+    if not key or not name:
+        return
+    try:
+        OppWorkspace.objects.filter(
+            workspace=workspace, slug=slug, library_program_id=key,
+        ).filter(
+            Q(library_program_name__isnull=True) | Q(library_program_name=""),
+        ).update(
+            library_program_name=name,
+            library_program_version=str(program.get("version") or "").strip() or None,
+        )
+    except Exception:  # noqa: BLE001 — a display nicety; the build view must not fail
+        log.warning("library-build: could not remember program name for %s", slug,
+                    exc_info=True)
 
 
 @router.get(

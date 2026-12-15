@@ -11,7 +11,14 @@ import { apiClient } from "./apiClient";
 /** `LibraryProgramOut` (apps/opps/schemas.py). The routes return a
  *  JsonResponse, so the schema is not in the generated OpenAPI types. */
 export interface LibraryProgram {
+  /** The program's key in the library (e.g. `smallholder-seasonal-v07`). */
   library_program_id: string | null;
+  /** The program's name and version as the library names them; null until
+   *  a start-run (or a read of the current build) has told ace-web. */
+  library_program_name?: string | null;
+  library_program_version?: string | null;
+  /** `"<name> <version>"`, or null when the name is not known yet. */
+  library_program_label?: string | null;
   canopy_base_url: string;
   canopy_app: string;
   canopy_workspace: string;

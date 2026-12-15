@@ -189,4 +189,46 @@ describe("ProgramDesignTab", () => {
     expect(strip.textContent).toMatch(/Smallholder Seasonal v0\.7 · library 2\.2\.1 · 14 Dec/);
     expect(getLibraryBuildCached).toHaveBeenCalledWith("ws1", "opp-1", null);
   });
+
+  it("names the linked program by its name and version, keeping the key as a detail", async () => {
+    getLibraryProgram.mockResolvedValue({
+      ...LINK, library_program_id: "smallholder-seasonal-v07",
+      library_program_name: "Smallholder Seasonal", library_program_version: "v0.7",
+      library_program_label: "Smallholder Seasonal v0.7",
+    });
+    loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
+    renderTab();
+    const linked = await screen.findByTestId("linked-program");
+    expect(linked.textContent).toBe("Library program Smallholder Seasonal v0.7");
+    expect(linked.textContent).not.toMatch(/smallholder-seasonal-v07/);
+    expect(screen.getByTitle("Library key: smallholder-seasonal-v07")).toBeTruthy();
+  });
+
+  it("falls back to the latest build's name for an opp linked before names were kept", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "smallholder-seasonal-v07" });
+    loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
+    getLibraryBuildCached.mockResolvedValue({
+      found: true, superseded: false, generated_at: "2026-12-14T17:29:26Z",
+      library_program_url: "", file: null, library_version: "2.2.1",
+      program: {
+        key: "smallholder-seasonal-v07", name: "Smallholder Seasonal", version: "v0.7",
+        status: "draft",
+      },
+      phases: [], open_questions: [], counts: null,
+    });
+    renderTab();
+    await waitFor(() =>
+      expect(screen.getByTestId("linked-program").textContent).toBe(
+        "Library program Smallholder Seasonal v0.7",
+      ),
+    );
+  });
+
+  it("shows the key only when no name is known", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "rec-7" });
+    loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
+    renderTab();
+    const linked = await screen.findByTestId("linked-program");
+    expect(linked.textContent).toBe("Library program rec-7");
+  });
 });
