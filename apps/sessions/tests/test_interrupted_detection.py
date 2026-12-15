@@ -191,3 +191,34 @@ def test_resume_neutralizes_cancelled_turn_no_double_resume():
     res = resume_session_run(s)
     assert res is not None
     assert s.slug not in _slugs(Session.resumable_after_deploy())
+
+
+@pytest.mark.django_db
+def test_resume_keeps_the_runs_eval_setting():
+    """A resume continues the same run, so it keeps the run's eval setting: a run
+    started without --no-evals (a library build) is resumed without it, and a
+    seeded run started with it keeps it. Before, every resume appended
+    --no-evals and quietly turned evals off mid-run."""
+    from django.contrib.auth import get_user_model
+
+    from apps.sessions.api import resume_session_run
+    from apps.sessions.models import Message, Session
+
+    user = get_user_model().objects.create_user(email="evals@dimagi.com")
+    with_evals = Session.create_with_owner(
+        owner=user, title="t", opp_slug="opp", opp_run_id="20261214-1730",
+    )
+    Message.objects.create(session=with_evals, turn_index=0, role="user", status="complete",
+                           content={"text": "/ace:run ws/opp"}, plaintext="/ace:run ws/opp")
+    assert not resume_session_run(with_evals)["command"].endswith("--no-evals")
+
+    seeded = Session.create_with_owner(
+        owner=user, title="t", opp_slug="opp", opp_run_id="20261214-1731",
+    )
+    Message.objects.create(session=seeded, turn_index=0, role="user", status="complete",
+                           content={"text": "/ace:run opp/20261214-1731 --no-evals"},
+                           plaintext="/ace:run opp/20261214-1731 --no-evals")
+    first = resume_session_run(seeded)["command"]
+    assert first.endswith("--no-evals")
+    # ...and a later resume still reads the FIRST turn, not the resume it appended.
+    assert resume_session_run(seeded)["command"] == first

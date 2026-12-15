@@ -378,6 +378,28 @@ def interrupted_runs(
     return JsonResponse({"items": interrupted_runs_in_workspace(workspace)})
 
 
+def _run_skips_evals(session) -> bool:
+    """Whether the run this session drives was started without evals.
+
+    A resume continues the SAME run, so it keeps the run's eval setting. The
+    first ``/ace:run`` turn says it: a seeded run starts with ``--no-evals``,
+    a library build (``apps/opps/library_run.py``) without. Before this, every
+    resume appended ``--no-evals``, so one resume silently turned evals off for
+    the rest of a run that had them on (trickleup-povgrad/20261214-1730: Phase
+    3 closed ``partial-evals-skipped``). No ``/ace:run`` turn on record keeps
+    the old default, ``--no-evals``."""
+    from apps.sessions.models import Message
+
+    first = (
+        Message.objects.filter(session=session, role="user", plaintext__startswith="/ace:run")
+        .order_by("turn_index")
+        .first()
+    )
+    if first is None:
+        return True
+    return "--no-evals" in first.plaintext.split()
+
+
 def resume_session_run(session, *, sender=None, marker: dict | None = None) -> dict | None:
     """Re-launch an interrupted ACE opp run on its EXISTING session + run_id by
     appending a fresh ``/ace:run <slug>/<run_id>`` resume turn (the orchestrator
@@ -407,7 +429,9 @@ def resume_session_run(session, *, sender=None, marker: dict | None = None) -> d
     # be the one this run lives in.
     ws_slug = getattr(session.workspace, "slug", "") if session.workspace_id else ""
     path = f"{session.opp_slug}/{session.opp_run_id}"
-    command = f"/ace:run {ws_slug + '/' if ws_slug else ''}{path} --no-evals"
+    command = f"/ace:run {ws_slug + '/' if ws_slug else ''}{path}"
+    if _run_skips_evals(session):
+        command += " --no-evals"
     with transaction.atomic():
         # Retire the dead turn so the resume scope stops flagging it — BOTH kill
         # modes: a hard-killed turn left streaming/pending, AND a gracefully
