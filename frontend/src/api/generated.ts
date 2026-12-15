@@ -4607,27 +4607,12 @@ export interface components {
             readonly body_markdown: string;
         };
         /**
-         * EnvInjectOut
-         * @description Outcome of the container's ``op inject`` at boot (ace-web#636).
-         *
-         *     ``status`` is ``ok`` / ``failed`` / ``skipped`` / ``unknown`` (no status
-         *     file — local dev or a pre-upgrade task). ``error`` carries the op-inject
-         *     stderr excerpt when status is ``failed``.
-         */
-        readonly EnvInjectOut: {
-            /** Status */
-            readonly status: string;
-            /** Error */
-            readonly error?: string | null;
-        };
-        /**
          * VersionOut
          * @description Plugin version + remote comparison.
          *
          *     Returned by GET /api/system/version and embedded in SystemOverviewOut.
          *     ``update_available`` is null when the remote check failed (network error
-         *     or rate limit). ``env_inject`` is an operational health
-         *     block (ace-web#636) populated only on the standalone version endpoint.
+         *     or rate limit).
          */
         readonly VersionOut: {
             /** Plugin Found */
@@ -4643,14 +4628,13 @@ export interface components {
              * @default
              */
             readonly plugin_path: string;
-            readonly env_inject?: components["schemas"]["EnvInjectOut"] | null;
         };
         /**
          * RefreshPluginOut
          * @description Result of POST /api/system/refresh-plugin.
          *
          *     Re-runs ``scripts/refresh-ace-plugin.sh`` on the receiving task so a merged
-         *     ACE plugin fix reaches server-side runs without an image rebuild. The labs
+         *     ACE plugin change reaches the views that read it without an image rebuild. The labs
          *     ECS service runs a single task (``--desired-count 1``), so the receiving
          *     task IS the runner and polling ``GET /system/version`` for ``version_after``
          *     converges deterministically. A future multi-task service would need a
