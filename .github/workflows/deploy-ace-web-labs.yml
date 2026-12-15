@@ -288,9 +288,8 @@ jobs:
         # leaving their assistant turns stuck mid-stream. Now that the new
         # tasks are healthy, POST to the live service to relaunch every
         # interrupted run from run_state.yaml (detected via the stale
-        # driver_heartbeat beacon). Must hit the LIVE service over HTTP, not a
-        # one-off ECS task: the resume spawns a detached `drive_turn` child of
-        # the serving container, which a run-task container would kill on exit.
+        # driver_heartbeat beacon). It hits the LIVE service over HTTP, which
+        # hands each run back to canopy.
         #
         # Guarded so a deploy never fails on this: if the PAT/URL aren't
         # configured yet it logs a warning and moves on. To arm it, set:

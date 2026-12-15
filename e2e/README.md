@@ -56,8 +56,7 @@ Playwright's `webServer` config auto-launches uvicorn on
 - sets `FORCE_SCRIPT_NAME = "/ace"` so the hardcoded `base: "/ace/"`
   Vite build and `basename: "/ace"` React Router serve through a
   single uvicorn process
-- leaves `ACE_ALLOW_TEST_LOGIN=True` and
-  `ACE_USE_FAKE_CLI_BACKEND=True` from `development.py` enabled
+- leaves `ACE_ALLOW_TEST_LOGIN=True` from `development.py` enabled
 
 The ASGI entry point is `config.asgi_e2e:application`, which:
 
@@ -104,9 +103,7 @@ produces double-prefixed URLs like `/ace/ace/api/...`).
 
 ## Security
 
-The two dev-only backend hooks
-(`ACE_ALLOW_TEST_LOGIN` and `ACE_USE_FAKE_CLI_BACKEND`) are
-triple-gated:
+The dev-only backend hook (`ACE_ALLOW_TEST_LOGIN`) is triple-gated:
 
 1. Default `False` in `config/settings/base.py`.
 2. Only `True` in `config/settings/development.py` and

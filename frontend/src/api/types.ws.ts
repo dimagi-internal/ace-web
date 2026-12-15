@@ -173,21 +173,6 @@ export interface SharedMessage {
 }
 
 // ---------------------------------------------------------------------------
-// CLI auth shapes (v2 schema uses opaque dict for user/global sub-objects)
-// ---------------------------------------------------------------------------
-
-export interface CliAuthStatus {
-  authenticated: boolean;
-  user: { has_blob: boolean; token_prefix: string | null };
-  global: { has_blob: boolean };
-}
-
-export interface CliAuthPromoteResult {
-  promoted: boolean;
-  token_prefix: string;
-}
-
-// ---------------------------------------------------------------------------
 // Opp workbench types (v2 OppSnapshot endpoint has opaque response)
 // ---------------------------------------------------------------------------
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from apps.system.schemas import (
     AgentDetailOut,
-    CliDiagOut,
     McpServerOut,
     McpToolOut,
     SkillDetailOut,
@@ -58,19 +57,6 @@ def test_version_out_round_trip():
     )
     assert v.update_available is True
     assert v.plugin_version == "2.1.0"
-
-
-def test_cli_diag_out_extra_fields_allowed():
-    """CliDiagOut accepts extra keys from the subprocess diagnostic."""
-    diag = CliDiagOut(
-        elapsed_seconds=4.2,
-        returncode=0,
-        stream_event_count=12,
-        some_extra_field="should be allowed",  # type: ignore[call-arg]
-    )
-    assert diag.elapsed_seconds == 4.2
-    # extra fields preserved via extra="allow"
-    assert diag.model_extra.get("some_extra_field") == "should be allowed"  # type: ignore[union-attr]
 
 
 def test_mcp_server_out():

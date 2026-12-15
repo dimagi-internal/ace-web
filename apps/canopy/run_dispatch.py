@@ -1,9 +1,9 @@
-"""Enqueue an ACE run onto canopy's harness instead of spawning `claude -p`.
+"""Enqueue an ACE run onto canopy's harness: the only place a run executes.
 
-The drop-in replacement for `apps.sessions.turn_driver.start_turn_subprocess`
+ace-web does not run Claude itself and stores no one's Claude login. With run
+execution off, a run is marked failed with a clear reason instead of starting
 (spec: canopy-web docs/superpowers/specs/2026-07-26-run-execution-convergence-
-design.md, item 4). Same call shape — one assistant-Message id — so the three
-production call sites change by one line each.
+design.md, item 4).
 
 Turns target the canopy SESSION, never the agent. `one_executing_turn_per_agent`
 is a unique constraint on the agent for claimed/running turns, so `Turn(agent=ace)`
@@ -23,6 +23,12 @@ from django.utils import timezone
 from . import client
 
 log = logging.getLogger(__name__)
+
+
+RUN_EXECUTION_OFF = (
+    "run execution is off (CANOPY_RUN_EXECUTION with CANOPY_BASE_URL and "
+    "CANOPY_SIGNING_KEY); runs execute only on canopy"
+)
 
 
 class DispatchError(Exception):
@@ -148,8 +154,7 @@ def _run_metadata(session, requested_by: str = "") -> dict:
 
 
 def _prompt_for(assistant_message) -> str:
-    """The last completed user turn before this assistant placeholder — the same
-    text `turn_driver._load_last_user_text` feeds the subprocess."""
+    """The last completed user turn before this assistant placeholder."""
     from apps.sessions.models import Message
 
     user_msg = (
@@ -165,10 +170,9 @@ def _prompt_for(assistant_message) -> str:
 
 
 def _fail(assistant_message, detail: str) -> None:
-    """Never leave a run silently un-dispatched. `start_turn_subprocess` did
-    exactly that on a Popen failure (fire-and-forget, no signal) and the message
-    sat `pending` forever. The `canopy-dispatch:` prefix keeps a dispatch failure
-    distinguishable from an execution failure — and, deliberately, does NOT start
+    """Never leave a run silently un-dispatched: a run with nothing driving it
+    would sit `pending` forever. The `canopy-dispatch:` prefix keeps a dispatch
+    failure distinguishable from an execution failure — and, deliberately, does NOT start
     with "cancelled", so `Session.resumable_after_deploy` will not treat it as a
     deploy casualty and re-resume it in a loop."""
     from apps.sessions.models import Message
@@ -283,22 +287,25 @@ def _stop_as_holder(session, canopy_session_id: str) -> None:
 
 
 def start_turn(assistant_message_id: int, *, actor=None) -> None:
-    """The ONE entry point every run caller uses. Routes to canopy when run
-    execution is on, and to the legacy in-process subprocess when it is not.
+    """The ONE entry point every run caller uses: dispatch the turn to canopy.
 
     ``actor``: the person who caused this turn, when one did (a resume they
     clicked) — see ``dispatch_turn``. Callers with no such person (a run's
     first turn, which its owner started; the post-deploy sweep) omit it and the
-    turn runs as the run's owner. Ignored on the legacy subprocess path, which
-    does not go through canopy.
+    turn runs as the run's owner.
 
-    Imported through the module (not `from ... import start_turn_subprocess`)
-    so the existing monkeypatches on
-    `apps.sessions.turn_driver.start_turn_subprocess` keep working.
+    With run execution off there is nowhere for the run to go: ace-web no longer
+    runs Claude in its own container. The turn is marked failed with that reason
+    rather than left ``pending`` with nothing driving it.
     """
     if enabled():
         dispatch_turn(assistant_message_id, actor=actor)
         return
-    from apps.sessions import turn_driver
+    from apps.sessions.models import Message
 
-    turn_driver.start_turn_subprocess(assistant_message_id)
+    assistant = Message.objects.filter(pk=assistant_message_id).first()
+    if assistant is not None:
+        _fail(assistant, RUN_EXECUTION_OFF)
+    log.warning(
+        "run not started (assistant message %s): %s", assistant_message_id, RUN_EXECUTION_OFF
+    )

@@ -52,4 +52,3 @@ ACE_REDIS_URL = "redis://localhost:6379/15"
 # at the function level. Explicit False here overrides any accidental
 # inheritance if development.py ever becomes a parent.
 ACE_ALLOW_TEST_LOGIN = False
-ACE_USE_FAKE_CLI_BACKEND = False

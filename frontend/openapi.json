@@ -2922,6 +2922,37 @@
         ]
       }
     },
+    "/api/w/{workspace_slug}/sessions/continue-ended": {
+      "post": {
+        "operationId": "apps_sessions_api_continue_ended",
+        "summary": "Continue ACE runs whose turn ended normally with phases left",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "workspace_slug",
+            "schema": {
+              "title": "Workspace Slug",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "description": "The third restart case, beside ``resume-interrupted``'s two: a run whose\ncanopy turn ENDED NORMALLY while phases were still pending. Neither\n``Session.interrupted()`` nor ``resumable_after_deploy()`` matches a turn\nreconciled to ``complete``, so before this a multi-turn ``/ace:run`` stalled\nsilently at every clean turn boundary.\n\nJudged per run by ``apps.canopy.run_continue.continue_ended_run``: never\npast a broken/blocked phase, a ``halt``/``blocker`` verdict, ``review`` mode,\na fired operator stop, a ``[BLOCKER]`` in the final message or Phase 9; never\na turn that ended more than ``CONTINUE_WINDOW_SECONDS`` ago; never more than\n``MAX_NO_PROGRESS`` times without the run moving. Called on a schedule\n(``.github/workflows/continue-ended-runs.yml``) and after each deploy.\n\nSame authority as ``resume-interrupted`` \u2014 each run continues as its owner \u2014\nso the same caller gate (``may_run_resume_sweep``).",
+        "tags": [
+          "sessions"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/w/{workspace_slug}/sessions/{slug}/resume": {
       "post": {
         "operationId": "apps_sessions_api_resume_run",
@@ -6236,60 +6267,6 @@
         ]
       }
     },
-    "/api/system/cli-diag": {
-      "post": {
-        "operationId": "apps_system_api_cli_diag",
-        "summary": "CLI diagnostic (admin)",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "prompt",
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Prompt"
-            },
-            "required": false
-          },
-          {
-            "in": "query",
-            "name": "timeout_seconds",
-            "schema": {
-              "default": 30.0,
-              "title": "Timeout Seconds",
-              "type": "number"
-            },
-            "required": false
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CliDiagOut"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "system"
-        ],
-        "security": [
-          {
-            "DjangoSessionAuth": []
-          }
-        ]
-      }
-    },
     "/api/tokens": {
       "get": {
         "operationId": "apps_service_accounts_api_list_tokens",
@@ -6451,120 +6428,6 @@
           {
             "DjangoSessionAuth": []
           }
-        ]
-      }
-    },
-    "/api/auth/cli/status": {
-      "get": {
-        "operationId": "apps_auth_api_cli_auth_status",
-        "summary": "CLI auth status",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CliAuthStatusOut"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "auth"
-        ],
-        "security": [
-          {
-            "DjangoSessionAuth": []
-          }
-        ]
-      }
-    },
-    "/api/auth/cli/upload": {
-      "post": {
-        "operationId": "apps_auth_api_cli_auth_upload",
-        "summary": "Upload CLI credentials",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "scope",
-            "schema": {
-              "default": "user",
-              "title": "Scope",
-              "type": "string"
-            },
-            "required": false
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CliAuthUploadOut"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "auth"
-        ],
-        "security": [
-          {
-            "DjangoSessionAuth": []
-          }
-        ]
-      }
-    },
-    "/api/auth/cli/promote": {
-      "post": {
-        "operationId": "apps_auth_api_cli_auth_promote",
-        "summary": "Promote user CLI credential to global scope (staff/automation only)",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CliAuthPromoteOut"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "auth"
-        ],
-        "security": [
-          {
-            "DjangoSessionAuth": []
-          }
-        ]
-      }
-    },
-    "/api/auth/cli/expected-shape": {
-      "get": {
-        "operationId": "apps_auth_api_cli_auth_expected_shape",
-        "summary": "Expected CLI credential blob shape (public)",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CliAuthExpectedShapeOut"
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "auth"
         ]
       }
     },
@@ -11931,57 +11794,6 @@
         "title": "RefreshPluginOut",
         "type": "object"
       },
-      "CliDiagOut": {
-        "additionalProperties": true,
-        "description": "Response from POST /api/system/cli-diag.\n\nThe shape is intentionally open (``extra=\"allow\"``) because the\ndiagnostic response embeds raw subprocess output, plugin probes, and\nenvironment snapshots whose exact keys evolve with the CLI version.\nConsumers should access known top-level keys (elapsed_seconds,\nreturncode, init_summary) and treat the rest as opaque diagnostic data.",
-        "properties": {
-          "elapsed_seconds": {
-            "title": "Elapsed Seconds",
-            "type": "number"
-          },
-          "returncode": {
-            "title": "Returncode",
-            "type": "integer"
-          },
-          "stream_event_count": {
-            "default": 0,
-            "title": "Stream Event Count",
-            "type": "integer"
-          },
-          "stderr_tail": {
-            "default": "",
-            "title": "Stderr Tail",
-            "type": "string"
-          },
-          "init_summary": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Init Summary"
-          },
-          "tool_uses": {
-            "default": [],
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Tool Uses",
-            "type": "array"
-          }
-        },
-        "required": [
-          "elapsed_seconds",
-          "returncode"
-        ],
-        "title": "CliDiagOut",
-        "type": "object"
-      },
       "PersonalTokenOut": {
         "additionalProperties": false,
         "description": "Token metadata \u2014 returned in list and create responses.\n\nThe raw token value is NEVER included here; it appears only in\n``PersonalTokenCreatedOut`` (the POST 201 response), once.",
@@ -12134,110 +11946,6 @@
           "name"
         ],
         "title": "WorkspaceRefOut",
-        "type": "object"
-      },
-      "CliAuthStatusOut": {
-        "additionalProperties": false,
-        "description": "GET /api/auth/cli/status \u2014 is the stored credential live?\n\n``authenticated`` reflects whatever backend the chat path will pick\n(user blob first, then global).  ``user.has_blob`` / ``global.has_blob``\nindicate which scopes have a stored credential.",
-        "properties": {
-          "authenticated": {
-            "title": "Authenticated",
-            "type": "boolean"
-          },
-          "user": {
-            "additionalProperties": true,
-            "title": "User",
-            "type": "object"
-          },
-          "global_": {
-            "additionalProperties": true,
-            "title": "Global",
-            "type": "object"
-          }
-        },
-        "required": [
-          "authenticated",
-          "user",
-          "global_"
-        ],
-        "title": "CliAuthStatusOut",
-        "type": "object"
-      },
-      "CliAuthUploadOut": {
-        "additionalProperties": false,
-        "description": "POST /api/auth/cli/upload \u2014 credential blob accepted response.",
-        "properties": {
-          "stored": {
-            "title": "Stored",
-            "type": "boolean"
-          },
-          "authenticated": {
-            "title": "Authenticated",
-            "type": "boolean"
-          },
-          "token_prefix": {
-            "title": "Token Prefix",
-            "type": "string"
-          },
-          "scope": {
-            "title": "Scope",
-            "type": "string"
-          }
-        },
-        "required": [
-          "stored",
-          "authenticated",
-          "token_prefix",
-          "scope"
-        ],
-        "title": "CliAuthUploadOut",
-        "type": "object"
-      },
-      "CliAuthPromoteOut": {
-        "additionalProperties": false,
-        "description": "POST /api/auth/cli/promote \u2014 promote user blob to global scope.",
-        "properties": {
-          "promoted": {
-            "title": "Promoted",
-            "type": "boolean"
-          },
-          "authenticated": {
-            "title": "Authenticated",
-            "type": "boolean"
-          },
-          "token_prefix": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Token Prefix"
-          }
-        },
-        "required": [
-          "promoted",
-          "authenticated"
-        ],
-        "title": "CliAuthPromoteOut",
-        "type": "object"
-      },
-      "CliAuthExpectedShapeOut": {
-        "additionalProperties": false,
-        "description": "GET /api/auth/cli/expected-shape \u2014 schema introspection (public).",
-        "properties": {
-          "shape": {
-            "additionalProperties": true,
-            "title": "Shape",
-            "type": "object"
-          }
-        },
-        "required": [
-          "shape"
-        ],
-        "title": "CliAuthExpectedShapeOut",
         "type": "object"
       },
       "SweepListOut": {

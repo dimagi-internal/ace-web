@@ -895,6 +895,40 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/w/{workspace_slug}/sessions/continue-ended": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly get?: never;
+        readonly put?: never;
+        /**
+         * Continue ACE runs whose turn ended normally with phases left
+         * @description The third restart case, beside ``resume-interrupted``'s two: a run whose
+         *     canopy turn ENDED NORMALLY while phases were still pending. Neither
+         *     ``Session.interrupted()`` nor ``resumable_after_deploy()`` matches a turn
+         *     reconciled to ``complete``, so before this a multi-turn ``/ace:run`` stalled
+         *     silently at every clean turn boundary.
+         *
+         *     Judged per run by ``apps.canopy.run_continue.continue_ended_run``: never
+         *     past a broken/blocked phase, a ``halt``/``blocker`` verdict, ``review`` mode,
+         *     a fired operator stop, a ``[BLOCKER]`` in the final message or Phase 9; never
+         *     a turn that ended more than ``CONTINUE_WINDOW_SECONDS`` ago; never more than
+         *     ``MAX_NO_PROGRESS`` times without the run moving. Called on a schedule
+         *     (``.github/workflows/continue-ended-runs.yml``) and after each deploy.
+         *
+         *     Same authority as ``resume-interrupted`` — each run continues as its owner —
+         *     so the same caller gate (``may_run_resume_sweep``).
+         */
+        readonly post: operations["apps_sessions_api_continue_ended"];
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/w/{workspace_slug}/sessions/{slug}/resume": {
         readonly parameters: {
             readonly query?: never;
@@ -2167,23 +2201,6 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/api/system/cli-diag": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly get?: never;
-        readonly put?: never;
-        /** CLI diagnostic (admin) */
-        readonly post: operations["apps_system_api_cli_diag"];
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
     readonly "/api/tokens": {
         readonly parameters: {
             readonly query?: never;
@@ -2280,74 +2297,6 @@ export interface paths {
          *     before this view runs, so any valid PAT-bearer caller succeeds.
          */
         readonly post: operations["apps_auth_api_pat_to_session"];
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/api/auth/cli/status": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        /** CLI auth status */
-        readonly get: operations["apps_auth_api_cli_auth_status"];
-        readonly put?: never;
-        readonly post?: never;
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/api/auth/cli/upload": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly get?: never;
-        readonly put?: never;
-        /** Upload CLI credentials */
-        readonly post: operations["apps_auth_api_cli_auth_upload"];
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/api/auth/cli/promote": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly get?: never;
-        readonly put?: never;
-        /** Promote user CLI credential to global scope (staff/automation only) */
-        readonly post: operations["apps_auth_api_cli_auth_promote"];
-        readonly delete?: never;
-        readonly options?: never;
-        readonly head?: never;
-        readonly patch?: never;
-        readonly trace?: never;
-    };
-    readonly "/api/auth/cli/expected-shape": {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        /** Expected CLI credential blob shape (public) */
-        readonly get: operations["apps_auth_api_cli_auth_expected_shape"];
-        readonly put?: never;
-        readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
@@ -4727,45 +4676,6 @@ export interface components {
             readonly detail: string;
         };
         /**
-         * CliDiagOut
-         * @description Response from POST /api/system/cli-diag.
-         *
-         *     The shape is intentionally open (``extra="allow"``) because the
-         *     diagnostic response embeds raw subprocess output, plugin probes, and
-         *     environment snapshots whose exact keys evolve with the CLI version.
-         *     Consumers should access known top-level keys (elapsed_seconds,
-         *     returncode, init_summary) and treat the rest as opaque diagnostic data.
-         */
-        readonly CliDiagOut: {
-            /** Elapsed Seconds */
-            readonly elapsed_seconds: number;
-            /** Returncode */
-            readonly returncode: number;
-            /**
-             * Stream Event Count
-             * @default 0
-             */
-            readonly stream_event_count: number;
-            /**
-             * Stderr Tail
-             * @default
-             */
-            readonly stderr_tail: string;
-            /** Init Summary */
-            readonly init_summary?: {
-                readonly [key: string]: unknown;
-            } | null;
-            /**
-             * Tool Uses
-             * @default []
-             */
-            readonly tool_uses: readonly {
-                readonly [key: string]: unknown;
-            }[];
-        } & {
-            readonly [key: string]: unknown;
-        };
-        /**
          * PersonalTokenOut
          * @description Token metadata — returned in list and create responses.
          *
@@ -4854,62 +4764,6 @@ export interface components {
             readonly slug: string;
             /** Name */
             readonly name: string;
-        };
-        /**
-         * CliAuthStatusOut
-         * @description GET /api/auth/cli/status — is the stored credential live?
-         *
-         *     ``authenticated`` reflects whatever backend the chat path will pick
-         *     (user blob first, then global).  ``user.has_blob`` / ``global.has_blob``
-         *     indicate which scopes have a stored credential.
-         */
-        readonly CliAuthStatusOut: {
-            /** Authenticated */
-            readonly authenticated: boolean;
-            /** User */
-            readonly user: {
-                readonly [key: string]: unknown;
-            };
-            /** Global */
-            readonly global_: {
-                readonly [key: string]: unknown;
-            };
-        };
-        /**
-         * CliAuthUploadOut
-         * @description POST /api/auth/cli/upload — credential blob accepted response.
-         */
-        readonly CliAuthUploadOut: {
-            /** Stored */
-            readonly stored: boolean;
-            /** Authenticated */
-            readonly authenticated: boolean;
-            /** Token Prefix */
-            readonly token_prefix: string;
-            /** Scope */
-            readonly scope: string;
-        };
-        /**
-         * CliAuthPromoteOut
-         * @description POST /api/auth/cli/promote — promote user blob to global scope.
-         */
-        readonly CliAuthPromoteOut: {
-            /** Promoted */
-            readonly promoted: boolean;
-            /** Authenticated */
-            readonly authenticated: boolean;
-            /** Token Prefix */
-            readonly token_prefix?: string | null;
-        };
-        /**
-         * CliAuthExpectedShapeOut
-         * @description GET /api/auth/cli/expected-shape — schema introspection (public).
-         */
-        readonly CliAuthExpectedShapeOut: {
-            /** Shape */
-            readonly shape: {
-                readonly [key: string]: unknown;
-            };
         };
         /** SweepListOut */
         readonly SweepListOut: {
@@ -6316,6 +6170,26 @@ export interface operations {
         };
     };
     readonly apps_sessions_api_resume_interrupted: {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path: {
+                readonly workspace_slug: string;
+            };
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readonly apps_sessions_api_continue_ended: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -8006,29 +7880,6 @@ export interface operations {
             };
         };
     };
-    readonly apps_system_api_cli_diag: {
-        readonly parameters: {
-            readonly query?: {
-                readonly prompt?: string | null;
-                readonly timeout_seconds?: number;
-            };
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description OK */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": components["schemas"]["CliDiagOut"];
-                };
-            };
-        };
-    };
     readonly apps_service_accounts_api_list_tokens: {
         readonly parameters: {
             readonly query?: never;
@@ -8146,88 +7997,6 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    readonly apps_auth_api_cli_auth_status: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description OK */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": components["schemas"]["CliAuthStatusOut"];
-                };
-            };
-        };
-    };
-    readonly apps_auth_api_cli_auth_upload: {
-        readonly parameters: {
-            readonly query?: {
-                readonly scope?: string;
-            };
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description OK */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": components["schemas"]["CliAuthUploadOut"];
-                };
-            };
-        };
-    };
-    readonly apps_auth_api_cli_auth_promote: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description OK */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": components["schemas"]["CliAuthPromoteOut"];
-                };
-            };
-        };
-    };
-    readonly apps_auth_api_cli_auth_expected_shape: {
-        readonly parameters: {
-            readonly query?: never;
-            readonly header?: never;
-            readonly path?: never;
-            readonly cookie?: never;
-        };
-        readonly requestBody?: never;
-        readonly responses: {
-            /** @description OK */
-            readonly 200: {
-                headers: {
-                    readonly [name: string]: unknown;
-                };
-                content: {
-                    readonly "application/json": components["schemas"]["CliAuthExpectedShapeOut"];
-                };
             };
         };
     };

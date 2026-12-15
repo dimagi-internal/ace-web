@@ -2222,9 +2222,9 @@ def seed_run_for_opp(workspace, slug: str, user, body: SeededRunIn) -> dict:
             workspace=workspace,
             requested_by=requested_by or "",
         )
-        # The command goes in as a completed USER turn (turn_driver loads the
-        # last user text to feed the backend), with an assistant placeholder
-        # the headless driver fills in. Mirrors drafts.commit_active_draft.
+        # The command goes in as a completed USER turn (run_dispatch sends the
+        # last user text to canopy), with an assistant placeholder the
+        # canopy turn fills in. Mirrors drafts.commit_active_draft.
         Message.objects.create(
             session=session,
             turn_index=0,
@@ -2263,14 +2263,11 @@ def seeded_run(
     body: SeededRunIn,
 ) -> HttpResponse:
     """Fork the golden into a fresh, pre-shaped run and start a plain resume —
-    by launching ``manage.py drive_turn`` as a detached process that drives the
-    turn through the SAME turn-driver + channel-layer broadcast path as a human
-    typing into the workbench chat. Run shape is structural (ace#672): the
-    forked run's ``run_state.yaml`` already encodes seed-prefix/target/skipped,
-    so the seeded turn is a plain ``/ace:run <slug>/<run_id>`` resume, not a
-    ``--seed-from``/``--only`` flag command. The session is a normal, openable,
-    live session; the run is decoupled from this request's event loop (which is
-    why an in-request ``create_task`` didn't work — ace-web#585). Exposed as an
+    by handing the turn to canopy (``apps.canopy.run_dispatch.start_turn``).
+    Run shape is structural (ace#672): the forked run's ``run_state.yaml``
+    already encodes seed-prefix/target/skipped, so the seeded turn is a plain
+    ``/ace:run <slug>/<run_id>`` resume, not a ``--seed-from``/``--only`` flag
+    command. The session is a normal, openable, live session. Exposed as an
     MCP tool (``x-mcp-expose``). Returns 202 (the run executes asynchronously).
     """
     from apps.canopy.run_dispatch import (
@@ -2312,10 +2309,9 @@ def seeded_run(
         raise ProblemError(
             404, str(exc), type_=TYPE_NOT_FOUND,
         ) from exc
-    # Execute the turn. With CANOPY_RUN_EXECUTION on this enqueues a
-    # session-targeted canopy Turn; with it off it spawns the legacy detached
-    # `manage.py drive_turn` process (ace-web#585). Either way the run is
-    # decoupled from this request's event loop.
+    # Execute the turn: enqueue a session-targeted canopy Turn. With
+    # CANOPY_RUN_EXECUTION off the run is marked failed instead (ace-web runs
+    # no Claude itself).
     start_turn(result["assistant_message_id"])
     payload = SeededRunOut.model_validate({
         **result,

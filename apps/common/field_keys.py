@@ -1,23 +1,14 @@
-"""Keys for ace-web's encrypted columns, independent of Django's SECRET_KEY.
+"""Keys for ace-web's encrypted column, independent of Django's SECRET_KEY.
 
-Two columns hold credentials at rest:
+``ServiceAccount.credential_encrypted`` (a Fernet token, apps/service_accounts)
+used to be keyed from SHA256(SECRET_KEY), so rotating SECRET_KEY, the
+session-signing key, would have silently destroyed every stored credential.
 
-- ``UserCredential.blob_encrypted`` (django-cryptography's ``encrypt()`` field);
-- ``ServiceAccount.credential_encrypted`` (a Fernet token, apps/service_accounts).
-
-Both used to be keyed from SECRET_KEY: django-cryptography derives its AES key
-from ``CRYPTOGRAPHY_KEY`` (unset here, so SECRET_KEY) and HMACs with the raw
-SECRET_KEY whatever key it is given, and the service-account Fernet key was
-SHA256(SECRET_KEY). ``ACE_FIELD_ENCRYPTION_KEY`` (FIELD_ENCRYPTION_KEY) was set
-in prod but read by nothing. So rotating SECRET_KEY, the session-signing key,
-would have silently destroyed every stored credential, and the two secrets could
-never be handled separately.
-
-Now every write uses keys derived from FIELD_ENCRYPTION_KEY, and every read tries
-those first and then the exact legacy SECRET_KEY scheme, so rows written before
-the migration (or by an old task during a rolling deploy) still open. The
-``reencrypt_*`` functions move a row from the legacy keys to the current ones;
-the data migrations run them, and ``manage.py reencrypt_field_keys`` re-runs them.
+Now every write uses a key derived from FIELD_ENCRYPTION_KEY, and every read
+tries that first and then the legacy SECRET_KEY key, so rows written before the
+migration (or by an old task during a rolling deploy) still open.
+``reencrypt_service_accounts`` moves rows between them; the data migration runs
+it, and ``manage.py reencrypt_field_keys`` re-runs it.
 
 The field key is versioned: ``FIELD_ENCRYPTION_KEY_FALLBACKS``
 (``ACE_FIELD_ENCRYPTION_KEY_FALLBACKS``, comma-separated, newest first) are older field
@@ -36,31 +27,13 @@ import hashlib
 import hmac
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from django.conf import settings
-from django.core.signing import BadSignature
 from django.utils.encoding import force_bytes
-from django_cryptography.core.signing import FernetSigner
-from django_cryptography.utils.crypto import FernetBytes
-from django_cryptography.utils.crypto import InvalidToken as DCInvalidToken
-
-_FAILED = (BadSignature, DCInvalidToken)
 
 
 def _subkey(secret: bytes, label: bytes) -> bytes:
     """A 32-byte key for one purpose, so no two uses share a key."""
     return hmac.new(secret, b"ace-web field keys v1|" + label, hashlib.sha256).digest()
-
-
-def _django_cryptography_aes_key(secret: bytes | str) -> bytes:
-    """django-cryptography's own derivation of CRYPTOGRAPHY_KEY from a secret."""
-    return PBKDF2HMAC(
-        algorithm=hashes.SHA256(),
-        length=32,
-        salt=force_bytes(settings.CRYPTOGRAPHY_SALT),
-        iterations=30000,
-    ).derive(force_bytes(secret))
 
 
 def _field_secret() -> bytes:
@@ -75,77 +48,6 @@ def _fallback_field_secrets() -> list[bytes]:
 def _legacy_secrets() -> list:
     """SECRET_KEY, then each SECRET_KEY_FALLBACKS entry: the pre-#956 scheme's keys."""
     return [settings.SECRET_KEY, *[s for s in getattr(settings, "SECRET_KEY_FALLBACKS", []) if s]]
-
-
-# --- UserCredential.blob_encrypted (django-cryptography bytes) ---------------
-
-
-def _field_cipher(secret: bytes) -> FernetBytes:
-    return FernetBytes(_subkey(secret, b"blob aes"), FernetSigner(_subkey(secret, b"blob hmac")))
-
-
-def current_field_cipher() -> FernetBytes:
-    return _field_cipher(_field_secret())
-
-
-def legacy_field_cipher(secret=None) -> FernetBytes:
-    """What ``encrypt()`` used before: AES from PBKDF2(SECRET_KEY), HMAC with SECRET_KEY."""
-    secret = settings.SECRET_KEY if secret is None else secret
-    return FernetBytes(_django_cryptography_aes_key(secret), FernetSigner(secret))
-
-
-def _readable_field_ciphers():
-    """Every cipher a stored blob may be under, most likely first (lazily: PBKDF2 is slow)."""
-    yield current_field_cipher()
-    for secret in _fallback_field_secrets():
-        yield _field_cipher(secret)
-    for secret in _legacy_secrets():
-        yield legacy_field_cipher(secret)
-
-
-def _decrypt_with_any(ciphers, data: bytes, ttl: int | None = None) -> bytes:
-    error: Exception | None = None
-    for cipher in ciphers:
-        try:
-            return cipher.decrypt(data, ttl)
-        except _FAILED as exc:
-            error = exc
-    raise error if error else DCInvalidToken
-
-
-class KeyringFernetBytes:
-    """Stands in for a field's FernetBytes: writes current; reads current, fallbacks, legacy."""
-
-    def encrypt(self, data: bytes | str) -> bytes:
-        return current_field_cipher().encrypt(data)
-
-    def decrypt(self, data: bytes, ttl: int | None = None) -> bytes:
-        return _decrypt_with_any(_readable_field_ciphers(), data, ttl)
-
-
-def keyring(field):
-    """Wrap a django-cryptography ``encrypt()`` field so it uses the key ring.
-
-    Only the field's cipher changes; its deconstruction (and so its migrations)
-    stays exactly ``encrypt(models.TextField())``.
-    """
-    field._fernet = KeyringFernetBytes()
-    return field
-
-
-def reencrypt_field_blob(blob: bytes, *, to_legacy: bool = False) -> bytes | None:
-    """The blob under the target keys, or None when it is already there.
-
-    The target is the current field key (or, ``to_legacy``, SECRET_KEY's legacy scheme); the
-    source is whichever readable key opens it, so this also moves rows off a fallback key.
-    """
-    target = legacy_field_cipher() if to_legacy else current_field_cipher()
-    try:
-        target.decrypt(blob)
-        return None
-    except _FAILED:
-        pass
-    return target.encrypt(_decrypt_with_any(_readable_field_ciphers(), blob))
 
 
 # --- ServiceAccount.credential_encrypted (Fernet token text) ----------------
@@ -189,29 +91,7 @@ def reencrypt_token(token: str, *, to_legacy: bool = False) -> str | None:
     return ring.rotate(token.encode()).decode()
 
 
-# --- bulk, for the data migrations and the management command ---------------
-
-
-def reencrypt_user_credentials(
-    connection, table: str = "common_user_credential", *, to_legacy: bool = False
-) -> dict:
-    """Re-key every UserCredential row in place. Raw SQL, so it is model-state free."""
-    moved = already = failed = 0
-    with connection.cursor() as cur:
-        cur.execute(f"SELECT id, blob_encrypted FROM {table} WHERE blob_encrypted IS NOT NULL")
-        rows = cur.fetchall()
-        for pk, blob in rows:
-            try:
-                new = reencrypt_field_blob(bytes(blob), to_legacy=to_legacy)
-            except _FAILED:
-                failed += 1  # opens under neither key; left as it was
-                continue
-            if new is None:
-                already += 1
-                continue
-            cur.execute(f"UPDATE {table} SET blob_encrypted = %s WHERE id = %s", [new, pk])
-            moved += 1
-    return {"moved": moved, "already": already, "unreadable": failed}
+# --- bulk, for the data migration and the management command ---------------
 
 
 def reencrypt_service_accounts(model, *, to_legacy: bool = False) -> dict:

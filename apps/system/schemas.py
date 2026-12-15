@@ -4,15 +4,10 @@ The System Overview tab reads from the bundled ACE plugin at
 ``ACE_PLUGIN_PATH`` via ``apps.system.reader.load_system_overview``.
 Shapes are derived directly from the dicts that reader.py returns.
 
-``CliDiagOut`` is complex and its shape evolves (the diagnostic response
-embeds raw subprocess output, plugin probes, etc.) — it uses
-``extra="allow"`` so future additions don't break existing callers.
-Same for ``ArtifactOut`` and ``McpToolOut`` whose inner shapes can grow
-as the plugin expands.
+``ArtifactOut`` and ``McpToolOut`` use ``extra="allow"`` because their
+inner shapes grow as the plugin expands.
 """
 from __future__ import annotations
-
-from typing import Any
 
 from pydantic import ConfigDict
 
@@ -213,26 +208,3 @@ class SystemOverviewOut(StrictModel):
     remote_version: str | None = None
     update_available: bool | None = None
     warning: str | None = None
-
-
-# ── CLI diagnostic ───────────────────────────────────────────────────────────
-
-
-class CliDiagOut(StrictModel):
-    """Response from POST /api/system/cli-diag.
-
-    The shape is intentionally open (``extra="allow"``) because the
-    diagnostic response embeds raw subprocess output, plugin probes, and
-    environment snapshots whose exact keys evolve with the CLI version.
-    Consumers should access known top-level keys (elapsed_seconds,
-    returncode, init_summary) and treat the rest as opaque diagnostic data.
-    """
-
-    model_config = ConfigDict(extra="allow", from_attributes=True, str_strip_whitespace=True)
-
-    elapsed_seconds: float
-    returncode: int
-    stream_event_count: int = 0
-    stderr_tail: str = ""
-    init_summary: dict[str, Any] | None = None
-    tool_uses: list[dict[str, Any]] = []

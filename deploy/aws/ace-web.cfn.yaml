@@ -294,8 +294,6 @@ Resources:
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-drive-sa-key-json-lIHSY8"
             - Name: ACE_FIELD_ENCRYPTION_KEY
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:ace-web/field-encryption-key-D40eTj"
-            - Name: ANTHROPIC_API_KEY
-              ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-anthropic-api-key-x6p0ij"
             # ace-web's Ed25519 private key. It signs a 60-second assertion
             # naming the person whose command we are carrying out; canopy holds
             # only the public half, on its `ace-web` host site. Replaced

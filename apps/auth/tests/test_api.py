@@ -72,27 +72,3 @@ def test_logout_204(auth_client):
 def test_logout_anon_401(anon_client):
     resp = anon_client.post("/api/auth/logout")
     assert resp.status_code == 401
-
-
-# ---------------------------------------------------------------------------
-# GET /auth/cli/status
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_cli_status_200(auth_client, monkeypatch):
-    client, _ = auth_client
-    monkeypatch.setattr(
-        "apps.auth.api.get_cli_auth_status",
-        lambda user: _FAKE_CLI_STATUS,
-    )
-    resp = client.get("/api/auth/cli/status")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["authenticated"] is True
-
-
-@pytest.mark.django_db
-def test_cli_status_anon_401(anon_client):
-    resp = anon_client.get("/api/auth/cli/status")
-    assert resp.status_code == 401

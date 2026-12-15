@@ -5,10 +5,9 @@ import { apiClient } from "../api/apiClient";
 /**
  * useCanopyStatus — the canopy hosted-chat feature flag + connection info.
  *
- * Mirrors `useCliAuthStatus`'s shape (a hook wrapping one ace endpoint) but
- * fetches exactly once and shares that result across every mount via a
- * module-level cache — this doesn't change at runtime the way CLI auth
- * status does, so polling would just be wasted requests. `null` means
+ * A hook wrapping one ace endpoint. It fetches exactly once and shares that
+ * result across every mount via a module-level cache — this doesn't change at
+ * runtime, so polling would just be wasted requests. `null` means
  * "still loading" (or the one fetch failed); most callers should treat that
  * the same as "chat disabled" rather than blocking on it. A caller that
  * needs to tell those two apart (e.g. to stop showing "Loading…" forever on

@@ -193,7 +193,7 @@ RUN useradd -m -u 1000 app \
     && [ -d "/home/app/.claude/plugins/cache/nova-marketplace/nova/${NOVA_INSTALL_VERSION}" ] || (echo "Nova plugin install missing" && exit 1) \
     # Plugin registry — must match the schema Claude Code 2.x writes itself,
     # otherwise the loader silently skips the entry. Verified by reading a
-    # real laptop install + the /api/system/cli-diag probe in the container.
+    # real laptop install.
     && printf '{\n  "version": 2,\n  "plugins": {\n    "ace@ace": [\n      {\n        "scope": "user",\n        "installPath": "/home/app/.claude/plugins/cache/ace/ace/%s",\n        "version": "%s",\n        "installedAt": "%s",\n        "lastUpdated": "%s"\n      }\n    ],\n    "nova@nova-marketplace": [\n      {\n        "scope": "user",\n        "installPath": "/home/app/.claude/plugins/cache/nova-marketplace/nova/%s",\n        "version": "%s",\n        "installedAt": "%s",\n        "lastUpdated": "%s"\n      }\n    ]\n  }\n}\n' \
         "${ACE_VERSION}" "${ACE_VERSION}" "${INSTALLED_AT}" "${INSTALLED_AT}" \
         "${NOVA_INSTALL_VERSION}" "${NOVA_INSTALL_VERSION}" "${INSTALLED_AT}" "${INSTALLED_AT}" \
@@ -233,10 +233,8 @@ COPY --chown=app:app scripts/refresh-ace-plugin.sh /app/scripts/refresh-ace-plug
 USER app
 
 # Docker's USER directive does NOT auto-set HOME. Without this, processes
-# started by the entrypoint (uvicorn, cli_backend's claude -p subprocess)
-# may inherit HOME=/root or no HOME at all — which makes the staged-HOME
-# symlink in apps/common/cli_backend.py look in the wrong place for the
-# ACE plugin and the assistant runs as a tool-less chatbot.
+# started by the entrypoint (uvicorn, the plugin refresh) may inherit
+# HOME=/root or no HOME at all and look in the wrong place for the ACE plugin.
 ENV HOME=/home/app
 
 # Claude plugin discovery + MCP config paths for this container.

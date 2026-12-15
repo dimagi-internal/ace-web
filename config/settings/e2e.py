@@ -1,7 +1,7 @@
 """Playwright E2E test settings.
 
 Inherits from development.py (DEBUG=True, ALLOWED_HOSTS=["*"],
-ACE_ALLOW_TEST_LOGIN=True, ACE_USE_FAKE_CLI_BACKEND=True) but also
+ACE_ALLOW_TEST_LOGIN=True) but also
 overrides the infrastructure dependencies so the test runner can start
 the Django ASGI server (uvicorn) without Docker:
 
