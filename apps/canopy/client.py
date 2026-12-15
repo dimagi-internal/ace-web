@@ -56,8 +56,10 @@ def _host_config():
         config = conf.get_host_config()
     except HostNotConfigured as exc:
         raise CanopyError(503, str(exc)) from exc
-    except ContractError as exc:  # a key that is not Ed25519/P-256 PEM
+    except ContractError as exc:  # not an RSA-4096 / Ed25519 / P-256 PEM
         raise CanopyError(503, f"CANOPY_SIGNING_KEY is unusable: {exc.code}") from exc
+    except ValueError as exc:  # CANOPY_ACCEPTED_JWS_ALGORITHMS names nothing usable
+        raise CanopyError(503, f"the canopy host settings are unusable: {exc}") from exc
     if not config.assertions_enabled:
         raise CanopyError(503, "CANOPY_BASE_URL and CANOPY_APP_NAME must be set")
     return config

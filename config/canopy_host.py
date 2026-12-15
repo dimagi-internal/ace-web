@@ -52,6 +52,8 @@ class CanopyHostSettings(Mapping):
             "AGENT_SLUG": s.CANOPY_AGENT_SLUG,
             "CANOPY_AUDIENCE": s.CANOPY_ASSERTION_AUDIENCE,
             "RETIRED_KEYS": _retired_keys(s.CANOPY_RETIRED_PUBLIC_KEYS),
+            # What ace-web accepts on what canopy signs; empty = the whole contract.
+            "ACCEPTED_ALGORITHMS": list(s.CANOPY_ACCEPTED_JWS_ALGORITHMS) or None,
             # --- the host grant: OFF until CANOPY_CLIENT_ID is set ----------------
             # The SDK turns the grant on only when all four are present; the last
             # three default from ace-web's public URL, so CLIENT_ID is the switch.

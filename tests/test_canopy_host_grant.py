@@ -260,7 +260,7 @@ def test_canopy_redeems_the_id_jag_for_a_dpop_bound_token(grant_on, canopy_redee
     assert r.status_code == 200, r.content
     body = r.json()
     assert body["token_type"] == "DPoP" and body["scope"] == "opps:read"
-    assert "refresh_token" not in body and body["expires_in"] <= 900
+    assert "refresh_token" not in body and body["expires_in"] <= contract.ACCESS_TOKEN_MAX_LIFETIME
     row = DelegatedToken.objects.get()
     assert row.subject == "alice@dimagi.com" and row.client_id == CANOPY_CLIENT_ID
 

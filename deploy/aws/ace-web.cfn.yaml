@@ -289,7 +289,9 @@ Resources:
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-drive-sa-key-json-lIHSY8"
             - Name: ACE_FIELD_ENCRYPTION_KEY
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:ace-web/field-encryption-key-D40eTj"
-            # ace-web's Ed25519 private key. It signs a 60-second assertion
+            # ace-web's private signing key (RSA-4096 / PS256; legacy Ed25519 still
+            # works). Rotating it: docs/deploy.md § Rotating the canopy signing key.
+            # It signs a 60-second assertion
             # naming the person whose command we are carrying out; canopy holds
             # only the public half, on its `ace-web` host site. Replaced
             # CANOPY_APP_CREDENTIAL, a shared secret that let ace-web mint a

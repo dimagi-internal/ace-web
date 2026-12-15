@@ -365,9 +365,12 @@ CANOPY_BASE_URL = env("CANOPY_BASE_URL", default="")
 # Everything it does there — a chat, a run, the background work that finishes a
 # run — is done AS the person whose command it is carrying out (their canopy
 # account, or their contact if they have none; apps/canopy/client.py::act_as).
-# It signs a short-lived assertion per person with this PRIVATE
-# Ed25519 key (PEM, a Secrets Manager entry — never committed); canopy verifies it
-# against the public half registered there. CANOPY_APP_NAME is the site's name.
+# It signs a short-lived assertion per person with this PRIVATE key (PEM, a
+# Secrets Manager entry — never committed); canopy verifies it against the public
+# half ace-web publishes at /api/canopy/jwks. RSA-4096 (signs PS256) is what the
+# crypto policy asks for; a legacy Ed25519 / P-256 key still works (EdDSA / ES256).
+# `manage.py canopy_signing_key` makes one; docs/deploy.md § Rotating the canopy
+# signing key is the order. CANOPY_APP_NAME is the site's name.
 CANOPY_APP_NAME = env("CANOPY_APP_NAME", default="ace-web")
 CANOPY_SIGNING_KEY = env("CANOPY_SIGNING_KEY", default="").replace("\\n", "\n")
 # Who assertions are addressed to (canopy's EMBED_ASSERTION_AUDIENCE, which
@@ -379,6 +382,11 @@ CANOPY_ASSERTION_AUDIENCE = env("CANOPY_ASSERTION_AUDIENCE", default="")
 # without this refuses every assertion already in flight the moment the signer
 # changes, which turns a rotation into a scheduled outage.
 CANOPY_RETIRED_PUBLIC_KEYS = env("CANOPY_RETIRED_PUBLIC_KEYS", default="").replace("\\n", "\n")
+# The JWS algorithms ace-web accepts on what canopy signs (its client assertion,
+# DPoP proofs, statements) and on its own ID-JAGs: comma-separated, a subset of
+# the canopy SDK's contract.GRANT_ALGORITHMS. Empty = all of them. Narrowed to
+# "PS256" once canopy and ace-web have both moved to RSA keys.
+CANOPY_ACCEPTED_JWS_ALGORITHMS = env.list("CANOPY_ACCEPTED_JWS_ALGORITHMS", default=[])
 # Browser-facing base: canopy's own address on labs (https://canopy.dimagi.com,
 # reached cross-origin with CORS), the vite proxy path in dev.
 CANOPY_PUBLIC_BASE_URL = env("CANOPY_PUBLIC_BASE_URL", default="/canopy")
