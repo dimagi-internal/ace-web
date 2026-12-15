@@ -186,8 +186,11 @@ export function BuiltFromPanel({
           Built from the content library
         </p>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="text-xl font-semibold tracking-tight text-foreground">
-            {program.name}
+          <h2
+            className="text-xl font-semibold tracking-tight text-foreground"
+            title={program.key ? `Library key: ${program.key}` : undefined}
+          >
+            {program.name || program.key}
             {program.version && (
               <>
                 {" "}
@@ -319,7 +322,7 @@ export function BuiltFromStrip({
   if (!build?.found || !build.program) return null;
   const p = build.program;
   const parts = [
-    [p.name, p.version].filter(Boolean).join(" "),
+    [p.name || p.key, p.version].filter(Boolean).join(" "),
     build.library_version && `library ${build.library_version}`,
     formatBuildDate(build.generated_at, true),
   ].filter(Boolean);

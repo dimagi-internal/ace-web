@@ -49,6 +49,12 @@ class OppWorkspace(models.Model):
     # the opp's Program design tab the first time; blank = not linked.
     # Spec: ace docs/superpowers/specs/2026-12-10-povgrad-library-app-and-ace-web-embed.md
     library_program_id = models.CharField(max_length=128, null=True, blank=True, default=None)
+    # The linked program's name and version as the library names them
+    # ("Smallholder Seasonal", "v0.7"), so a person sees the name rather than
+    # the key. Filled from the start-run payload, or backfilled from the
+    # current build's program file; blank on older rows until then.
+    library_program_name = models.CharField(max_length=200, null=True, blank=True, default=None)
+    library_program_version = models.CharField(max_length=64, null=True, blank=True, default=None)
     workspace = models.ForeignKey(
         "ace_workspaces.Workspace",
         on_delete=models.CASCADE,

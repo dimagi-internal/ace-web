@@ -247,6 +247,32 @@ def test_without_run_id_returns_the_current_build(client, ws, two_builds):
 
 
 @pytest.mark.django_db
+def test_current_build_backfills_the_linked_programs_name(client, ws, two_builds):
+    from apps.opps.models import OppWorkspace
+
+    user = _login(client, ws, "editor")
+    OppWorkspace.objects.create(
+        workspace=ws, slug="opp-1", display_name="Opp", created_by=user,
+        library_program_id="smallholder-seasonal-v07")
+    assert client.get(URL).status_code == 200
+    row = OppWorkspace.objects.get(workspace=ws, slug="opp-1")
+    assert (row.library_program_name, row.library_program_version) == (
+        "Smallholder Seasonal", "v0.7")
+
+
+@pytest.mark.django_db
+def test_backfill_leaves_another_programs_link_alone(client, ws, two_builds):
+    from apps.opps.models import OppWorkspace
+
+    user = _login(client, ws, "editor")
+    OppWorkspace.objects.create(
+        workspace=ws, slug="opp-1", display_name="Opp", created_by=user,
+        library_program_id="some-other-program")
+    assert client.get(URL).status_code == 200
+    assert OppWorkspace.objects.get(workspace=ws, slug="opp-1").library_program_name is None
+
+
+@pytest.mark.django_db
 def test_with_run_id_picks_the_build_the_run_started_from(client, ws, two_builds):
     _login(client, ws, "viewer")
     body = client.get(URL, {"run_id": "20261214-1730"}).json()

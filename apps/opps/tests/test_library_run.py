@@ -111,6 +111,9 @@ def test_get_library_program_unlinked_carries_embed_config(client, ws, settings)
     body = client.get(LINK_URL).json()
     assert body == {
         "library_program_id": None,
+        "library_program_name": None,
+        "library_program_version": None,
+        "library_program_label": None,
         "canopy_base_url": "https://canopy.example.org",
         "canopy_app": "ace-web",
         "canopy_workspace": "connect",
@@ -140,6 +143,52 @@ def test_put_library_program_sets_and_clears(client, ws):
     assert OppWorkspace.objects.get(workspace=ws, slug="opp-1").library_program_id == "rec-9"
     r = client.put(LINK_URL, data={"library_program_id": None}, content_type="application/json")
     assert r.json()["library_program_id"] is None
+
+
+@pytest.mark.django_db
+def test_get_library_program_carries_the_stored_name(client, ws):
+    user = _login(client, ws, "e@example.com", "editor")
+    OppWorkspace.objects.create(
+        workspace=ws, slug="opp-1", display_name="Opp", created_by=user,
+        library_program_id="smallholder-seasonal-v07",
+        library_program_name="Smallholder Seasonal", library_program_version="v0.7")
+    body = client.get(LINK_URL).json()
+    assert body["library_program_id"] == "smallholder-seasonal-v07"
+    assert body["library_program_name"] == "Smallholder Seasonal"
+    assert body["library_program_version"] == "v0.7"
+    assert body["library_program_label"] == "Smallholder Seasonal v0.7"
+
+
+@pytest.mark.django_db
+def test_get_library_program_without_a_stored_name_has_no_label(client, ws):
+    """Rows linked before the name was kept fall back gracefully."""
+    user = _login(client, ws, "e@example.com", "editor")
+    OppWorkspace.objects.create(
+        workspace=ws, slug="opp-1", display_name="Opp", created_by=user,
+        library_program_id="smallholder-seasonal-v07")
+    body = client.get(LINK_URL).json()
+    assert body["library_program_id"] == "smallholder-seasonal-v07"
+    assert body["library_program_name"] is None
+    assert body["library_program_label"] is None
+
+
+@pytest.mark.django_db
+def test_relinking_forgets_the_old_programs_name(client, ws):
+    user = _login(client, ws, "e@example.com", "editor")
+    OppWorkspace.objects.create(
+        workspace=ws, slug="opp-1", display_name="Opp", created_by=user,
+        library_program_id="prog-1",
+        library_program_name="Smallholder Seasonal", library_program_version="v0.7")
+    # Saving the same id keeps the name.
+    r = client.put(LINK_URL, data={"library_program_id": "prog-1"},
+                   content_type="application/json")
+    assert r.json()["library_program_label"] == "Smallholder Seasonal v0.7"
+    r = client.put(LINK_URL, data={"library_program_id": "prog-2"},
+                   content_type="application/json")
+    assert r.json()["library_program_id"] == "prog-2"
+    assert r.json()["library_program_label"] is None
+    row = OppWorkspace.objects.get(workspace=ws, slug="opp-1")
+    assert (row.library_program_name, row.library_program_version) == (None, None)
 
 
 @pytest.mark.django_db
@@ -254,8 +303,30 @@ def test_run_writes_docs_creates_session_and_starts_turn(client, ws, wired, driv
     assert assistant.status == "pending"
     assert wired == [assistant.id]
 
-    # The first run links the opp to the program it was started from.
-    assert OppWorkspace.objects.get(workspace=ws, slug="opp-1").library_program_id == "prog-1"
+    # The first run links the opp to the program it was started from, and
+    # keeps the program's name so the tab shows it rather than the key.
+    row = OppWorkspace.objects.get(workspace=ws, slug="opp-1")
+    assert row.library_program_id == "prog-1"
+    assert (row.library_program_name, row.library_program_version) == (
+        "Smallholder Seasonal", "v0.7")
+    assert client.get(LINK_URL).json()["library_program_label"] == "Smallholder Seasonal v0.7"
+
+
+@pytest.mark.django_db
+def test_run_on_an_already_linked_opp_fills_in_the_name(client, ws, wired, drive):
+    user = _login(client, ws, "e@example.com", "editor")
+    OppWorkspace.objects.create(
+        workspace=ws, slug="opp-1", display_name="Opp", created_by=user,
+        library_program_id="prog-1")
+    assert _post(client, _payload(program_version="v0.8")).status_code == 202
+    row = OppWorkspace.objects.get(workspace=ws, slug="opp-1")
+    assert (row.library_program_name, row.library_program_version) == (
+        "Smallholder Seasonal", "v0.8")
+    # A payload without a name keeps what is stored.
+    assert _post(client, _payload(program_name="", program_version="",
+                                  idempotency_key="k2")).status_code == 202
+    row.refresh_from_db()
+    assert row.library_program_name == "Smallholder Seasonal"
 
 
 @pytest.mark.django_db
@@ -291,6 +362,7 @@ def test_run_409_when_program_differs_from_linked(client, ws, wired, drive):
     assert r.status_code == 409
     assert r.json()["extras"]["code"] == "library_program_mismatch"
     assert "other-prog" in r.json()["title"]
+    assert "Smallholder Seasonal v0.7 (prog-1)" in r.json()["title"]
     assert wired == []
     # Nothing written to Drive.
     assert [f.name for f in drive.list_files(drive.folder_id("ACE/opp-1"))] == ["opp.yaml"]
