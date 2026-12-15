@@ -135,25 +135,12 @@ class McpServerOut(StrictModel):
 # ── Version ──────────────────────────────────────────────────────────────────
 
 
-class EnvInjectOut(StrictModel):
-    """Outcome of the container's ``op inject`` at boot (ace-web#636).
-
-    ``status`` is ``ok`` / ``failed`` / ``skipped`` / ``unknown`` (no status
-    file — local dev or a pre-upgrade task). ``error`` carries the op-inject
-    stderr excerpt when status is ``failed``.
-    """
-
-    status: str
-    error: str | None = None
-
-
 class VersionOut(StrictModel):
     """Plugin version + remote comparison.
 
     Returned by GET /api/system/version and embedded in SystemOverviewOut.
     ``update_available`` is null when the remote check failed (network error
-    or rate limit). ``env_inject`` is an operational health
-    block (ace-web#636) populated only on the standalone version endpoint.
+    or rate limit).
     """
 
     plugin_found: bool
@@ -161,14 +148,13 @@ class VersionOut(StrictModel):
     remote_version: str | None = None
     update_available: bool | None = None
     plugin_path: str = ""
-    env_inject: EnvInjectOut | None = None
 
 
 class RefreshPluginOut(StrictModel):
     """Result of POST /api/system/refresh-plugin.
 
     Re-runs ``scripts/refresh-ace-plugin.sh`` on the receiving task so a merged
-    ACE plugin fix reaches server-side runs without an image rebuild. The labs
+    ACE plugin change reaches the views that read it without an image rebuild. The labs
     ECS service runs a single task (``--desired-count 1``), so the receiving
     task IS the runner and polling ``GET /system/version`` for ``version_after``
     converges deterministically. A future multi-task service would need a

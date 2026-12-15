@@ -105,36 +105,12 @@ SecretString and delivered to ECS as env var `ACE_DRIVE_SA_KEY_JSON`.
 
 ### ALB target-group stickiness
 
-**Owned by CloudFormation** — the target group's `stickiness.*` attributes
-are declared in `deploy/aws/ace-web.cfn.yaml` (moved there from a workflow
-step in PR #696), so every deploy re-applies them and any manual change is
-healed. You should not need to set this by hand.
-
-Nothing in ace-web depends on it for runs any more: they execute on canopy,
-and the in-container `claude -p` runner it once served was removed.
-
-To inspect the live values:
-
-```bash
-aws elbv2 describe-target-group-attributes \
-  --region us-east-1 \
-  --target-group-arn $(aws elbv2 describe-target-groups \
-    --region us-east-1 --names labs-jj-ace-web-tg \
-    --query 'TargetGroups[0].TargetGroupArn' --output text)
-```
-
-Chat traffic is multi-task safe (Redis channel layer), so if the
-pinned task dies the user's next request fails over cleanly to a new
-task. The new task pays one cold spawn for that user's first chat
-turn, then reuses for the rest of the 1-hour window.
-
-**Failover caveat for Phase 1B**: the long-lived subprocess pool is
-in-memory per task, so a task replacement (deploy, OOM, hard kill)
-loses all live sessions on that task. Each affected user pays a
-cold-spawn on their next turn. The Phase 1B plan flagged this and
-deferred a cross-task pool (durable state + RPC fan-out) as out of
-scope; the 1-hour stickiness window keeps the pain bounded for normal
-operations.
+**Off, and owned by CloudFormation**: `deploy/aws/ace-web.cfn.yaml` states
+`stickiness.enabled: "false"`, so every deploy re-applies it. It used to pin
+each browser to one task for the in-container `claude` process pool, which is
+gone; live updates go through the Redis channel layer, so any task can serve
+any browser. The attribute is stated rather than deleted because
+CloudFormation leaves a removed attribute at its last value.
 
 ## Deploy workflow
 
