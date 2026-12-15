@@ -101,7 +101,8 @@ test.describe("Program design → start run → Built from", () => {
 
     await page.goto(`/ace/w/${WS}/opps/${OPP}?view=design`);
     await expect(page.getByTestId("program-design")).toBeVisible();
-    await expect(page.getByText(`Library program ${PROGRAM_ID}`)).toBeVisible();
+    // Linked by key alone, before any build: the key is all ace-web knows.
+    await expect(page.getByTestId("linked-program")).toHaveText(`Library program ${PROGRAM_ID}`);
     await expect(page.getByTestId("built-from-strip")).toHaveCount(0);
 
     // The library page was framed with the contract's arguments.
@@ -167,6 +168,15 @@ test.describe("Program design → start run → Built from", () => {
 
     // The Program design tab now carries the latest build input, expandable.
     await page.getByRole("button", { name: "Program design" }).click();
+    // The start-run named the program: the tab shows its name, not the key.
+    const linked = page.getByTestId("linked-program");
+    await expect(linked).toHaveText("Library program Smallholder Seasonal v0.7");
+    await expect(linked.getByTitle(`Library key: ${PROGRAM_ID}`)).toBeVisible();
+    const link = await page.request.get(`/ace/api/w/${WS}/opps/${OPP}/library-program`);
+    expect(await link.json()).toMatchObject({
+      library_program_id: PROGRAM_ID,
+      library_program_label: "Smallholder Seasonal v0.7",
+    });
     const strip = page.getByTestId("built-from-strip");
     await expect(strip).toContainText("Latest build input:");
     await expect(strip).toContainText("Smallholder Seasonal v0.7 · library 2.2.1");

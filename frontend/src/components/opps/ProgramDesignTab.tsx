@@ -12,7 +12,7 @@ import {
 } from "@/api/libraryRun";
 import { getCsrfToken } from "@/api/csrf";
 import { dropLibraryBuildCache } from "@/api/libraryBuild";
-import { BuiltFromStrip } from "@/components/opps/BuiltFromPanel";
+import { BuiltFromStrip, useLibraryBuild } from "@/components/opps/BuiltFromPanel";
 import { rememberLibraryRun } from "./pendingLibraryRun";
 import { loadCanopyEmbed, type CanopyAppEvent, type MountedApp } from "@/canopy/embedApp";
 
@@ -100,6 +100,24 @@ export function ProgramDesignTab({ workspaceSlug, oppSlug }: Props) {
   );
 }
 
+/**
+ * What a person reads for the linked program: its name and version
+ * ("Smallholder Seasonal v0.7"), never the key. The server keeps the name from
+ * the start-run payload; for an opp linked before that, the latest build's
+ * program file names it when it is the same program. Null when neither does.
+ */
+export function linkedProgramLabel(
+  link: LibraryProgram,
+  build: { found?: boolean; program?: { key?: string; name?: string; version?: string } | null } | null,
+): string | null {
+  if (link.library_program_label) return link.library_program_label;
+  const p = build?.found ? build.program : null;
+  if (p && p.key === link.library_program_id && p.name) {
+    return [p.name, p.version].filter(Boolean).join(" ");
+  }
+  return null;
+}
+
 function LibraryLink({ href }: { href: string }) {
   if (!href) return null;
   return (
@@ -182,6 +200,8 @@ function FramedProgram({
   onLinked: (l: LibraryProgram) => void;
 }) {
   const navigate = useNavigate();
+  const { build } = useLibraryBuild(workspaceSlug, oppSlug, null);
+  const programLabel = linkedProgramLabel(link, build);
   const el = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const starting = useRef(false);
@@ -270,9 +290,18 @@ function FramedProgram({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="program-design">
       <div className="flex items-center gap-4 border-b border-border px-6 py-2 text-xs text-muted-foreground">
-        <span>
-          Library program <code className="font-mono">{programId}</code>
-        </span>
+        {programLabel ? (
+          <span data-testid="linked-program">
+            Library program{" "}
+            <span className="font-medium text-foreground" title={`Library key: ${programId}`}>
+              {programLabel}
+            </span>
+          </span>
+        ) : (
+          <span data-testid="linked-program">
+            Library program <code className="font-mono">{programId}</code>
+          </span>
+        )}
         <LibraryLink href={link.library_url} />
         {link.can_edit && (
           <button type="button" className="ml-auto underline hover:text-foreground" onClick={unlink}>

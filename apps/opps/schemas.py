@@ -545,6 +545,12 @@ class LibraryProgramOut(StrictModel):
     library's ``program`` page (all server-configured)."""
 
     library_program_id: str | None = None
+    #: The linked program's name and version ("Smallholder Seasonal", "v0.7"),
+    #: null until a start-run or a build read has told ace-web.
+    library_program_name: str | None = None
+    library_program_version: str | None = None
+    #: "<name> <version>" for display; null when the name is not known yet.
+    library_program_label: str | None = None
     canopy_base_url: str
     canopy_app: str
     canopy_workspace: str
