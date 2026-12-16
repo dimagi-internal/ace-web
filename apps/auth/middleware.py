@@ -104,4 +104,8 @@ class BearerTokenAuthMiddleware:
 
         PersonalToken.objects.filter(pk=token.pk).update(last_used_at=timezone.now())
         request.user = token.user
+        # A token, not a person signed in in a browser: the second-factor rule
+        # (apps/auth/mfa_enforcement.py) and the admin read this. Set only when a token
+        # actually authenticated the request, so a junk header beside a cookie is not one.
+        request.auth_method = "bearer"
         request._dont_enforce_csrf_checks = True

@@ -8,24 +8,16 @@ from django.views.generic import TemplateView
 
 from apps.api.api import api
 from apps.api.views import redoc_docs, scalar_docs
+from apps.auth import admin_access
 from apps.auth.invite_views import invite_entry
 from apps.canopy import grant as canopy_grant
 
-
-def admin_login_redirect(request):
-    from django.http import HttpResponseForbidden
-    from django.shortcuts import redirect
-    from django.urls import reverse
-
-    if request.user.is_authenticated:
-        # Signed in but not staff: bouncing to the login page would loop back here.
-        return HttpResponseForbidden("The admin is for staff accounts.")
-    return redirect(f"{reverse('auth:login')}?next={reverse('admin:index')}")
+# The admin's own login form would be a door that skips the admission gate and the
+# second factor: /admin/login/ goes through the one sign-in page, and the admin opens
+# only to a complete browser session of an active staff user (apps/auth/admin_access.py).
+admin_access.install()
 
 urlpatterns = [
-    # The admin's own login form would be a fourth door that skips the
-    # admission gate; send it through the one login page instead.
-    path("admin/login/", admin_login_redirect, name="admin_login_redirect"),
     path("admin/", admin.site.urls),
     # The canopy host grant's token endpoint (RFC 7523 jwt-bearer +
     # private_key_jwt + DPoP), straight from the canopy SDK. Refuses every
@@ -57,6 +49,11 @@ urlpatterns = [
         name="spa_auth_cli",
     ),
     path("auth/", include("apps.auth.urls")),
+    # allauth (password sign-in, reset, mailbox code, re-authentication, and
+    # allauth.mfa's two-step pages under /auth/2fa/), at the same /auth/ prefix the
+    # sign-in page has always had. apps.auth.urls comes first and wins any path both
+    # define (login/, logout/, password/set/, the WebAuthn remove).
+    path("auth/", include("allauth.urls")),
     # Invite links: anonymous visitors choose how to sign in (password, Google,
     # CommCare) on the server-rendered invite page; signed-in ones get the SPA.
     re_path(r"^invite/(?P<token>[^/]+)/?$", invite_entry, name="spa_invite"),
@@ -85,6 +82,9 @@ urlpatterns = [
             canopy_grant.authorization_server_metadata, name="canopy_grant_as_metadata"),
     re_path(r"^\.well-known/oauth-protected-resource(?P<rest>/.*)?$",
             canopy_grant.protected_resource_metadata, name="canopy_grant_pr_metadata"),
+    # The SPA's root, by name: LOGIN_REDIRECT_URL reverses "home" through the /ace
+    # script prefix. Same view as the catch-all below.
+    path("", login_required(TemplateView.as_view(template_name="index.html")), name="home"),
     # SPA catch-all: any non-api/non-admin/non-auth/non-static/non-assets path serves
     # the React index.html. React Router handles client-side routing from there.
     # login_required ensures unauthenticated users are redirected to /auth/login/.

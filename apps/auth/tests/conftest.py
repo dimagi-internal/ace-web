@@ -101,3 +101,86 @@ def invite(workspace, email, *, role="viewer", **kw):
         workspace=workspace, email=email, role=role, invited_by=workspace.created_by,
         expires_at=kw.pop("expires_at", timezone.now() + timedelta(days=7)), **kw,
     )
+
+
+# --- email + password, and its second factor (allauth) ----------------------------
+
+PASSWORD = "correct-horse-battery-staple-9"
+SECRET = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    """allauth's rate limits and used-TOTP marks live in the cache."""
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
+
+
+def password_user(email="pat@dimagi.com", *, password=PASSWORD, active=True, totp=False,
+                  verified=True):
+    """A password account as it stands after the allauth migration: a verified address."""
+    from allauth.account.models import EmailAddress
+
+    user = User.objects.create_user(email=email, display_name="Pat")
+    if password:
+        user.set_password(password)
+    user.is_active = active
+    user.save()
+    if verified is not None:
+        EmailAddress.objects.create(user=user, email=email, verified=verified, primary=True)
+    if totp:
+        from allauth.mfa.totp.internal.auth import TOTP
+
+        TOTP.activate(user, SECRET)
+    return user
+
+
+def totp_code(secret=SECRET):
+    from allauth.mfa.totp.internal.auth import (
+        format_hotp_value,
+        hotp_value,
+        yield_hotp_counters_from_time,
+    )
+
+    return format_hotp_value(hotp_value(secret, next(yield_hotp_counters_from_time())))
+
+
+def wrong_code():
+    return "000000" if totp_code() != "000000" else "111111"
+
+
+def pw_login(client, email="pat@dimagi.com", password=PASSWORD, next=None, **headers):
+    """POST allauth's sign-in form. Keyword args besides `next` are request headers."""
+    data = {"login": email, "password": password}
+    if next is not None:
+        data["next"] = next
+    return client.post("/auth/login/", data, **headers)
+
+
+def signed_in(client) -> bool:
+    return "_auth_user_id" in client.session
+
+
+def idp_session(client, user, provider="google"):
+    """A browser session as ace-web's Google / Connect sign-in leaves it: logged in,
+    with allauth's "socialaccount" record of how (identity.start_session)."""
+    import time
+
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "socialaccount", "at": time.time(), "provider": provider}]
+    session["account_authentication_methods_user"] = str(user.pk)
+    session["ace_login_method"] = provider
+    session.save()
+
+
+def with_totp(client, user):
+    """Sign in with the password, then the authenticator code: a complete session."""
+    pw_login(client, user.email)
+    resp = client.post("/auth/2fa/authenticate/", {"code": totp_code()})
+    assert signed_in(client)
+    return resp

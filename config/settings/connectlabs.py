@@ -25,13 +25,9 @@ SECURE_SSL_REDIRECT = False
 # setting itself is defined in base.py; we just override the default here.
 FORCE_SCRIPT_NAME = env("FORCE_SCRIPT_NAME", default="/ace")  # noqa: F405
 
-# `@login_required` builds its redirect from LOGIN_URL via `resolve_url`,
-# which does NOT prepend FORCE_SCRIPT_NAME (the prefix is only added when
-# URLs are generated through `reverse()` / the URL router). Without this
-# override, an unauthenticated hit to e.g. /ace/w/<slug>/workspace-settings redirects
-# to /auth/login/?next=… and 404s because that path is owned by a sibling
-# tenant on labs.connect.dimagi.com (scout / connect-labs), not by ace-web.
-LOGIN_URL = "/ace/auth/login/"
+# LOGIN_URL needs no override here: base.py names it ("account_login"), and
+# `resolve_url` reverses a name through FORCE_SCRIPT_NAME (/ace/auth/login/). A
+# bare "/auth/login/" would land on a sibling tenant of labs.connect.dimagi.com.
 
 # Tenant-unique session cookie to avoid collisions with scout / connect-labs
 # on the shared labs.connect.dimagi.com domain.
@@ -47,3 +43,11 @@ CSRF_TRUSTED_ORIGINS = ["https://labs.connect.dimagi.com"]
 # tenants (scout, connect-labs) on the same labs.connect.dimagi.com hostname.
 SESSION_COOKIE_PATH = "/ace/"
 CSRF_COOKIE_PATH = "/ace/"
+
+# ace-web's own static files, under its own prefix. Django never prefixes an
+# absolute STATIC_URL with the script name, so the base "/static/" pointed every
+# `{% static %}` at the labs ROOT — another tenant's files (the admin CSS only
+# loaded because that tenant ships the same Django admin). allauth.mfa's WebAuthn
+# scripts exist only here. nginx sends /ace/static/ to Django
+# (frontend/nginx.prod.conf); WhiteNoise strips FORCE_SCRIPT_NAME back off.
+STATIC_URL = "/ace/static/"

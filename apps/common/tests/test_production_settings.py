@@ -60,3 +60,27 @@ def test_production_settings_pool_kill_switch():
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip().splitlines()[-1] == "False"
+
+
+def test_labs_static_files_are_served_under_the_ace_prefix():
+    """`{% static %}` must point at /ace/static/ (proxied to ace-web), not the labs
+    root's /static/ (another tenant's) — allauth.mfa's WebAuthn scripts live only here."""
+    env = {
+        **os.environ,
+        "DJANGO_SETTINGS_MODULE": "config.settings.connectlabs",
+        "ACE_FIELD_ENCRYPTION_KEY": "x" * 32,
+        "DJANGO_SECRET_KEY": "dummy-not-real",
+        "DJANGO_ALLOWED_HOSTS": "localhost",
+        "DATABASE_URL": "postgres://u:p@localhost:5432/db",
+    }
+    code = (
+        "import django; django.setup();"
+        "from django.conf import settings as s;"
+        "from whitenoise.middleware import WhiteNoiseMiddleware as W;"
+        "print(s.STATIC_URL, W(lambda r: None).static_prefix)"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip().splitlines()[-1] == "/ace/static/ /static/"

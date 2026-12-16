@@ -17,24 +17,11 @@
 
     {% if existing_account %}
       <p class="small center">You already have an account. Sign in the way you did before.</p>
+      <a class="btn btn-secondary" href="{% url 'auth:login' %}?next={{ next|urlencode }}">Sign in with email</a>
     {% else %}
-      <div class="divider"><span>or set a password</span></div>
-      <form method="post">
-        {% csrf_token %}
-        {{ form.non_field_errors }}
-        <div class="field">
-          <label for="{{ form.password1.id_for_label }}">Password</label>
-          {{ form.password1 }}
-          {{ form.password1.errors }}
-          <div class="help">At least 12 characters.</div>
-        </div>
-        <div class="field">
-          <label for="{{ form.password2.id_for_label }}">Confirm password</label>
-          {{ form.password2 }}
-          {{ form.password2.errors }}
-        </div>
-        <button type="submit" class="btn btn-secondary">Set password and join</button>
-      </form>
+      <div class="divider"><span>or</span></div>
+      <a class="btn btn-secondary" href="{% url 'auth:invite_signup' token=invite.token %}">Create a password account</a>
+      <p class="small center">We will email a code to {{ invite.email }} to confirm it is yours, then you set up two-step sign-in.</p>
     {% endif %}
   {% endif %}
 {% endblock %}

@@ -1,8 +1,11 @@
 """Mint a PersonalToken (long-lived bearer PAT) for a user by email.
 
 First-class, auditable way to issue a bot PAT — e.g. for the ACE automation
-principal ace@dimagi-ai.com — WITHOUT the browser loopback flow
-(/auth/cli/authorize/, which mints as whichever human is signed in). Run
+principal ace@dimagi-ai.com, or an agent such as hal@ / ada@ — WITHOUT the
+browser loopback flow (/auth/cli/authorize/, which mints as whichever person is
+signed in, and since password sign-in requires a second factor, needs a
+Google/Connect sign-in or the account's password AND its authenticator; a bearer
+token can never mint another there). Existing agent tokens are untouched. Run
 server-side against the target deployment; the raw token is printed ONCE and
 should be stored in the secret manager (1Password AI-Agents), then injected
 into ACE's env as ACE_WEB_PAT_TOKEN.

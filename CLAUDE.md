@@ -157,20 +157,51 @@ that is reconstructible from Drive via `videos_sync_library --direction=import`.
 
 ## Key architectural decisions
 
-- **Auth**: three ways in — **email + password** (Django's own
-  `LoginView`/`PasswordReset*`/`PasswordChangeView`, stock validators, Argon2
-  first with PBKDF2 kept), **Sign in with Google** (hand-rolled OIDC code +
-  PKCE; `apps/auth/google_oauth.py` + `google_views.py`; state, nonce, RS256
-  signature and `email_verified` all checked; hidden until
-  `GOOGLE_OAUTH_CLIENT_ID/SECRET` are set), and **Sign in with CommCare** (the
-  original Connect OAuth + PKCE flow, `apps/auth/oauth_views.py` +
-  `oauth.py`, ported from connect-labs; NOT django-allauth, authlib not
-  adopted either). All three end in **one module, `apps/auth/identity.py`**:
-  `admit` → `resolve_user` (one `User` per person, matched by email
-  case-insensitively) → `start_session` (`login()`, which rotates the session).
-  Never reimplement those in a method's view;
+- **Auth**: three ways in — **email + password, always with a second factor**
+  (**django-allauth**: `allauth.account` + `allauth.mfa`), **Sign in with
+  Google** (hand-rolled OIDC code + PKCE; `apps/auth/google_oauth.py` +
+  `google_views.py`; state, nonce, RS256 signature and `email_verified` all
+  checked; hidden until `GOOGLE_OAUTH_CLIENT_ID/SECRET` are set), and **Sign in
+  with CommCare** (the original Connect OAuth + PKCE flow,
+  `apps/auth/oauth_views.py` + `oauth.py`, ported from connect-labs).
+  **Why allauth for the password (2026-12, Jonathan: "the same best practice as
+  canopy-web"):** a password door needs reset, mailbox proof, rate limits,
+  re-authentication, TOTP, recovery codes and WebAuthn — security code that is
+  easy to get subtly wrong and that allauth maintains and canopy-web already runs
+  (canopy-web #3288/#3289). ace-web ports that design, file for file:
+  `apps/auth/allauth_adapter.py` (canopy's `auth_adapter.CustomAccountAdapter`:
+  `pre_login` runs ace-web's admission gate on EVERY password sign-in, inactive
+  refused; invite-only signup; mail allowlist `SENT_MAIL`; `get_client_ip` =
+  `rate_limit.client_ip`, the one X-Forwarded-For reader; host-only
+  `is_safe_url`), `apps/auth/mfa_enforcement.py` (a password session without a
+  factor reaches only `/auth/2fa/`, re-auth and sign-out; API → 403
+  `mfa_required`; WebSocket refused in `apps/common/channels_auth.py`; admin
+  refused via `apps/auth/admin_access.py`; `/auth/cli/authorize/` refused —
+  decided from allauth's session authentication records), `apps/auth/mfa_adapter.py`
+  (the last factor of a password account can't be removed — TOTP AND WebAuthn,
+  whose remove view allauth never routes through the adapter), and
+  `password_views.py` (invite-only accounts; adding a password needs a factor
+  first). Do NOT hand-roll TOTP / recovery codes / reset tokens / pending-login
+  state here — that was tried (feat/password-mfa, never merged) and replaced.
+  Google and Connect keep their own flows and redirect URIs (registered in
+  Google Cloud / Connect — never move them); `identity.start_session` records an
+  allauth `"socialaccount"` authentication for them, which exempts an
+  identity-provider session from the second factor (the provider holds it). A
+  Google user who ALSO has a password still needs the factor on a password
+  sign-in. Bearer `PersonalToken`s are untouched (the bearer middleware stamps
+  `request.auth_method = "bearer"`), but cannot mint another token or open the
+  admin. Password sessions from before allauth (`ace_login_method="password"`,
+  no records) are signed out once. allauth is mounted at `/auth/` (after
+  `apps.auth.urls`, which wins on `login/`, `logout/`, `password/set/` and the
+  WebAuthn remove), so `/auth/login/` IS allauth's login; `LOGIN_URL` /
+  `LOGIN_REDIRECT_URL` are URL NAMES so `resolve_url` keeps the `/ace` prefix.
+  All three ways end in **one module, `apps/auth/identity.py`**: `admit` (the
+  password door calls it from the adapter) → `resolve_user` (one `User` per
+  person, matched by email case-insensitively) → `start_session` (`login()`,
+  which rotates the session). Never reimplement those in a method's view;
   *enforced:* `apps/auth/tests/test_admission_parity.py` runs every admission
-  rule through all three real views. Tenant-unique session cookies
+  rule through all three real views, and `test_password_login.py` holds every
+  second-factor rule (each mutation-checked). Tenant-unique session cookies
   (`sessionid_ace`, `csrftoken_ace`) path-scoped (`/ace/`) to avoid collisions
   with scout on the shared `labs.connect.dimagi.com` host.
   `AUTH_USER_MODEL = "ace_auth.User"`. Workspace membership is the
@@ -181,26 +212,27 @@ that is reconstructible from Drive via `videos_sync_library --direction=import`.
   User row is created, for password, Google and CommCare alike. The membership
   rule is load-bearing: accepting an invite uses it up, so without it an invited
   partner signs in exactly once; removing someone's last membership is how an
-  outsider is cut off. **No open signup:** a password is set by accepting an
-  invite on the public page `/auth/invite/<token>/` (set a password, Google or
-  Connect) or by an admin in Django admin; an invite link can create a
-  password account but never set one on an EXISTING account (takeover guard).
-  A Connect-first user adds a password or Google later from `/auth/account/`
-  (same `User`; Google needs a verified email equal to the account's). Brute
-  force: `apps/common/rate_limit.py` per address AND per email on login/reset.
-  **Outbound email** is SES via django-anymail as the ECS task role
-  (`ACE_EMAIL_ENABLED`; From must be `@labs.connect.dimagi.com`, the identity
-  connect-labs' `labs-ses-send` policy covers — see `docs/auth.md`). It sends
-  workspace invite links on invite and on **Resend**
-  (`apps/workspaces/invite_email.py`); a failed send never fails the invite.
-  **Password reset is behind `ACE_PASSWORD_RESET_ENABLED` (default off)** —
-  still off; it must not answer differently for unknown addresses. PATs are untouched (`PersonalToken`, Bearer middleware,
-  `/auth/cli/authorize/` — a password session can authorize a CLI token, which
-  is how agents get a token without an HQ account). The login and invite
-  pages are deliberately bare (2026-10-13): a "Sign in with Connect" button with the
-  Connect mark, Google when configured, and the email + password form — no
-  explanatory copy. Design: `docs/specs/2026-10-08-normal-login-design.md`;
-  what a human still configures (Google client, mail): `docs/auth.md`.
+  outsider is cut off. **No open signup:** a password account is made only from
+  an invite (`/auth/invite/<token>/password/` → allauth signup with the address
+  fixed to the invite's, mailbox proved by a CODE in the same browser) or by an
+  admin in Django admin; an invite can never set a password on an EXISTING
+  account (takeover guard). The invite itself is then accepted in the SPA. A
+  Connect/Google-first user adds a password (after a factor) or Google later from
+  `/auth/account/` (same `User`; Google needs a verified email equal to the
+  account's). Reset never signs in and answers identically for unknown
+  addresses. Admins clear a locked-out person's factors with the User admin's
+  "Reset two-step sign-in" action (audited in `MfaEvent`, as are allauth.mfa's
+  add/remove/reset signals). **Outbound email** is SES via django-anymail as the
+  ECS task role (`ACE_EMAIL_ENABLED`; From must be `@labs.connect.dimagi.com`,
+  the identity connect-labs' `labs-ses-send` policy covers — see `docs/auth.md`).
+  It sends workspace invite links on invite and on **Resend**
+  (`apps/workspaces/invite_email.py`; a failed send never fails the invite) and
+  allauth's password mail (reset link, mailbox code, security notices — only
+  those in `SENT_MAIL`). The login and invite pages are deliberately bare
+  (2026-10-13): a "Sign in with Connect" button with the Connect mark, Google
+  when configured, and the email + password form — no explanatory copy.
+  Design: `docs/specs/2026-10-08-normal-login-design.md`; password + MFA and what
+  a human still configures (Google client, mail, WebAuthn RP ID): `docs/auth.md`.
   The admission design is step A of `docs/specs/2026-09-28-clone-and-release-design.md`
   (per-opp tenancy, opp-bound ACE sessions, clone-to-new-workspace, release).
 - **Per-opp tenancy + clone-to-new-workspace** (same spec, steps B/C). Each

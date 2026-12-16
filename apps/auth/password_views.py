@@ -1,23 +1,45 @@
-"""Email + password views — Django's own, with the ace-web additions.
+"""Email + password: allauth's own views, with ace-web's additions.
 
-Stock `LoginView`, `PasswordResetView`/`ConfirmView`, `PasswordChangeView`;
-the additions are the shared admission gate (forms.EmailLoginForm), the
-brute-force ceiling, session start through `identity.start_session`, and the
-`ACE_PASSWORD_RESET_ENABLED` flag.
+allauth.account does sign-in, reset, mailbox verification (by code) and password
+change; allauth.mfa does the second factor. What is ace-web's:
+
+- **The sign-in page** (`AceLoginView`): allauth's form beside the Connect and Google
+  buttons, at the address people already use (/auth/login/).
+- **Password accounts come only from invites** (`invite_signup`, `forms.InviteSignupForm`):
+  an invite makes a NEW account for its own address, never sets a password on an
+  existing one. Accepting the invite stays the SPA's explicit step (/invite/<token>).
+- **A password only behind a second factor** (`set_password`): adding a password to a
+  Google/Connect account needs a factor enrolled first — a password with no factor lets
+  whoever first signs in with it enrol THEIR authenticator.
+- **The account page** (`account`): every way into this account, in one place.
+
+Policy (admission, mail, rate limits) is the adapter's: apps/auth/allauth_adapter.py.
+The second factor's enforcement: apps/auth/mfa_enforcement.py.
 """
 from __future__ import annotations
 
+import logging
+
+from allauth.account.internal.flows.login import record_authentication
+from allauth.account.views import LoginView
+from allauth.account.views import password_set as allauth_password_set
+from allauth.mfa.models import Authenticator
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import PasswordChangeForm, SetPasswordForm
-from django.http import Http404, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.shortcuts import render
-from django.urls import reverse_lazy
+from django.urls import reverse
+from django.utils.http import urlencode
 
 from apps.auth import google_oauth, identity
-from apps.auth.forms import AdmittedPasswordResetForm, EmailLoginForm, limited
+from apps.auth.mfa_adapter import has_second_factor
+from apps.workspaces.models import WorkspaceInvite
+
+logger = logging.getLogger(__name__)
+
+#: The invite a browser came through to make a password account (its token).
+SIGNUP_INVITE_SESSION_KEY = "ace_signup_invite"
 
 
 def script_prefix() -> str:
@@ -25,31 +47,17 @@ def script_prefix() -> str:
 
 
 def home_url() -> str:
-    return f"{script_prefix()}/"
+    return reverse("home")
 
 
-def reset_enabled() -> bool:
-    return bool(settings.ACE_PASSWORD_RESET_ENABLED)
-
-
-class PasswordLoginView(auth_views.LoginView):
-    """The login page: email + password form, plus Google and Connect buttons."""
-
-    template_name = "auth/login.html"
-    authentication_form = EmailLoginForm
-    redirect_authenticated_user = True
-
-    def get_default_redirect_url(self):
-        # resolve_url("/") would drop the /ace prefix and land on the ALB root.
-        return home_url()
+class AceLoginView(LoginView):
+    """The one sign-in page: Connect, Google, and allauth's email + password form."""
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        next_url = self.get_redirect_url() or home_url()
         ctx.update(
-            next=next_url,
+            next=ctx.get("redirect_field_value") or home_url(),
             google_enabled=google_oauth.is_configured(),
-            reset_enabled=reset_enabled(),
             show_test_login=bool(
                 getattr(settings, "DEBUG", False)
                 and getattr(settings, "ACE_ALLOW_TEST_LOGIN", False)
@@ -59,77 +67,94 @@ class PasswordLoginView(auth_views.LoginView):
         )
         return ctx
 
-    def form_valid(self, form):
-        try:
-            identity.start_session(self.request, form.get_user(), method=identity.METHOD_PASSWORD)
-        except PermissionError:
-            form.add_error(None, "This account is deactivated. Contact an administrator.")
-            return self.form_invalid(form)
-        return HttpResponseRedirect(self.get_success_url())
+
+login = AceLoginView.as_view()
 
 
-class _ResetGate:
-    """404 the whole reset flow unless the flag is on."""
+# --- password accounts come from invites ---------------------------------------------
 
-    def dispatch(self, request, *args, **kwargs):
-        if not reset_enabled():
-            raise Http404("Password reset is not enabled")
-        return super().dispatch(request, *args, **kwargs)
-
-
-class ResetRequestView(_ResetGate, auth_views.PasswordResetView):
-    template_name = "auth/password_reset_form.html"
-    email_template_name = "auth/password_reset_email.txt"
-    subject_template_name = "auth/password_reset_subject.txt"
-    form_class = AdmittedPasswordResetForm
-    success_url = reverse_lazy("auth:password_reset_done")
-
-    def form_valid(self, form):
-        email = identity.normalize_email(form.cleaned_data["email"])
-        if limited(self.request, "reset", email):
-            # Answer exactly as if it had been sent: a distinct "slow down"
-            # would tell an attacker which addresses they have already hit.
-            return HttpResponseRedirect(self.get_success_url())
-        return super().form_valid(form)
+def _invite(token: str | None) -> WorkspaceInvite | None:
+    if not token:
+        return None
+    return WorkspaceInvite.objects.select_related("workspace").filter(token=token).first()
 
 
-class ResetDoneView(_ResetGate, auth_views.PasswordResetDoneView):
-    template_name = "auth/password_reset_done.html"
+def _live(invite: WorkspaceInvite | None) -> bool:
+    return invite is not None and invite.is_pending()
 
 
-class ResetConfirmView(_ResetGate, auth_views.PasswordResetConfirmView):
-    template_name = "auth/password_reset_confirm.html"
-    success_url = reverse_lazy("auth:password_reset_complete")
+def signup_invite(request) -> WorkspaceInvite | None:
+    """The live invite this browser may make a password account from, or None — which
+    closes allauth's signup (`AceAccountAdapter.is_open_for_signup`)."""
+    session = getattr(request, "session", None)
+    invite = _invite(session.get(SIGNUP_INVITE_SESSION_KEY) if session is not None else None)
+    if not _live(invite) or identity.account_exists(invite.email):
+        return None
+    return invite
 
 
-class ResetCompleteView(_ResetGate, auth_views.PasswordResetCompleteView):
-    template_name = "auth/password_reset_complete.html"
+def spa_invite_path(token: str) -> str:
+    return f"{script_prefix()}/invite/{token}"
 
 
-class PasswordSetOrChangeView(auth_views.PasswordChangeView):
-    """Change a password — or, for an account that has none yet (it came in
-    through Connect or Google), set the first one without an "old password"."""
+def invite_signup(request, token: str):
+    """`/auth/invite/<token>/password/`: make a password account to accept this invite."""
+    invite = _invite(token)
+    if request.user.is_authenticated:
+        return HttpResponseRedirect(spa_invite_path(token))
+    if not _live(invite):
+        return render(request, "auth/invite.html", {"invalid": True}, status=410)
+    if identity.account_exists(invite.email):
+        # Setting a password here would let anyone holding the link take the account
+        # over: its owner signs in the way they already do and adds a password from
+        # their account page.
+        return HttpResponseRedirect(reverse("auth:invite", kwargs={"token": token}))
+    request.session[SIGNUP_INVITE_SESSION_KEY] = token
+    return HttpResponseRedirect(
+        f"{reverse('account_signup')}?{urlencode({'next': spa_invite_path(token)})}")
 
-    template_name = "auth/password_change.html"
-    success_url = reverse_lazy("auth:account")
 
-    def get_form_class(self):
-        if self.request.user.has_usable_password():
-            return PasswordChangeForm
-        return SetPasswordForm
+def on_signed_up(sender, request=None, user=None, **kwargs):
+    """A password signup is a password sign-in: record it, so the session it opens is
+    held to a second factor like any other (`mfa_enforcement.session_needs_second_factor`)."""
+    if request is None or user is None:
+        return
+    request.session.pop(SIGNUP_INVITE_SESSION_KEY, None)
+    record_authentication(request, user, method="password", signup=True)
+    logger.info("Created a password account for %s from an invite", user.email)
 
-    def form_valid(self, form):
-        messages.success(self.request, "Your password has been saved.")
-        return super().form_valid(form)  # also keeps this session signed in
+
+# --- the account page ----------------------------------------------------------------
+
+@login_required
+def set_password(request):
+    """allauth's "set a password" page, behind a second factor already enrolled."""
+    if not request.user.has_usable_password() and not has_second_factor(request.user):
+        messages.info(request, "Set up two-step sign-in first: a password always needs "
+                               "a second factor behind it.")
+        return HttpResponseRedirect(reverse("mfa_index"))
+    return allauth_password_set(request)
+
+
+@login_required
+def password_change(request):
+    """The old /auth/password/ address: change the password, or set the first one."""
+    if request.user.has_usable_password():
+        return HttpResponseRedirect(reverse("account_change_password"))
+    return HttpResponseRedirect(reverse("account_set_password"))
 
 
 @login_required
 def account(request):
-    """Sign-in methods on this account: add a password, link Google."""
+    """Ways into this account: a password, its second factor, Google."""
     user = request.user
+    factors = set(Authenticator.objects.filter(user=user).values_list("type", flat=True))
     return render(request, "auth/account.html", {
         "has_password": user.has_usable_password(),
+        "has_totp": Authenticator.Type.TOTP in factors,
+        "has_webauthn": Authenticator.Type.WEBAUTHN in factors,
+        "has_recovery_codes": Authenticator.Type.RECOVERY_CODES in factors,
         "google_linked": bool(user.google_sub),
         "google_enabled": google_oauth.is_configured(),
-        "login_method": request.session.get("ace_login_method", ""),
+        "home_url": home_url(),
     })
