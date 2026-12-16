@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from channels.layers import get_channel_layer
 
+from apps.opps.consumers import group_name
 from apps.sessions.models import Session
 
 
@@ -18,13 +19,13 @@ def _touches_drive(tool_uses: list[dict]) -> bool:
     return False
 
 
-def _opp_group(slug: str, run_id: str) -> str:
-    return f"opp.{slug}.{run_id or 'default'}"
-
-
 async def maybe_emit_opp_updated(session: Session, tool_uses: list[dict]) -> None:
     """Emit an opp.updated event if the session is opp-linked and a Drive tool ran."""
     if not session.opp_slug:
+        return
+    # The opp group is workspace-scoped (apps/opps/consumers.py); a session
+    # with no workspace has no opp socket to notify.
+    if not session.workspace_id:
         return
     if not _touches_drive(tool_uses):
         return
@@ -32,7 +33,7 @@ async def maybe_emit_opp_updated(session: Session, tool_uses: list[dict]) -> Non
     if layer is None:
         return
     await layer.group_send(
-        _opp_group(session.opp_slug, session.opp_run_id or ""),
+        group_name(session.workspace_id, session.opp_slug, session.opp_run_id or ""),
         {
             "type": "opp.updated",
             "opp_slug": session.opp_slug,
