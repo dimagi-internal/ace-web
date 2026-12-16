@@ -231,7 +231,7 @@ async def test_group_event_from_another_workspace_is_not_relayed():
 
     await get_channel_layer().group_send(
         group_name("ws-b", SLUG, RUN),
-        {"type": "opp.updated", "opp_slug": SLUG, "run_id": RUN},
+        {"type": "decision.reverted", "row_id": "row-1", "editor_email": "bob@b.org"},
     )
     assert await comm.receive_nothing() is True
     await comm.disconnect()

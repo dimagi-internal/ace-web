@@ -61,7 +61,7 @@ async def _connect(user, path: str):
     return communicator, connected, code
 
 
-async def test_consumer_relays_opp_updated(django_user_model):
+async def test_consumer_relays_group_events(django_user_model):
     user = await sync_to_async(django_user_model.objects.create_user)(
         email="a@dimagi.com", display_name="A"
     )
@@ -73,17 +73,12 @@ async def test_consumer_relays_opp_updated(django_user_model):
     layer = get_channel_layer()
     await layer.group_send(
         group_name("test-workspace", "malaria-pilot", "run-001"),
-        {
-            "type": "opp.updated",
-            "opp_slug": "malaria-pilot",
-            "run_id": "run-001",
-        },
+        {"type": "decision.reverted", "row_id": "row-1", "editor_email": "x@dimagi.com"},
     )
 
     msg = await communicator.receive_json_from()
-    assert msg["event"] == "opp.updated"
-    assert msg["data"]["slug"] == "malaria-pilot"
-    assert msg["data"]["run_id"] == "run-001"
+    assert msg["event"] == "decision.reverted"
+    assert msg["data"] == {"row_id": "row-1", "editor_email": "x@dimagi.com"}
 
     await communicator.disconnect()
 
@@ -98,17 +93,12 @@ async def test_consumer_no_run_id_uses_default_group(django_user_model):
     layer = get_channel_layer()
     await layer.group_send(
         group_name("test-workspace", "malaria-pilot", ""),
-        {
-            "type": "opp.updated",
-            "opp_slug": "malaria-pilot",
-            "run_id": "",
-        },
+        {"type": "decision.reverted", "row_id": "row-2", "editor_email": "x@dimagi.com"},
     )
 
     msg = await communicator.receive_json_from()
-    assert msg["event"] == "opp.updated"
-    assert msg["data"]["slug"] == "malaria-pilot"
-    assert msg["data"]["run_id"] == ""
+    assert msg["event"] == "decision.reverted"
+    assert msg["data"]["row_id"] == "row-2"
 
     await communicator.disconnect()
 

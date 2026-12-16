@@ -624,18 +624,6 @@ export interface StepVerdict {
   decided_at: string;
 }
 
-export interface LinkedChat {
-  slug: string;
-  title: string;
-  updated_at: string;
-  owner_email: string;
-  source: SessionSource;
-  kind: "step" | "opp";
-  step_skill: string | null;
-  step_skill_display: string | null;
-  preview: string;
-}
-
 export interface OppCompareSummary {
   score_a: number | null;
   passed_a: boolean | null;
@@ -813,42 +801,4 @@ export interface StructureTree {
   // not be fetched. Distinct from "no-raw-jsonl" (nothing was ever recorded) —
   // nothing is lost, so the UI must not tell the user to re-upload.
   unavailable_reason?: "no-raw-jsonl" | "parse-failed" | "canopy-unreachable";
-}
-
-// ---------------------------------------------------------------------------
-// Cross-run view types
-// ---------------------------------------------------------------------------
-
-export interface PerRunSummary {
-  run_id: string;
-  mode: string | null;
-  started_at: string | null;
-  last_actor_at: string | null;
-  current_phase: string | null;
-  current_step: string | null;
-  mean_score: number | null;
-  complete_count: number;
-  total_count: number;
-  phase_scores: Record<
-    string,
-    { mean_score: number | null; complete: number; total: number }
-  >;
-  skill_scores: Record<string, number | null>;
-  skill_passed: Record<string, boolean | null>;
-  skill_status: Record<string, string>;
-}
-
-export interface SkillIndexEntry {
-  skill_name: string;
-  display_name: string;
-  phase: string;
-  phase_display: string;
-  phase_ordinal: number;
-  ordinal: number;
-  has_judge: boolean;
-}
-
-export interface MultiRunSummary {
-  per_run: PerRunSummary[];
-  skill_index: SkillIndexEntry[];
 }

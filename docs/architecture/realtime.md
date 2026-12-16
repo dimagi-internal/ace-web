@@ -98,9 +98,8 @@ the route and opens no socket without one):
   group. The buffer is what a later decisions commit reads as the edit set
   (`apps/opps/decision_overrides.py::save_decision_overrides`, called with the
   workspace of the `POST .../decision-overrides` request); a fork clears it.
-- It also forwards `opp.updated` (refetch the snapshot), but nothing sends that
-  event to the group. Opp freshness comes from the Drive-backed opp cache
-  (`docs/architecture/opp-workbench.md`).
+- Those two are the only events the socket carries. Opp freshness comes from
+  the Drive-backed opp cache (`docs/architecture/opp-workbench.md`), not a push.
 
 Authorization (module docstring of `apps/opps/consumers.py`), all through
 `apps/workspaces/permissions.can` by capability:
@@ -108,7 +107,8 @@ Authorization (module docstring of `apps/opps/consumers.py`), all through
 1. **Joining needs `read`** in the URL's workspace. A non-member and an unknown
    workspace are both closed with **4003** (`CLOSE_FORBIDDEN`) before accept —
    the same code either way, so the socket never confirms a workspace exists.
-   The client does not retry a 4003.
+   The client retries neither a 4003 nor a 4001 (signed out); any other close
+   reconnects after 2s.
 2. **Every write frame needs `decisions.write`**, checked live on the frame,
    never cached at connect. A viewer (or an editor demoted mid-session) gets a
    `decision.rejected` frame and nothing reaches the buffer or the group.

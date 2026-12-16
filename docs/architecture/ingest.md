@@ -25,10 +25,6 @@ every existing session).
 - **Canopy-executed runs** — ace-web does not run Claude; canopy's runner does
   (see `apps/canopy/`). Their per-turn transcripts are fetched from canopy and
   cached (below).
-- **Local turns** — `store_session_transcript` appends a turn's raw JSONL to the
-  session's local row and recomputes cost. It has no production caller today
-  (ace-web executes no turns locally); it is kept for the local path and its
-  tests.
 
 ## The transcript seam — `apps/ingest/sources.py`
 

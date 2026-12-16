@@ -10,6 +10,11 @@ interface DecisionEditEvent {
   editor_name: string;
 }
 
+/** Close code for "not signed in". Retrying cannot succeed until the user
+ * signs in again (which reloads the page), so the hook does not retry it.
+ * Mirrors `apps/opps/consumers.py::CLOSE_UNAUTHENTICATED`. */
+export const CLOSE_UNAUTHENTICATED = 4001;
+
 /** Close code for "no read access to this workspace (or no such workspace)".
  * Permanent for this URL, so the hook does not retry it. Mirrors
  * `apps/opps/consumers.py::CLOSE_FORBIDDEN`. */
@@ -21,7 +26,6 @@ interface Options {
   workspaceSlug: string;
   slug: string;
   runId?: string;
-  onOppUpdated?: () => void;
   onDecisionEdited?: (edit: DecisionEditEvent) => void;
   onDecisionReverted?: (data: { row_id: string; editor_email: string }) => void;
 }
@@ -30,12 +34,11 @@ export function useOppSocket({
   workspaceSlug,
   slug,
   runId,
-  onOppUpdated,
   onDecisionEdited,
   onDecisionReverted,
 }: Options) {
-  const handlerRef = useRef({ onOppUpdated, onDecisionEdited, onDecisionReverted });
-  handlerRef.current = { onOppUpdated, onDecisionEdited, onDecisionReverted };
+  const handlerRef = useRef({ onDecisionEdited, onDecisionReverted });
+  handlerRef.current = { onDecisionEdited, onDecisionReverted };
 
   const wsRef = useRef<WebSocket | null>(null);
   // Frames staged while no socket is OPEN (still connecting, or between
@@ -66,8 +69,7 @@ export function useOppSocket({
         try {
           const msg = JSON.parse(e.data);
           const event = msg.event;
-          if (event === "opp.updated") handlerRef.current.onOppUpdated?.();
-          else if (event === "decision.edited") handlerRef.current.onDecisionEdited?.(msg.data);
+          if (event === "decision.edited") handlerRef.current.onDecisionEdited?.(msg.data);
           else if (event === "decision.reverted") handlerRef.current.onDecisionReverted?.(msg.data);
         } catch {
           // ignore malformed frames
@@ -81,9 +83,9 @@ export function useOppSocket({
         // every subsequent send a silent no-op.
         if (wsRef.current === sock) wsRef.current = null;
         if (closedByCleanup) return;
-        // Refused for access: retrying cannot succeed and would hammer the
-        // handshake every 2s for as long as the page is open.
-        if (e?.code === CLOSE_FORBIDDEN) return;
+        // Refused (signed out, or no access): retrying cannot succeed and
+        // would hammer the handshake every 2s for as long as the page is open.
+        if (e?.code === CLOSE_UNAUTHENTICATED || e?.code === CLOSE_FORBIDDEN) return;
         reconnectTimer = window.setTimeout(open, 2000);
       };
     }

@@ -57,7 +57,7 @@ interface ConfirmDialogProps {
  * - Async error → toast translation so callers' onConfirm can simply
  *   ``throw`` or ``await deleteFoo()`` without a try/catch
  *
- * Form-shape dialogs (NewOppDialog, ForkOppDialog, EditArtifactDialog)
+ * Form-shape dialogs (NewOppDialog, ForkOppDialog)
  * stay bespoke — their layouts diverge enough that consolidating would
  * pay off less than this extraction does for the destructive pair.
  */

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CLOSE_FORBIDDEN, useOppSocket } from "../useOppSocket";
+import { CLOSE_FORBIDDEN, CLOSE_UNAUTHENTICATED, useOppSocket } from "../useOppSocket";
 
 /**
  * Mock WebSocket mirroring the browser contract the bug depends on:
@@ -185,6 +185,30 @@ describe("useOppSocket", () => {
       act(() => MockWebSocket.instances[0].triggerClose(CLOSE_FORBIDDEN));
       act(() => vi.advanceTimersByTime(10_000));
       expect(MockWebSocket.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not retry a socket refused as signed out (4001)", () => {
+    vi.useFakeTimers();
+    try {
+      renderHook(() => useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId: "run-1" }));
+      act(() => MockWebSocket.instances[0].triggerClose(CLOSE_UNAUTHENTICATED));
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(MockWebSocket.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reconnects after an ordinary close", () => {
+    vi.useFakeTimers();
+    try {
+      renderHook(() => useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId: "run-1" }));
+      act(() => MockWebSocket.instances[0].triggerClose(1006));
+      act(() => vi.advanceTimersByTime(2_000));
+      expect(MockWebSocket.instances).toHaveLength(2);
     } finally {
       vi.useRealTimers();
     }
