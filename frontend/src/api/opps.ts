@@ -4,8 +4,6 @@ import type { components } from "./generated";
 import type {
   CreateOppPayload,
   CreateOppResponse,
-  LinkedChat,
-  MultiRunSummary,
   OppCard,
   OppCompare,
   OppSnapshot,
@@ -18,15 +16,8 @@ import type {
  * opps.ts — opportunities resource API client (v2).
  *
  * All endpoints are workspace-scoped under /api/w/{workspace_slug}/opps/...
- *
- * Endpoints with NO v2 equivalent throw a descriptive Error so callers
- * fail loudly instead of silently 404-ing:
- *   - getOppCompare (cross-opp compare) — legacy DRF only
- *   - getMultiRunSummary — legacy DRF only (v2 compare is within-opp)
- *   - getLinkedChats — no v2 endpoint
- *   - getWorkingSession — no v2 endpoint
- *   - writeArtifact — no v2 endpoint
- *   - runAction — no v2 endpoint
+ * Every function here calls a route in `frontend/openapi.json`; a client for
+ * an endpoint that does not exist is deleted along with its UI, not stubbed.
  */
 
 export async function listOpps(
@@ -196,19 +187,6 @@ export async function getScorecard(workspaceSlug: string, slug: string): Promise
   return data as unknown as Scorecard;
 }
 
-/** Multi-run summary has no v2 equivalent — will be addressed in a future PR. */
-export function getMultiRunSummary(
-  _slug: string,
-  _opts?: { limit?: number; force?: boolean },
-): Promise<MultiRunSummary> {
-  return Promise.reject(
-    new Error(
-      "getMultiRunSummary: legacy DRF endpoint removed — no v2 equivalent yet; " +
-        "use /api/w/{workspace_slug}/opps/{slug}/compare for within-opp run comparison",
-    ),
-  );
-}
-
 export async function getStepDetail(
   workspaceSlug: string,
   slug: string,
@@ -227,17 +205,6 @@ export async function getStepDetail(
   // real shape (id/url) drift from what the pane read (drive_file_id/
   // drive_web_link) without the compiler noticing.
   return data as StepDetail;
-}
-
-/** getLinkedChats has no v2 endpoint — will be addressed in a future PR. */
-export function getLinkedChats(
-  _slug: string,
-  _runId: string,
-  _skill: string,
-): Promise<LinkedChat[]> {
-  return Promise.reject(
-    new Error("getLinkedChats: no v2 endpoint — will be addressed in a future PR"),
-  );
 }
 
 export async function listOppRuns(workspaceSlug: string, slug: string): Promise<RunSummary[]> {
@@ -405,13 +372,6 @@ export async function getForkStatus(
   return data as unknown as ForkProgress;
 }
 
-/** getWorkingSession has no v2 endpoint — will be addressed in a future PR. */
-export function getWorkingSession(_slug: string): Promise<never> {
-  return Promise.reject(
-    new Error("getWorkingSession: no v2 endpoint — will be addressed in a future PR"),
-  );
-}
-
 export function artifactBodyUrl(
   workspaceSlug: string,
   slug: string,
@@ -447,38 +407,6 @@ export function artifactViewUrl(
     `${base}/api/w/${encodeURIComponent(workspaceSlug)}/opps/${encodeURIComponent(slug)}` +
     `/artifacts/${encodeURIComponent(fileId)}/view` +
     `?run_id=${encodeURIComponent(runId)}`
-  );
-}
-
-/** writeArtifact has no v2 endpoint — will be addressed in a future PR. */
-export function writeArtifact(
-  _workspaceSlug: string,
-  _slug: string,
-  _runId: string,
-  _skill: string,
-  _artifactName: string,
-  _content: string,
-): Promise<never> {
-  return Promise.reject(
-    new Error("writeArtifact: no v2 endpoint — will be addressed in a future PR"),
-  );
-}
-
-export interface ActionPayload {
-  skill: string;
-  reason?: string;
-}
-
-/** runAction has no v2 endpoint — will be addressed in a future PR. */
-export function runAction(
-  _workspaceSlug: string,
-  _slug: string,
-  _runId: string,
-  _action: string,
-  _payload: ActionPayload,
-): Promise<never> {
-  return Promise.reject(
-    new Error("runAction: no v2 endpoint — will be addressed in a future PR"),
   );
 }
 

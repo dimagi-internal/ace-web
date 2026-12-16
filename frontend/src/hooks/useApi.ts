@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
  *
  * Replaces the ~30-line ``useState + useEffect + cancelled`` triple
  * that's been copy-pasted into every "fetch X once on mount" hook
- * (useMultiRunSummary, useOppRuns, …) and into
+ * (useOppRuns, …) and into
  * every page component (SessionsPage, SettingsPage, etc).
  *
  * Returns ``{ data, loading, error }``:

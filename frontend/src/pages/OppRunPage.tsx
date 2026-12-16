@@ -187,9 +187,8 @@ export default function OppRunPage() {
   }, [load]);
 
   // Subscribe to the per-opp WebSocket for shared decision edits/reverts.
-  // ``onOppUpdated`` is wired for the socket's ``opp.updated`` relay, but no
-  // server code emits that event today; opp freshness comes from the
-  // Drive-backed opp cache (docs/architecture/opp-workbench.md).
+  // Opp freshness comes from the Drive-backed opp cache
+  // (docs/architecture/opp-workbench.md), not the socket.
   const decisionEditRef = useRef<((edit: { row_id: string; new_answer: string; override_reasoning?: string; editor_email: string; editor_name: string }) => void) | null>(null);
   const decisionRevertRef = useRef<((data: { row_id: string }) => void) | null>(null);
 
@@ -197,10 +196,6 @@ export default function OppRunPage() {
     workspaceSlug: workspaceSlug ?? "",
     slug,
     runId,
-    onOppUpdated: () => {
-      dropOpp(slug);
-      load({ silent: true });
-    },
     onDecisionEdited: (edit) => {
       decisionEditRef.current?.(edit);
     },

@@ -26,13 +26,6 @@ interface Props {
  * `opp_step_skill`, so canopy's own session list can be filtered to "this
  * run"). Selecting a chat populates the bottom section with a live
  * `CanopyChatPanel`.
- *
- * Retired (see the chat-retirement PR): the legacy ace-web session path
- * (`getLinkedChats`/`discussStep`, local `ChatPanel`) — `getLinkedChats` had
- * no v2 endpoint and always rejected in production, so that list was already
- * permanently empty; `discussStep` seeded an ace-web `Session` for a human to
- * type into, a flow canopy's "Discuss this step" (`createCanopySession`
- * below) now covers end to end.
  */
 export function StepChatPane({ slug, runId, skill, skillDisplayName }: Props) {
   const { workspaceSlug = "" } = useParams<{ workspaceSlug?: string }>();

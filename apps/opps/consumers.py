@@ -176,17 +176,6 @@ class OppConsumer(AsyncJsonWebsocketConsumer):
         from apps.opps.decisions_buffer import remove_edit
         remove_edit(self.workspace_slug, self.slug, self.run_id, row_id=row_id)
 
-    async def opp_updated(self, event):
-        if not await self._still_reader():
-            return
-        await self.send_json({
-            "event": "opp.updated",
-            "data": {
-                "slug": event.get("opp_slug", getattr(self, "slug", "")),
-                "run_id": event.get("run_id", "") or "",
-            },
-        })
-
     async def decision_edited(self, event):
         if not await self._still_reader():
             return

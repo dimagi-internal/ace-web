@@ -223,8 +223,7 @@ def refresh_canopy_cache(session):
 
     # The local prefix leads, because it happened first. canopy's per-turn
     # transcripts are the CLI's per-invocation stdout, not a re-read of the
-    # session file, so concatenating them cannot double-count — the same
-    # assumption `store_session_transcript` has always made across turns.
+    # session file, so concatenating them cannot double-count.
     raw = _local_prefix(session) + b"".join(blobs)
     defaults = {
         "uploaded_by": session.owner,

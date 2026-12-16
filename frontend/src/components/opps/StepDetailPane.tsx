@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, Pencil } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 
 import { getStepDetail } from "../../api/opps";
 import type { StepArtifact, StepDetail } from "../../api/types.ws";
 import { cn } from "@/lib/utils";
 import { ArtifactBody } from "./ArtifactBody";
-import { EditArtifactDialog } from "./EditArtifactDialog";
 import { EvalResult } from "./EvalResult";
 import { PatientLoader } from "./LoadingStates";
 
@@ -24,7 +23,6 @@ export function StepDetailPane({ workspaceSlug, slug, runId, skill, skillDisplay
   const [detail, setDetail] = useState<StepDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeArtifact, setActiveArtifact] = useState<StepArtifact | null>(null);
-  const [editing, setEditing] = useState<StepArtifact | null>(null);
 
   useEffect(() => {
     setLoading(true);
@@ -92,18 +90,6 @@ export function StepDetailPane({ workspaceSlug, slug, runId, skill, skillDisplay
                   >
                     {a.name}
                   </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditing(a);
-                    }}
-                    className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                    aria-label={`Edit ${a.name}`}
-                    title="Edit"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </button>
                   {/* Hide the row-level Drive link for the ACTIVE artifact —
                       the viewer header below already shows "Open in Drive",
                       and two identical links 30px apart is just clutter. */}
@@ -157,19 +143,6 @@ export function StepDetailPane({ workspaceSlug, slug, runId, skill, skillDisplay
       )}
 
       <EvalResult judge={detail.judge ?? null} />
-
-      {editing && (
-        <EditArtifactDialog
-          open={editing !== null}
-          onOpenChange={(v) => !v && setEditing(null)}
-          workspaceSlug={workspaceSlug}
-          slug={slug}
-          runId={runId}
-          skill={skill}
-          artifactName={editing.name}
-          artifactId={editing.id}
-        />
-      )}
     </div>
   );
 }
