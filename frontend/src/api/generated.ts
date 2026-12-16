@@ -1696,12 +1696,13 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /**
-         * React to one decision on the public run summary (no auth)
-         * @description Record a partner's reaction to ONE decision row.
+         * Comment on one decision from the public run summary (members only)
+         * @description Record a workspace member's reaction to ONE decision row.
          *
-         *     Same URL family and same no-auth posture as the summary itself: the
-         *     page a partner is handed has no login, and sending them elsewhere to
-         *     respond is how a response never happens.
+         *     Same URL family as the summary, but unlike reading it, writing is
+         *     **members only**: ``_member_reviewer`` requires a signed-in member whose
+         *     role has ``decisions.write`` (401 signed out, 403 otherwise), and the
+         *     reviewer on the record is the session's identity, never a typed name.
          *
          *     The reaction lands as a feedback-ledger record in Drive
          *     (``ACE/<opp>/feedback/<YYYYMMDD>-public-<reviewer>.yaml``), which is

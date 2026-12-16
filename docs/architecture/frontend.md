@@ -42,7 +42,7 @@ are documented with the canopy integration, not here.
   `npm run gen:canopy-api` and checked daily by
   `.github/workflows/canopy-contract-drift.yml` (deliberately not a PR check).
 - A client function whose backend no longer exists throws a descriptive error
-  rather than calling a dead path (`frontend/src/api/costs.ts::getOppCostRollup`) — the
+  rather than calling a dead path (`frontend/src/api/opps.ts::getMultiRunSummary`) — the
   caller degrades to "no data". `scripts/qa/labs_probe.py` cross-checks the
   OpenAPI schema to catch frontend calls to deleted endpoints.
 
@@ -114,7 +114,7 @@ and real clocks, so reproduce in a browser.
   (`frontend/src/pages/WorkspaceActivityPage.tsx`) or a `setTimeout` scheduled for
   exactly the transition point, with cleanup on unmount and on dependency
   change. Keep the threshold math in a pure helper so render-time comparison
-  and timer can't drift (`frontend/src/lib/drafts.ts::msUntilDraftIdle`).
+  and timer can't drift.
 
 ## End-to-end tests
 

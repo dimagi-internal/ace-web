@@ -18,7 +18,6 @@ import { PendingRunRow } from "../components/opps/PendingRunRow";
 import { ViewSwitcher, type ViewTab } from "../components/views/ViewSwitcher";
 import { ReleaseReadinessBadge } from "../components/opps/ReleaseReadinessBadge";
 import { useReplay } from "../components/replay/useReplay";
-import { useOppCostRollup } from "../hooks/useOppCostRollup";
 import { useOppSocket } from "../hooks/useOppSocket";
 import { useViewMode } from "../hooks/useViewMode";
 import { ClonedToBanner } from "@/components/opps/ClonedToBanner";
@@ -88,7 +87,6 @@ export default function OppRunPage() {
   // A step link is a Phases address: the step detail lives there.
   const view = skill ? "phase" : tabView;
   const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const costRollup = useOppCostRollup(slug, workspaceSlug);
   // The opp's time-based simulations: listed under the Runs table and linked
   // from the tab row. Fetched beside the snapshot, never blocking it.
   const simulations = useOppSimulations(workspaceSlug ?? "", slug);
@@ -188,11 +186,10 @@ export default function OppRunPage() {
     load();
   }, [load]);
 
-  // Subscribe to per-opp WebSocket so the workbench auto-refetches when
-  // the chat produces Drive side-effects (see apps/sessions/opp_broadcast).
-  // Silent refresh: don't flash the loading spinner on incremental updates.
-  // Force-bypass the Drive cache so chat-driven Drive writes show up
-  // immediately, not after the TTL window.
+  // Subscribe to the per-opp WebSocket for shared decision edits/reverts.
+  // ``onOppUpdated`` is wired for the socket's ``opp.updated`` relay, but no
+  // server code emits that event today; opp freshness comes from the
+  // Drive-backed opp cache (docs/architecture/opp-workbench.md).
   const decisionEditRef = useRef<((edit: { row_id: string; new_answer: string; override_reasoning?: string; editor_email: string; editor_name: string }) => void) | null>(null);
   const decisionRevertRef = useRef<((data: { row_id: string }) => void) | null>(null);
 
@@ -312,7 +309,6 @@ export default function OppRunPage() {
           load();
         }}
         onJumpToPhases={() => setView("phase")}
-        costRollup={costRollup}
         workspaceSlug={workspaceSlug ?? ""}
       />
       <ClonedToBanner

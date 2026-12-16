@@ -10,7 +10,6 @@ vi.mock("../../api/oppCache", () => ({ dropOpp: vi.fn() }));
 vi.mock("../../hooks/useOppSocket", () => ({
   useOppSocket: () => ({ sendDecisionEdit: vi.fn(), sendDecisionRevert: vi.fn() }),
 }));
-vi.mock("../../hooks/useOppCostRollup", () => ({ useOppCostRollup: () => null }));
 vi.mock("../../components/replay/useReplay", () => ({
   useReplay: () => ({ active: false, start: vi.fn() }),
 }));

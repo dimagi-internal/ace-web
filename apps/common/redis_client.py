@@ -1,7 +1,7 @@
 """One place to build the shared async Redis client for channels-redis-
-adjacent state (presence hashes, turn-stop signals, presence last-seen
-debounce). Uses redis.asyncio directly (the same library channels-redis
-depends on) so we do not pull in a second Redis client dependency.
+adjacent state (the presence hashes in ``apps.presence.store``). Uses
+redis.asyncio directly (the same library channels-redis depends on) so we
+do not pull in a second Redis client dependency.
 
 Module-level cache: the client owns its own connection pool. Re-creating
 it per-call would leak sockets. A single cached instance per process is

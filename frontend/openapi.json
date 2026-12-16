@@ -5121,7 +5121,7 @@
     "/api/opps/public/{workspace}/{slug}/runs/{run_id}/decisions/{decision_id}/reactions": {
       "post": {
         "operationId": "apps_opps_api_public_decision_reaction",
-        "summary": "React to one decision on the public run summary (no auth)",
+        "summary": "Comment on one decision from the public run summary (members only)",
         "parameters": [
           {
             "in": "path",
@@ -5172,7 +5172,7 @@
             }
           }
         },
-        "description": "Record a partner's reaction to ONE decision row.\n\nSame URL family and same no-auth posture as the summary itself: the\npage a partner is handed has no login, and sending them elsewhere to\nrespond is how a response never happens.\n\nThe reaction lands as a feedback-ledger record in Drive\n(``ACE/<opp>/feedback/<YYYYMMDD>-public-<reviewer>.yaml``), which is\nthe store the ACE plugin's ``skills/feedback-ledger`` already reads \u2014\nsee ``apps.opps.reactions`` for why this is neither the gates\nendpoint nor ``decision-overrides.yaml``.\n\nWrites are bounded on four axes: a per-IP burst window, a per-IP day,\na per-record item ceiling, and a per-run item ceiling. Body length\ncaps are enforced twice \u2014 by the schema before any Drive call, and by\nthe writer.",
+        "description": "Record a workspace member's reaction to ONE decision row.\n\nSame URL family as the summary, but unlike reading it, writing is\n**members only**: ``_member_reviewer`` requires a signed-in member whose\nrole has ``decisions.write`` (401 signed out, 403 otherwise), and the\nreviewer on the record is the session's identity, never a typed name.\n\nThe reaction lands as a feedback-ledger record in Drive\n(``ACE/<opp>/feedback/<YYYYMMDD>-public-<reviewer>.yaml``), which is\nthe store the ACE plugin's ``skills/feedback-ledger`` already reads \u2014\nsee ``apps.opps.reactions`` for why this is neither the gates\nendpoint nor ``decision-overrides.yaml``.\n\nWrites are bounded on four axes: a per-IP burst window, a per-IP day,\na per-record item ceiling, and a per-run item ceiling. Body length\ncaps are enforced twice \u2014 by the schema before any Drive call, and by\nthe writer.",
         "tags": [
           "opps-public"
         ],
