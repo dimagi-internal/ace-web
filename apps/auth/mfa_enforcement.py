@@ -21,6 +21,8 @@ THIS browser session signed in, as allauth recorded it
   session records anyway. Neither it nor a session traded for it at
   `/api/auth/pat-to-session` (marked `PAT_SESSION_KEY`) is a complete browser session:
   `acts_by_token` refuses both token minting, the CLI authorize page and the admin.
+  A token session lives only as long as its token: once the token is revoked or
+  expired, `PatSessionRevocationMiddleware` (and the socket) ends it.
 - A password session from BEFORE this (ace-web's own password login, which recorded
   ``ace_login_method = "password"`` and no allauth records) had no second factor and
   cannot be finished, so it is signed out once (`is_legacy_password_session`).
@@ -57,6 +59,9 @@ LEGACY_LOGIN_METHOD_KEY = "ace_login_method"
 LEGACY_PASSWORD_METHODS = frozenset({"password", "invite-password"})
 #: Marks a session opened by `POST /api/auth/pat-to-session` (`acts_by_token`).
 PAT_SESSION_KEY = "ace_pat_session"
+#: The id of the `PersonalToken` a token session was traded from: the session lives
+#: only as long as that token does (`pat_session_token_is_live`).
+PAT_SESSION_TOKEN_KEY = "ace_pat_session_token"
 
 #: The record a Google or Connect sign-in leaves (identity.sign_in).
 IDP = "socialaccount"
@@ -150,9 +155,10 @@ def acts_by_token(request) -> bool:
     return is_bearer(request) or is_pat_session(getattr(request, "session", None))
 
 
-def mark_pat_session(request) -> None:
-    """Call right after `login()` in pat-to-session."""
+def mark_pat_session(request, token) -> None:
+    """Call right after `login()` in pat-to-session, with the token it was traded from."""
     request.session[PAT_SESSION_KEY] = True
+    request.session[PAT_SESSION_TOKEN_KEY] = token.pk
 
 
 def clear_pat_session(sender, request=None, **kwargs) -> None:
@@ -162,6 +168,64 @@ def clear_pat_session(sender, request=None, **kwargs) -> None:
     session = getattr(request, "session", None)
     if session is not None:
         session.pop(PAT_SESSION_KEY, None)
+        session.pop(PAT_SESSION_TOKEN_KEY, None)
+
+
+def pat_session_token_is_live(session: Mapping[str, Any]) -> bool:
+    """The token a token session was traded from still works: not revoked, not
+    expired, and still the session's user's. One primary-key lookup.
+
+    A token session with no recorded token (or an unreadable one) is not live: there
+    is nothing to show it may still act."""
+    from django.contrib.auth import SESSION_KEY
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from apps.auth.models import PersonalToken
+
+    try:
+        token_id = session.get(PAT_SESSION_TOKEN_KEY)
+        user_id = session.get(SESSION_KEY)
+    except Exception:  # noqa: BLE001 — an unreadable session proves nothing
+        return False
+    if isinstance(token_id, bool) or not isinstance(token_id, int) or not user_id:
+        return False
+    return PersonalToken.objects.filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
+        pk=token_id, user_id=user_id, revoked_at__isnull=True,
+    ).exists()
+
+
+def pat_session_is_dead(session: Mapping[str, Any] | None) -> bool:
+    """A token session whose token no longer works: it must end."""
+    return is_pat_session(session) and not pat_session_token_is_live(session)  # type: ignore[arg-type]
+
+
+class PatSessionRevocationMiddleware:
+    """End a token session (pat-to-session) once its token is revoked or expired.
+
+    Runs right after `AuthenticationMiddleware`, before the bearer middleware: the
+    request continues anonymous, so a page bounces to sign-in and the API answers 401
+    problem+json — unless it also carries a working Bearer header, which then
+    authenticates it as usual. A session that is not a token session costs nothing:
+    the check reads only the session already loaded."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.db import OperationalError
+
+        from apps.auth.middleware import _db_unavailable_response
+
+        session = getattr(request, "session", None)
+        try:
+            dead = pat_session_is_dead(session)
+        except OperationalError:
+            return _db_unavailable_response()
+        if dead:
+            logout(request)  # flushes the session; request.user becomes anonymous
+        return self.get_response(request)
 
 
 def request_needs_second_factor(request) -> bool:

@@ -75,9 +75,14 @@ def _resolve_user_sync(session_key: str | None):
         # A password session without its second factor (or one from before second
         # factors existed) gets no socket: it may reach only enrolment and sign-out
         # (apps/auth/mfa_enforcement.py).
-        from apps.auth.mfa_enforcement import session_is_unfinished
+        from apps.auth.mfa_enforcement import pat_session_is_dead, session_is_unfinished
 
         if getattr(user, "is_authenticated", False) and session_is_unfinished(session, user):
+            return AnonymousUser()
+        # A session traded for a token (pat-to-session) whose token is revoked or
+        # expired is over: end it, as the HTTP middleware does.
+        if pat_session_is_dead(session):
+            session.flush()
             return AnonymousUser()
         return user
     except Exception:

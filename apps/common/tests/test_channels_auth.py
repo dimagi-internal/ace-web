@@ -100,3 +100,40 @@ async def test_stale_auth_hash_yields_anonymous_user(user):
     scope = _scope_with_cookies({settings.SESSION_COOKIE_NAME: store.session_key})
     out = await _run_middleware(scope)
     assert isinstance(out["user"], AnonymousUser)
+
+
+# --- a token session (pat-to-session) ends with its token --------------------
+
+def _build_pat_session_for(user, *, revoked=False, expired=False) -> str:
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.auth.mfa_enforcement import PAT_SESSION_KEY, PAT_SESSION_TOKEN_KEY
+    from apps.auth.models import PersonalToken
+
+    _, token = PersonalToken.create_for_user(user=user, label="ws")
+    store = SessionStore(session_key=_build_session_for(user))
+    store[PAT_SESSION_KEY] = True
+    store[PAT_SESSION_TOKEN_KEY] = token.pk
+    store.save()
+    if revoked:
+        PersonalToken.objects.filter(pk=token.pk).update(revoked_at=timezone.now())
+    if expired:
+        PersonalToken.objects.filter(pk=token.pk).update(
+            expires_at=timezone.now() - timedelta(seconds=1))
+    return store.session_key
+
+
+async def test_live_token_session_attaches_user(user):
+    key = await sync_to_async(_build_pat_session_for)(user)
+    out = await _run_middleware(_scope_with_cookies({settings.SESSION_COOKIE_NAME: key}))
+    assert out["user"].pk == user.pk
+
+
+@pytest.mark.parametrize("dead", [{"revoked": True}, {"expired": True}])
+async def test_dead_token_session_is_refused_and_ended(user, dead):
+    key = await sync_to_async(_build_pat_session_for)(user, **dead)
+    out = await _run_middleware(_scope_with_cookies({settings.SESSION_COOKIE_NAME: key}))
+    assert isinstance(out["user"], AnonymousUser)
+    assert not await sync_to_async(SessionStore().exists)(key)

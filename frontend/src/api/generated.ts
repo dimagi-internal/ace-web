@@ -2305,7 +2305,10 @@ export interface paths {
          *     is marked (``mfa_enforcement.mark_pat_session``), so like a bearer request
          *     it cannot mint a token, authorize a CLI or open the admin
          *     (``mfa_enforcement.acts_by_token``). Any session data the caller already
-         *     had is dropped first, so no earlier sign-in record carries over.
+         *     had is dropped first, so no earlier sign-in record carries over. The
+         *     session records which token it came from and ends when that token is
+         *     revoked or expires (``mfa_enforcement.PatSessionRevocationMiddleware``).
+         *     Only a Bearer caller may call it: a session cookie alone answers 401.
          */
         readonly post: operations["apps_auth_api_pat_to_session"];
         readonly delete?: never;
