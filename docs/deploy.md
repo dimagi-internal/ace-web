@@ -201,7 +201,7 @@ see `deploy/aws/README.md` § Verifying a deploy did what you think.
 
 `CANOPY_SIGNING_KEY` (secret `ace-web/canopy-signing-key`) signs every visitor
 assertion and ID-JAG ace-web sends canopy; the algorithm follows the key
-(RSA-4096 → `PS256`; legacy Ed25519 still verifies). canopy reads ace-web's
+(RSA-4096 → `PS256`). canopy reads ace-web's
 public keys from `/ace/api/canopy/jwks`, so nothing changes on canopy's side.
 The fleet-wide order is canopy-web `docs/runbooks/jws-signing-keys.md`.
 
@@ -228,8 +228,8 @@ The fleet-wide order is canopy-web `docs/runbooks/jws-signing-keys.md`.
    canopy's EdDSA client assertion and every host grant. Deploy.
 
 Undo before step 4: put the old private key back in the secret and deploy; its
-public half is still published. `CANOPY_RETIRED_PUBLIC_KEYS` is set in the
-template today — step 4 is pending.
+public half is still published. Current state: the key is RSA-4096, no retired
+key is published, and `CANOPY_ACCEPTED_JWS_ALGORITHMS=PS256` is set.
 
 ## ALB → nginx → Django: HTTPS and Host
 

@@ -10,8 +10,9 @@ REST surface the SPA uses), `apps/canopy/grant.py` (canopy calling us back) and
 ## Identity: ace-web acts as the person, never as itself
 
 - **Signing, not a shared secret.** ace-web holds a private key
-  (`CANOPY_SIGNING_KEY`, RSA-4096 signing PS256; a legacy Ed25519 / P-256 key
-  still works). canopy holds only the public half on its `ace-web` host-site
+  (`CANOPY_SIGNING_KEY`, RSA-4096 signing PS256; the code also accepts an
+  Ed25519 / P-256 key). ace-web accepts only PS256 from canopy
+  (`CANOPY_ACCEPTED_JWS_ALGORITHMS` in `deploy/aws/ace-web.cfn.yaml`). canopy holds only the public half on its `ace-web` host-site
   row, so nothing in canopy's database can impersonate anyone. The key lives in
   AWS Secrets Manager (`ace-web/canopy-signing-key`, wired as `ValueFrom` in
   `deploy/aws/ace-web.cfn.yaml`); `manage.py canopy_signing_key` makes one and
@@ -41,7 +42,8 @@ REST surface the SPA uses), `apps/canopy/grant.py` (canopy calling us back) and
 - **The key is published, not pasted.** `GET /api/canopy/jwks`
   (`apps/canopy/api.py::jwks`, `auth=None` on purpose — it is a public key)
   serves the live key plus retired public halves from
-  `CANOPY_RETIRED_PUBLIC_KEYS` (`client.published_jwks`). Keep a retired key
+  `CANOPY_RETIRED_PUBLIC_KEYS` (`client.published_jwks`; unset outside a
+  rotation — `docs/deploy.md` § Rotating the canopy signing key). Keep a retired key
   published through the rollover window: dropping it refuses every assertion
   already in flight. A malformed retired key is skipped, never allowed to hide
   the live one (`config/canopy_host.py::_retired_keys`).
