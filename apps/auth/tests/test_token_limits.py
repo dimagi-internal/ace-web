@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 import pytest
 from django.test import Client
 
-from apps.auth.mfa_enforcement import PAT_SESSION_KEY
+from apps.auth.mfa_enforcement import PAT_SESSION_KEY, PAT_SESSION_TOKEN_KEY
 from apps.auth.models import PersonalToken
 
 pytestmark = pytest.mark.django_db
@@ -131,3 +131,80 @@ def test_a_real_sign_in_afterwards_is_a_full_session_again(pat_session, user):
     assert PAT_SESSION_KEY not in pat_session.session
     assert pat_session.get(AUTHORIZE).status_code == 200
     assert pat_session.get("/admin/").status_code == 200
+
+
+# --- a token session ends with its token ------------------------------------
+
+def _token(raw):
+    return PersonalToken.lookup(raw)
+
+
+def _assert_anonymous_api(resp):
+    assert resp.status_code == 401
+    assert resp["Content-Type"].startswith("application/problem+json")
+
+
+def test_pat_session_records_its_token(pat_session, raw):
+    assert pat_session.session.get(PAT_SESSION_TOKEN_KEY) == _token(raw).pk
+
+
+def test_revoking_the_token_ends_its_session(pat_session, raw):
+    from django.utils import timezone
+
+    PersonalToken.objects.filter(pk=_token(raw).pk).update(revoked_at=timezone.now())
+    _assert_anonymous_api(pat_session.get("/api/auth/me"))
+    # Flushed, not merely refused once: the cookie names no user any more.
+    assert "_auth_user_id" not in pat_session.session
+    assert PAT_SESSION_KEY not in pat_session.session
+
+
+def test_an_expired_token_ends_its_session(pat_session, raw):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    PersonalToken.objects.filter(pk=_token(raw).pk).update(
+        expires_at=timezone.now() - timedelta(seconds=1))
+    _assert_anonymous_api(pat_session.get("/api/auth/me"))
+
+
+def test_a_page_with_a_dead_token_session_goes_to_sign_in(pat_session, raw):
+    from django.utils import timezone
+
+    assert pat_session.get(AUTHORIZE).status_code == 403  # a live token session
+    PersonalToken.objects.filter(pk=_token(raw).pk).update(revoked_at=timezone.now())
+    resp = pat_session.get(AUTHORIZE)
+    assert resp.status_code == 302
+    assert "login" in resp["Location"]
+
+
+def test_a_token_session_without_a_recorded_token_ends(pat_session):
+    """One minted before the token was recorded: nothing shows it may still act."""
+    s = pat_session.session
+    s.pop(PAT_SESSION_TOKEN_KEY)
+    s.save()
+    _assert_anonymous_api(pat_session.get("/api/auth/me"))
+
+
+def test_another_token_revoked_leaves_the_session(pat_session, user):
+    _, other = PersonalToken.create_for_user(user=user, label="other")
+    from django.utils import timezone
+
+    PersonalToken.objects.filter(pk=other.pk).update(revoked_at=timezone.now())
+    assert pat_session.get("/api/auth/me").status_code == 200
+
+
+def test_a_browser_session_is_untouched_by_token_revocation(user, raw):
+    from django.utils import timezone
+
+    c = Client()
+    c.force_login(user)
+    PersonalToken.objects.filter(pk=_token(raw).pk).update(revoked_at=timezone.now())
+    assert c.get("/api/auth/me").status_code == 200
+
+
+def test_pat_to_session_needs_a_bearer(user):
+    c = Client()
+    c.force_login(user)
+    _assert_anonymous_api(c.post("/api/auth/pat-to-session"))
+    assert PAT_SESSION_KEY not in c.session

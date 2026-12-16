@@ -83,6 +83,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # A session traded for a token at pat-to-session ends with that token (revoked or
+    # expired); before the bearer middleware, so a working header still authenticates.
+    "apps.auth.mfa_enforcement.PatSessionRevocationMiddleware",
     "apps.auth.middleware.BearerTokenAuthMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
