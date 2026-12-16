@@ -257,3 +257,42 @@ def test_sync_export_audio_writes_sidecars(workspace, fake_drive):
     parsed = json.loads(sidecar.decode())
     assert parsed["voice_id"] == "v"
     assert parsed["duration_sec"] == 2.5
+
+
+def test_sync_export_audio_preserves_renderer_alignment(workspace, fake_drive):
+    """Export rewrites sidecars from DB rows, which don't hold the
+    ElevenLabs alignment timings — it must carry them over from the
+    existing Drive sidecar, or the renderer's cache stops hitting and
+    every clip is re-synthesized."""
+    alignment = {
+        "characters": ["H", "i"],
+        "character_start_times_seconds": [0.0, 0.1],
+        "character_end_times_seconds": [0.1, 0.3],
+    }
+    layout = service_mod.layout_for(workspace, client=fake_drive)[0]
+    drive_mod.upload_library_file(
+        layout, fake_drive, drive_mod.LIBRARY_AUDIO,
+        "abc.mp3", b"x", "audio/mpeg",
+    )
+    drive_mod.upload_library_file(
+        layout, fake_drive, drive_mod.LIBRARY_AUDIO,
+        "abc.json",
+        json.dumps({
+            "voice_id": "v", "model": "m", "text": "Hi",
+            "duration_sec": 0.3, "generated_at": "2026-05-15T00:00:00Z",
+            "alignment": alignment,
+        }).encode(),
+        "application/json",
+    )
+    lib_sync.sync_import_audio(workspace)
+    AudioLibraryEntry.objects.filter(workspace=workspace, hash="abc").update(text="Hi!")
+
+    assert lib_sync.sync_export_audio(workspace)["written"] == 1
+    parsed = json.loads(drive_mod.read_library_file(
+        layout, fake_drive, drive_mod.LIBRARY_AUDIO, "abc.json",
+    ).decode())
+    assert parsed["text"] == "Hi!"
+    assert parsed["alignment"] == alignment
+
+    # Canonical now: a second export writes nothing.
+    assert lib_sync.sync_export_audio(workspace) == {"written": 0, "skipped": 1}
