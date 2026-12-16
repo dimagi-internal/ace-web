@@ -6,6 +6,7 @@ import { Button, Input } from "canopy-ui/ui";
 
 import {
   getLibraryProgram,
+  LibraryRunRefused,
   setLibraryProgram,
   startLibraryRun,
   type LibraryProgram,
@@ -205,6 +206,12 @@ function FramedProgram({
   const el = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const starting = useRef(false);
+  // What the "Starting the build run" banner names; null when idle. The POST
+  // takes 30–40 s (it writes the documents to Drive), so the person sees
+  // that it is under way (ace-web#991).
+  const [startingLabel, setStartingLabel] = useState<string | null>(null);
+  const setStartingRef = useRef(setStartingLabel);
+  setStartingRef.current = setStartingLabel;
   // The handler reads the latest props without remounting the frame.
   const ctx = useRef({ workspaceSlug, oppSlug, canEdit: link.can_edit, navigate });
   ctx.current = { workspaceSlug, oppSlug, canEdit: link.can_edit, navigate };
@@ -227,28 +234,45 @@ function FramedProgram({
         return;
       }
       if (starting.current) return;
+      const payload =
+        event.payload && typeof event.payload === "object"
+          ? (event.payload as Record<string, unknown>)
+          : {};
+      const label =
+        [payload.program_name, payload.program_version].filter((x) => typeof x === "string" && x).join(" ") ||
+        String(payload.program_id ?? "the library program");
+      await send(payload, label, false);
+    };
+
+    const send = async (payload: Record<string, unknown>, label: string, force: boolean) => {
+      const c = ctx.current;
+      if (starting.current) return;
       starting.current = true;
+      setStartingRef.current(label);
       try {
-        const payload =
-          event.payload && typeof event.payload === "object"
-            ? (event.payload as Record<string, unknown>)
-            : {};
         const result = await startLibraryRun(
-          c.workspaceSlug, c.oppSlug, payload, newIdempotencyKey(),
+          c.workspaceSlug, c.oppSlug, payload, newIdempotencyKey(), force,
         );
         dropLibraryBuildCache();
-        const label =
-          [payload.program_name, payload.program_version].filter((x) => typeof x === "string" && x).join(" ") ||
-          String(payload.program_id ?? "the library program");
         rememberLibraryRun(c.workspaceSlug, c.oppSlug, {
           sessionId: result.session_id, label, startedAt: new Date().toISOString(),
         });
         toast.success("Build run started. ACE is setting it up; it appears in the Runs list in a few minutes.");
         c.navigate(result.run_url);
       } catch (e) {
-        toast.error((e as Error).message);
+        if (e instanceof LibraryRunRefused && e.code === "run_recently_started") {
+          // Ask before a second run replaces the first one's inputs.
+          toast.warning(e.message, {
+            duration: 30_000,
+            action: { label: "Start another", onClick: () => void send(payload, label, true) },
+            cancel: { label: "Keep the first", onClick: () => {} },
+          });
+        } else {
+          toast.error((e as Error).message);
+        }
       } finally {
         starting.current = false;
+        setStartingRef.current(null);
       }
     };
 
@@ -310,6 +334,26 @@ function FramedProgram({
         )}
       </div>
       <BuiltFromStrip workspaceSlug={workspaceSlug} oppSlug={oppSlug} />
+      {startingLabel && (
+        <div
+          className="flex items-center gap-3 border-b border-border bg-primary/10 px-6 py-3 text-sm"
+          role="status"
+          aria-live="polite"
+          data-testid="run-starting"
+        >
+          <span
+            className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"
+            aria-hidden="true"
+          />
+          <span>
+            <span className="font-medium">Starting the build run for {startingLabel}…</span>{" "}
+            <span className="text-muted-foreground">
+              ACE is copying the program&apos;s documents into this opp. This takes about half a
+              minute; the Runs tab opens when it is done.
+            </span>
+          </span>
+        </div>
+      )}
       {failed && (
         <div className="m-6 rounded border border-border bg-muted/40 p-4 text-sm" role="alert">
           <p className="font-medium">The program library could not be shown here.</p>

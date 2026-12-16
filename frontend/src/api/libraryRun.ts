@@ -42,6 +42,7 @@ export class LibraryRunRefused extends Error {
     message: string,
     public status: number,
     public code: string | null,
+    public extras: Record<string, unknown> = {},
   ) {
     super(message);
     this.name = "LibraryRunRefused";
@@ -52,7 +53,7 @@ function refusal(status: number, error: unknown, fallback: string): LibraryRunRe
   const body = (error ?? {}) as {
     title?: string;
     detail?: unknown;
-    extras?: { code?: string };
+    extras?: { code?: string } & Record<string, unknown>;
   };
   // 422s from Ninja carry the validation messages in `detail`.
   let message = body.title || fallback;
@@ -60,7 +61,7 @@ function refusal(status: number, error: unknown, fallback: string): LibraryRunRe
     const first = body.detail[0] as { msg?: string };
     if (first?.msg) message = first.msg.replace(/^Value error, /, "");
   }
-  return new LibraryRunRefused(message, status, body.extras?.code ?? null);
+  return new LibraryRunRefused(message, status, body.extras?.code ?? null, body.extras ?? {});
 }
 
 export async function getLibraryProgram(
@@ -99,13 +100,16 @@ export async function setLibraryProgram(
  * Forward the library page's `start-run` payload. The host event carries no
  * authority; the server re-checks who may run the opp and which program it
  * is linked to. `idempotencyKey` is minted per click so a double delivery
- * starts one run.
+ * starts one run. The server also refuses (`run_recently_started`) a second
+ * start on the opp within 30 minutes; `force` sends the person's "start
+ * another anyway" (ace-web#991).
  */
 export async function startLibraryRun(
   workspaceSlug: string,
   slug: string,
   payload: Record<string, unknown>,
   idempotencyKey: string,
+  force = false,
 ): Promise<LibraryRunResult> {
   const { data, error, response } = await apiClient.POST(
     "/api/w/{workspace_slug}/opps/{slug}/actions/run",
@@ -113,7 +117,7 @@ export async function startLibraryRun(
       params: { path: { workspace_slug: workspaceSlug, slug } },
       // The payload is the canopy page's, forwarded as-is; the server
       // validates it (and ignores fields it does not know).
-      body: { ...payload, idempotency_key: idempotencyKey } as never,
+      body: { ...payload, idempotency_key: idempotencyKey, ...(force ? { force: true } : {}) } as never,
     },
   );
   if (!response.ok || !data) {

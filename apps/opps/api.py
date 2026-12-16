@@ -2450,8 +2450,10 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
     from apps.opps import access
     from apps.opps.drive_client import get_drive_client
     from apps.opps.library_run import (
+        RECENT_RUN_WINDOW_SECONDS,
         LibraryRunError,
         create_run_session,
+        recent_run_session,
         write_library_inputs,
     )
     from apps.opps.models import OppWorkspace
@@ -2472,6 +2474,23 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
             "Open the opp's own program, or change the link on the Program design tab.",
             "library_program_mismatch",
         )
+
+    if not body.force:
+        recent = recent_run_session(workspace, slug)
+        if recent is not None:
+            minutes = max(1, int((timezone.now() - recent.created_at).total_seconds() // 60))
+            raise LibraryRunError(
+                409,
+                f"A build run for this opp started {minutes} minute"
+                f"{'' if minutes == 1 else 's'} ago. Starting another replaces its "
+                "inputs. Start another anyway?",
+                "run_recently_started",
+                extras={
+                    "session_id": recent.slug,
+                    "started_at": recent.created_at.isoformat(),
+                    "window_minutes": RECENT_RUN_WINDOW_SECONDS // 60,
+                },
+            )
 
     preflight_run_actor((getattr(user, "email", "") or "").strip())
 
@@ -2564,6 +2583,7 @@ def library_run(
         IDEMPOTENCY_TTL_SECONDS,
         LibraryRunError,
         idempotency_cache_key,
+        opp_lock_cache_key,
     )
 
     from .schemas import LibraryRunOut
@@ -2584,6 +2604,19 @@ def library_run(
                 type_=TYPE_CONFLICT, extras={"code": "run_already_starting"},
             )
 
+    # One start per opp at a time, whatever key it carries: a reload mints a
+    # new key, and the first request is still writing Drive (ace-web#991).
+    opp_lock = opp_lock_cache_key(workspace, slug)
+    if not cache.add(opp_lock, True, timeout=IDEMPOTENCY_TTL_SECONDS):
+        if cache_key:
+            cache.delete(f"{cache_key}:lock")
+        raise ProblemError(
+            409,
+            "A build run for this opp is already starting. "
+            "Wait a moment, then open the Runs tab.",
+            type_=TYPE_CONFLICT, extras={"code": "run_already_starting"},
+        )
+
     try:
         try:
             result = start_library_run(workspace, slug, request.user, body)
@@ -2591,7 +2624,7 @@ def library_run(
             type_ = TYPE_NOT_FOUND if exc.status == 404 else TYPE_CONFLICT
             raise ProblemError(
                 exc.status, exc.message, type_=type_, detail=exc.message,
-                extras={"code": exc.code},
+                extras={"code": exc.code, **exc.extras},
             ) from exc
         except RunActorUnresolvable as exc:
             raise ProblemError(
@@ -2614,6 +2647,7 @@ def library_run(
             cache.set(cache_key, payload, timeout=IDEMPOTENCY_TTL_SECONDS)
         return JsonResponse(payload, status=202)
     finally:
+        cache.delete(opp_lock)
         if cache_key:
             cache.delete(f"{cache_key}:lock")
 

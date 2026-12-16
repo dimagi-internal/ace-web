@@ -324,7 +324,7 @@ def test_run_on_an_already_linked_opp_fills_in_the_name(client, ws, wired, drive
         "Smallholder Seasonal", "v0.8")
     # A payload without a name keeps what is stored.
     assert _post(client, _payload(program_name="", program_version="",
-                                  idempotency_key="k2")).status_code == 202
+                                  idempotency_key="k2", force=True)).status_code == 202
     row.refresh_from_db()
     assert row.library_program_name == "Smallholder Seasonal"
 
@@ -337,7 +337,7 @@ def test_second_run_supersedes_earlier_library_docs_only(client, ws, wired, driv
     inputs = drive.folder_id("ACE/opp-1/inputs")
     drive.upload_file(inputs, "notes.md", "mine", "text/markdown")
 
-    second = _payload(library_version="v2.4")
+    second = _payload(library_version="v2.4", force=True)
     r = _post(client, second)
     assert r.status_code == 202
     assert r.json()["superseded_count"] == 2
@@ -413,9 +413,10 @@ def test_repeat_idempotency_key_returns_first_result(client, ws, wired, drive):
 
 @pytest.mark.django_db
 def test_different_idempotency_key_starts_a_new_run(client, ws, wired):
+    """A new key is a new start; within the window it needs `force`."""
     _login(client, ws, "e@example.com", "editor")
     a = _post(client, _payload(idempotency_key="click-1")).json()
-    b = _post(client, _payload(idempotency_key="click-2")).json()
+    b = _post(client, _payload(idempotency_key="click-2", force=True)).json()
     assert a["session_id"] != b["session_id"]
     assert len(wired) == 2
 
@@ -441,6 +442,61 @@ def test_in_flight_key_is_refused(client, ws, wired):
     user = _login(client, ws, "e@example.com", "editor")
     cache.add(f"{idempotency_cache_key(ws, 'opp-1', user, 'k')}:lock", True)
     r = _post(client, _payload(idempotency_key="k"))
+    assert r.status_code == 409
+    assert r.json()["extras"]["code"] == "run_already_starting"
+    assert wired == []
+
+
+@pytest.mark.django_db
+def test_second_start_within_the_window_is_refused(client, ws, wired, drive):
+    """ace-web#991: a reload mints a new key, so the server refuses a second
+    start on the same opp until the person confirms it."""
+    _login(client, ws, "e@example.com", "editor")
+    first = _post(client, _payload(idempotency_key="click-1"))
+    assert first.status_code == 202
+    r = _post(client, _payload(idempotency_key="after-reload"))
+    assert r.status_code == 409
+    body = r.json()
+    assert body["extras"]["code"] == "run_recently_started"
+    assert body["extras"]["session_id"] == first.json()["session_id"]
+    assert "Start another anyway?" in body["title"]
+    assert len(wired) == 1  # no second turn
+    inputs = drive.folder_id("ACE/opp-1/inputs")
+    assert not any(f.name == "superseded" for f in drive.list_files(inputs))
+
+
+@pytest.mark.django_db
+def test_force_starts_a_second_run(client, ws, wired):
+    _login(client, ws, "e@example.com", "editor")
+    assert _post(client, _payload(idempotency_key="a")).status_code == 202
+    r = _post(client, _payload(idempotency_key="b", force=True))
+    assert r.status_code == 202
+    assert len(wired) == 2
+
+
+@pytest.mark.django_db
+def test_an_old_run_does_not_block(client, ws, wired):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.opps.library_run import RECENT_RUN_WINDOW_SECONDS
+    from apps.sessions.models import Session
+
+    _login(client, ws, "e@example.com", "editor")
+    assert _post(client, _payload(idempotency_key="a")).status_code == 202
+    Session.objects.filter(opp_slug="opp-1").update(
+        created_at=timezone.now() - timedelta(seconds=RECENT_RUN_WINDOW_SECONDS + 60))
+    assert _post(client, _payload(idempotency_key="b")).status_code == 202
+
+
+@pytest.mark.django_db
+def test_a_start_in_flight_on_the_opp_refuses_any_key(client, ws, wired):
+    from apps.opps.library_run import opp_lock_cache_key
+
+    _login(client, ws, "e@example.com", "editor")
+    cache.add(opp_lock_cache_key(ws, "opp-1"), True)
+    r = _post(client, _payload(idempotency_key="fresh-key"))
     assert r.status_code == 409
     assert r.json()["extras"]["code"] == "run_already_starting"
     assert wired == []

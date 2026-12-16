@@ -36,13 +36,21 @@ INPUTS_FOLDER = "inputs"
 SUPERSEDED_FOLDER = "superseded"
 #: How long a repeated ``idempotency_key`` returns the first result.
 IDEMPOTENCY_TTL_SECONDS = 10 * 60
+#: A second start on the same opp within this window is refused unless the
+#: person confirms it (``force``): a reload mints a new idempotency key, so
+#: the key alone cannot stop a reload-and-click from starting a second run
+#: and superseding the first run's inputs (ace-web#991).
+RECENT_RUN_WINDOW_SECONDS = 30 * 60
+#: Title prefix of a library-started run session (``create_run_session``).
+RUN_SESSION_TITLE_PREFIX = "library run:"
 
 
 class LibraryRunError(Exception):
     """A refusal with a plain sentence for the person who pressed the button."""
 
-    def __init__(self, status: int, message: str, code: str):
+    def __init__(self, status: int, message: str, code: str, extras: dict | None = None):
         self.status, self.message, self.code = status, message, code
+        self.extras = dict(extras or {})
         super().__init__(message)
 
 
@@ -130,7 +138,7 @@ def create_run_session(workspace, opp_slug: str, user, *, program_label: str) ->
     with transaction.atomic():
         session = Session.create_with_owner(
             owner=user,
-            title=f"library run: {workspace.slug}/{opp_slug} ({program_label})"[:200],
+            title=f"{RUN_SESSION_TITLE_PREFIX} {workspace.slug}/{opp_slug} ({program_label})"[:200],
             backend_kind="cli",
             status="active",
             source="web",
@@ -161,3 +169,30 @@ def create_run_session(workspace, opp_slug: str, user, *, program_label: str) ->
 
 def idempotency_cache_key(workspace, opp_slug: str, user, key: str) -> str:
     return f"ace:library-run:{workspace.pk}:{opp_slug}:{user.pk}:{key}"
+
+
+def opp_lock_cache_key(workspace, opp_slug: str) -> str:
+    """Held while a start for this opp is in flight, whoever sent it."""
+    return f"ace:library-run:opp-lock:{workspace.pk}:{opp_slug}"
+
+
+def recent_run_session(workspace, opp_slug: str):
+    """The newest library-started run session for this opp created within
+    ``RECENT_RUN_WINDOW_SECONDS``, or None."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.sessions.models import Session
+
+    since = timezone.now() - timedelta(seconds=RECENT_RUN_WINDOW_SECONDS)
+    return (
+        Session.objects.filter(
+            workspace=workspace,
+            opp_slug=opp_slug,
+            title__startswith=RUN_SESSION_TITLE_PREFIX,
+            created_at__gte=since,
+        )
+        .order_by("-created_at")
+        .first()
+    )
