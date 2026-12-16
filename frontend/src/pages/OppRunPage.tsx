@@ -197,6 +197,7 @@ export default function OppRunPage() {
   const decisionRevertRef = useRef<((data: { row_id: string }) => void) | null>(null);
 
   const { sendDecisionEdit, sendDecisionRevert } = useOppSocket({
+    workspaceSlug: workspaceSlug ?? "",
     slug,
     runId,
     onOppUpdated: () => {

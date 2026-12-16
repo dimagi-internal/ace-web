@@ -32,8 +32,8 @@ from apps.opps.routing import websocket_urlpatterns  # noqa: E402
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-_OPP_PATH = "/ws/opps/malaria-pilot/runs/run-001/"
-_OPP_PATH_NO_RUN = "/ws/opps/malaria-pilot/"
+_OPP_PATH = "/ws/w/test-workspace/opps/malaria-pilot/runs/run-001/"
+_OPP_PATH_NO_RUN = "/ws/w/test-workspace/opps/malaria-pilot/"
 
 
 def _build_session_cookie(user):
@@ -120,7 +120,7 @@ async def test_decision_edit_persists_to_buffer(django_user_model):
     # Consume the broadcast so the communicator buffer doesn't overflow
     await comm.receive_json_from()
 
-    edits = await sync_to_async(get_edits)("malaria-pilot", "run-001")
+    edits = await sync_to_async(get_edits)("test-workspace", "malaria-pilot", "run-001")
     assert "row-7" in edits
     assert edits["row-7"]["new_answer"] == "No"
     assert edits["row-7"]["editor_email"] == "alice@dimagi.com"
@@ -158,7 +158,7 @@ async def test_decision_edit_carries_override_reasoning(django_user_model):
     for msg in (msg_alice, msg_bob):
         assert msg["data"]["override_reasoning"] == "LLO told me in standup"
 
-    edits = await sync_to_async(get_edits)("malaria-pilot", "run-001")
+    edits = await sync_to_async(get_edits)("test-workspace", "malaria-pilot", "run-001")
     assert edits["row-7"]["override_reasoning"] == "LLO told me in standup"
 
     await comm_alice.disconnect()
@@ -184,7 +184,7 @@ async def test_decision_edit_without_reasoning_defaults_to_empty(django_user_mod
     msg = await comm.receive_json_from()
     assert msg["data"]["override_reasoning"] == ""
 
-    edits = await sync_to_async(get_edits)("malaria-pilot", "run-001")
+    edits = await sync_to_async(get_edits)("test-workspace", "malaria-pilot", "run-001")
     assert edits["row-7"]["override_reasoning"] == ""
 
     await comm.disconnect()
@@ -232,7 +232,7 @@ async def test_decision_revert_removes_from_buffer(django_user_model):
 
     # Pre-seed the buffer
     await sync_to_async(set_edit)(
-        "malaria-pilot", "run-001",
+        "test-workspace", "malaria-pilot", "run-001",
         row_id="row-9",
         new_answer="Maybe",
         editor_email="alice@dimagi.com",
@@ -248,7 +248,7 @@ async def test_decision_revert_removes_from_buffer(django_user_model):
     })
     await comm.receive_json_from()
 
-    edits = await sync_to_async(get_edits)("malaria-pilot", "run-001")
+    edits = await sync_to_async(get_edits)("test-workspace", "malaria-pilot", "run-001")
     assert "row-9" not in edits
 
     await comm.disconnect()

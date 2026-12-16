@@ -89,7 +89,7 @@ def _drive_with_opp(slug="hh-poverty-targeting", run_id="20260722-1341",
 def _stage(slug, run_id, row_id, answer, reasoning="",
            email="expert@partner.org", name="Expert"):
     set_edit(
-        slug, run_id, row_id=row_id, new_answer=answer,
+        WS, slug, run_id, row_id=row_id, new_answer=answer,
         override_reasoning=reasoning, editor_email=email, editor_name=name,
     )
 
@@ -101,6 +101,7 @@ def _read_overrides_file(drive, slug):
     return yaml.safe_load(body)
 
 
+WS = "ws"
 SLUG = "hh-poverty-targeting"
 RUN = "20260722-1341"
 
@@ -113,7 +114,7 @@ class TestSaveDecisionOverrides:
 
         result = save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         data = _read_overrides_file(drive, SLUG)
@@ -146,17 +147,17 @@ class TestSaveDecisionOverrides:
 
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
-        assert get_edits(SLUG, RUN) == {}
+        assert get_edits(WS, SLUG, RUN) == {}
 
     def test_empty_buffer_is_noop_not_empty_file_write(self):
         drive = _drive_with_opp()
 
         result = save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         assert result["override_count"] == 0
@@ -172,14 +173,14 @@ class TestSaveDecisionOverrides:
         _stage(SLUG, RUN, "archetype-selection", "focus-group", reasoning="first")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         _stage(SLUG, RUN, "archetype-selection", "atomic-visit",
                reasoning="changed my mind — reaffirming the default")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         rows = _read_overrides_file(drive, SLUG)["overrides"]
@@ -201,14 +202,14 @@ class TestSaveDecisionOverrides:
         _stage(SLUG, RUN, "enrollment-unit", "individual")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
         assert len(_read_overrides_file(drive, SLUG)["overrides"]) == 2
 
         _stage(SLUG, RUN, "archetype-selection", "atomic-visit")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         rows = _read_overrides_file(drive, SLUG)["overrides"]
@@ -231,12 +232,12 @@ class TestSaveDecisionOverrides:
         _stage(SLUG, RUN, "archetype-selection", "focus-group")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
         _stage(SLUG, run2, "enrollment-unit", "individual")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=run2,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=run2,
         )
 
         rows = _read_overrides_file(drive, SLUG)["overrides"]
@@ -253,7 +254,7 @@ class TestSaveDecisionOverrides:
 
         result = save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         rows = _read_overrides_file(drive, SLUG)["overrides"]
@@ -302,7 +303,7 @@ class TestGoogleDocTypedFiles:
 
         result = save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         assert result["override_count"] == 1
@@ -312,14 +313,14 @@ class TestGoogleDocTypedFiles:
         _stage(SLUG, RUN, "archetype-selection", "focus-group")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
         drive.make_gdoc(f"{SLUG}/inputs/{OVERRIDES_FILENAME}")
 
         _stage(SLUG, RUN, "enrollment-unit", "individual")
         result = save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         assert result["override_count"] == 2
@@ -329,7 +330,7 @@ class TestGoogleDocTypedFiles:
         _stage(SLUG, RUN, "archetype-selection", "focus-group")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
         drive.make_gdoc(f"{SLUG}/inputs/{OVERRIDES_FILENAME}")
 
@@ -392,7 +393,7 @@ class TestFetchSavedOverrides:
                reasoning="why not")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
 
         saved = fetch_saved_overrides(
@@ -426,7 +427,7 @@ class TestSavedOverridesOverlay:
         _stage(SLUG, RUN, "archetype-selection", "focus-group")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
         snap = SimpleNamespace(
             opp_folder_id=drive.folder_id(SLUG), saved_overrides={},
@@ -497,7 +498,7 @@ def test_endpoint_service_resolves_workspace_via_access_module(monkeypatch):
     result = save_decision_overrides_and_return(workspace, SLUG, body)
 
     assert result["override_count"] == 1
-    assert get_edits(SLUG, RUN) == {}
+    assert get_edits(WS, SLUG, RUN) == {}
     # No run was created — runs/ still contains only the source run.
     runs = {f.name for f in drive.list_files(drive.folder_id(f"{SLUG}/runs"))}
     assert runs == {RUN}
@@ -576,7 +577,7 @@ class TestPluginContract:
         _stage(SLUG, RUN, "archetype-selection", "focus-group")
         save_decision_overrides(
             drive=drive, ace_root_folder_id="fake-root",
-            opp_slug=SLUG, source_run_id=RUN,
+            workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
         )
         return _read_overrides_file(drive, SLUG)
 
@@ -596,3 +597,24 @@ class TestPluginContract:
     def test_the_load_bearing_fields_are_present(self):
         row = self._row()["overrides"][0]
         assert row["id"] and row["override"]
+
+
+def test_commit_reads_only_its_own_workspaces_buffer():
+    """Two workspaces holding an opp with the same slug have separate edit
+    buffers: committing in one must neither write nor clear the other's
+    staged edits (the buffer is the authoritative edit set)."""
+    drive = _drive_with_opp()
+    set_edit(
+        "other-ws", SLUG, RUN, row_id="enrollment-unit", new_answer="individual",
+        editor_email="intruder@elsewhere.org", editor_name="Intruder",
+    )
+    _stage(SLUG, RUN, "archetype-selection", "focus-group")
+
+    result = save_decision_overrides(
+        drive=drive, ace_root_folder_id="fake-root",
+        workspace_slug=WS, opp_slug=SLUG, source_run_id=RUN,
+    )
+
+    assert [r["id"] for r in result["overrides"]] == ["archetype-selection"]
+    assert get_edits(WS, SLUG, RUN) == {}
+    assert set(get_edits("other-ws", SLUG, RUN)) == {"enrollment-unit"}

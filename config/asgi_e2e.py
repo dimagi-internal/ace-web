@@ -4,8 +4,8 @@ Two jobs:
 
 1. Wraps the real ``config.asgi.application`` with a tiny prefix-
    stripping wrapper so that the frontend's hardcoded
-   ``/ace/ws/opps/<slug>/...`` WebSocket URL reaches the Channels
-   router, which registers the bare ``^ws/opps/...$`` pattern.
+   ``/ace/ws/w/<workspace>/opps/<slug>/...`` WebSocket URL reaches the
+   Channels router, which registers the bare ``^ws/w/.../opps/...$`` pattern.
 
    In production, nginx strips the ``/ace/`` prefix from WebSocket
    handshakes before proxying to the Django container (see

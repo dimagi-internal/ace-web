@@ -10,7 +10,15 @@ interface DecisionEditEvent {
   editor_name: string;
 }
 
+/** Close code for "no read access to this workspace (or no such workspace)".
+ * Permanent for this URL, so the hook does not retry it. Mirrors
+ * `apps/opps/consumers.py::CLOSE_FORBIDDEN`. */
+export const CLOSE_FORBIDDEN = 4003;
+
 interface Options {
+  /** The workspace the opp lives in — the socket authorizes against it and
+   * scopes its group and edit buffer by it. */
+  workspaceSlug: string;
   slug: string;
   runId?: string;
   onOppUpdated?: () => void;
@@ -18,7 +26,14 @@ interface Options {
   onDecisionReverted?: (data: { row_id: string; editor_email: string }) => void;
 }
 
-export function useOppSocket({ slug, runId, onOppUpdated, onDecisionEdited, onDecisionReverted }: Options) {
+export function useOppSocket({
+  workspaceSlug,
+  slug,
+  runId,
+  onOppUpdated,
+  onDecisionEdited,
+  onDecisionReverted,
+}: Options) {
   const handlerRef = useRef({ onOppUpdated, onDecisionEdited, onDecisionReverted });
   handlerRef.current = { onOppUpdated, onDecisionEdited, onDecisionReverted };
 
@@ -30,9 +45,11 @@ export function useOppSocket({ slug, runId, onOppUpdated, onDecisionEdited, onDe
   const pendingRef = useRef<string[]>([]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!slug || !workspaceSlug) return;
     const suffix = runId ? `/runs/${encodeURIComponent(runId)}/` : "/";
-    const url = wsUrl(`ws/opps/${encodeURIComponent(slug)}${suffix}`);
+    const url = wsUrl(
+      `ws/w/${encodeURIComponent(workspaceSlug)}/opps/${encodeURIComponent(slug)}${suffix}`,
+    );
     let ws: WebSocket | null = null;
     let closedByCleanup = false;
     let reconnectTimer: number | null = null;
@@ -56,7 +73,7 @@ export function useOppSocket({ slug, runId, onOppUpdated, onDecisionEdited, onDe
           // ignore malformed frames
         }
       };
-      sock.onclose = () => {
+      sock.onclose = (e) => {
         // Identity-guarded: close events land asynchronously, so a STALE
         // socket's close (e.g. the unscoped socket torn down when runId
         // resolves) can arrive after its replacement is already live.
@@ -64,6 +81,9 @@ export function useOppSocket({ slug, runId, onOppUpdated, onDecisionEdited, onDe
         // every subsequent send a silent no-op.
         if (wsRef.current === sock) wsRef.current = null;
         if (closedByCleanup) return;
+        // Refused for access: retrying cannot succeed and would hammer the
+        // handshake every 2s for as long as the page is open.
+        if (e?.code === CLOSE_FORBIDDEN) return;
         reconnectTimer = window.setTimeout(open, 2000);
       };
     }
@@ -75,7 +95,7 @@ export function useOppSocket({ slug, runId, onOppUpdated, onDecisionEdited, onDe
       ws?.close();
       if (wsRef.current === ws) wsRef.current = null;
     };
-  }, [slug, runId]);
+  }, [workspaceSlug, slug, runId]);
 
   const sendFrame = useCallback((frame: string) => {
     const ws = wsRef.current;

@@ -31,10 +31,10 @@ def test_fork_clears_shared_buffer(monkeypatch):
         pytest.skip(f"Schema deps not installed in this env: {exc}")
 
     set_edit(
-        "my-opp", "run-1", row_id="d-001", new_answer="No",
+        "ws", "my-opp", "run-1", row_id="d-001", new_answer="No",
         editor_email="a@b.com", editor_name="A",
     )
-    assert get_edits("my-opp", "run-1") != {}
+    assert get_edits("ws", "my-opp", "run-1") != {}
 
     mock_result = SimpleNamespace(
         opp_slug="my-opp",
@@ -64,4 +64,4 @@ def test_fork_clears_shared_buffer(monkeypatch):
 
     fork_opp_and_return(workspace, user, "my-opp", body)
 
-    assert get_edits("my-opp", "run-1") == {}
+    assert get_edits("ws", "my-opp", "run-1") == {}
