@@ -262,6 +262,11 @@ Resources:
             # toolchain (canopy-web #499/#503/#504, ace #1005). The ace_web
             # source rule is non-strict, so a dead cloud runner degrades to the
             # laptop rather than wedging the queue.
+            # The Ed25519 key CANOPY_SIGNING_KEY held before RSA-4096 (docs/deploy.md §
+            # Rotating the canopy signing key): still published while canopy's caches turn
+            # over. Remove after the window. Single-quoted so the \n stays literal.
+            - Name: CANOPY_RETIRED_PUBLIC_KEYS
+              Value: '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKlEJX8j+yIuGIoHqXv774vhNZ/m1lsjYDMy11gY5Pbo=\n-----END PUBLIC KEY-----'
             - Name: CANOPY_RUN_EXECUTION
               Value: "true"
             - Name: CANOPY_WORKSPACE
