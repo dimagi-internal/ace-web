@@ -8,13 +8,70 @@ matters because accepting an invite uses it up — without it an invited
 partner could sign in exactly once. Removing someone's last membership is
 therefore how a partner is cut off.
 
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § A.
+An address on an allowlisted domain is the organisation's own, so it signs in
+the way the organisation vouches for it: its Google Workspace account (or
+Connect) — never a password, and never a consumer Google account
+(`must_sign_in_with_google`, `google_account_vouches_for`). The same rule as
+canopy-web (`password_auth.refusal_for` → USE_GOOGLE, and the `hd` check in its
+`auth_adapter.pre_social_login`).
+
+Spec: docs/specs/2026-09-28-clone-and-release-design.md § A;
+docs/specs/2026-10-08-normal-login-design.md § Allowlisted domains.
 """
 from __future__ import annotations
 
 from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
+
+
+def allowed_domains() -> list[str]:
+    """`ACE_ALLOWED_EMAIL_DOMAINS`, lowercased. Empty = no allowlist (anyone)."""
+    raw = getattr(settings, "ACE_ALLOWED_EMAIL_DOMAINS", []) or []
+    return [d.strip().lower().lstrip("@") for d in raw if d and d.strip()]
+
+
+def email_domain(email: str) -> str:
+    return (email or "").strip().lower().rpartition("@")[2]
+
+
+def on_allowed_domain(email: str) -> bool:
+    """`email` is at an allowlisted domain. False when there is no allowlist: then no
+    domain belongs to an organisation, and nothing below applies."""
+    domain = email_domain(email)
+    return bool(domain) and domain in allowed_domains()
+
+
+def must_sign_in_with_google(email: str) -> bool:
+    """An allowlisted address gets no password: no password account from an invite, no
+    password added in account settings, no password sign-in (an old password is kept,
+    unused). A password would be a door around the Google Workspace check below.
+
+    Only while Google sign-in is configured: without it there is no door to send the
+    person to, and refusing the password would lock them out.
+    """
+    from apps.auth import google_oauth
+
+    return on_allowed_domain(email) and google_oauth.is_configured()
+
+
+def google_account_vouches_for(email: str, hd: str) -> bool:
+    """A Google sign-in may stand for `email`. For an allowlisted address the account
+    must be one the domain's own Google Workspace issued — its `hd` (hosted domain)
+    claim names an allowlisted domain. Anyone who can receive mail at the address can
+    register a CONSUMER Google account for it and verify it; only the Workspace admin
+    can make one that carries `hd`. Other addresses (invited partners) need no `hd`."""
+    if not on_allowed_domain(email):
+        return True
+    return (hd or "").strip().lower() in allowed_domains()
+
+
+def use_google_message(email: str) -> str:
+    """Why an allowlisted address cannot use a password, for every page that refuses one."""
+    return (
+        f"@{email_domain(email)} accounts sign in with their organisation's Google "
+        "account (or with Connect), not a password."
+    )
 
 
 def admission_rule(email: str) -> str | None:
@@ -26,13 +83,11 @@ def admission_rule(email: str) -> str | None:
     from apps.workspaces.models import WorkspaceInvite, WorkspaceMembership
 
     email = (email or "").strip().lower()
-    allowed_domains = getattr(settings, "ACE_ALLOWED_EMAIL_DOMAINS", []) or []
-    if not allowed_domains:
+    if not allowed_domains():
         return "open"
     if not email:
         return None
-    _, _, email_domain = email.rpartition("@")
-    if email_domain in allowed_domains:
+    if on_allowed_domain(email):
         return "domain"
 
     pending_invite = WorkspaceInvite.objects.filter(
@@ -60,8 +115,6 @@ def is_internal(user) -> bool:
         return False
     if getattr(user, "is_staff", False):
         return True
-    allowed_domains = getattr(settings, "ACE_ALLOWED_EMAIL_DOMAINS", []) or []
-    if not allowed_domains:
+    if not allowed_domains():
         return True
-    _, _, domain = (getattr(user, "email", "") or "").strip().lower().rpartition("@")
-    return domain in allowed_domains
+    return on_allowed_domain(getattr(user, "email", "") or "")

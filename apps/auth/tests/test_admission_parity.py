@@ -43,7 +43,10 @@ def sign_in(client, google_signin, settings):
             # its second factor: test_password_login.py).
             client.post("/auth/login/", {"login": email, "password": PW})
         elif method == "google":
-            google_signin(client, email=email)
+            # An allowlisted address signs in from its domain's Google Workspace (`hd`).
+            domain = email.rpartition("@")[2].lower()
+            google_signin(client, email=email,
+                          hd=domain if domain in settings.ACE_ALLOWED_EMAIL_DOMAINS else None)
         else:
             session = client.session
             session.update({"oauth_state": "s", "oauth_code_verifier": "v", "oauth_next": "/"})
@@ -108,12 +111,22 @@ def test_removing_the_last_membership_cuts_an_outsider_off(sign_in, restricted, 
     assert sign_in(method, "anne@sparkmicrogrants.org") is False
 
 
-@pytest.mark.parametrize("method", METHODS)
+# The one deliberate difference between the doors: an allowlisted address signs in with
+# its organisation's Google account (or Connect), never a password (login_gate.
+# must_sign_in_with_google; the password side is tested in test_password_login.py).
+IDP_METHODS = ["google", "connect"]
+
+
+@pytest.mark.parametrize("method", IDP_METHODS)
 def test_domain_admits(sign_in, restricted, method):
     assert sign_in(method, "someone@dimagi.com") is True
 
 
-@pytest.mark.parametrize("method", METHODS)
+def test_domain_address_is_refused_a_password_sign_in(sign_in, restricted):
+    assert sign_in("password", "someone@dimagi.com") is False
+
+
+@pytest.mark.parametrize("method", IDP_METHODS)
 def test_domain_admission_joins_no_workspace(sign_in, restricted, workspace, method):
     """Being admitted by email domain is not workspace access: that comes only
     from an invite or an explicit membership (join-by-domain is retired)."""
@@ -122,17 +135,19 @@ def test_domain_admission_joins_no_workspace(sign_in, restricted, workspace, met
     assert not WorkspaceMembership.objects.filter(user=user).exists()
 
 
-@pytest.mark.parametrize("method", METHODS)
+@pytest.mark.parametrize("method", IDP_METHODS)
 def test_deactivated_user_is_refused(sign_in, restricted, method):
     User.objects.create_user(email="gone@dimagi.com")
     User.objects.filter(email="gone@dimagi.com").update(is_active=False)
     assert sign_in(method, "gone@dimagi.com") is False
 
 
-def test_one_person_one_account_across_all_three_methods(client, sign_in, restricted):
-    assert sign_in("connect", "Pat@dimagi.com") is True
+def test_one_person_one_account_across_all_three_methods(client, sign_in, restricted, workspace):
+    # An invited partner: the one kind of address all three doors admit.
+    invite(workspace, "pat@sparkmicrogrants.org")
+    assert sign_in("connect", "Pat@sparkmicrogrants.org") is True
     client.logout()
-    assert sign_in("google", "pat@dimagi.com") is True
+    assert sign_in("google", "pat@sparkmicrogrants.org") is True
     client.logout()
-    assert sign_in("password", "PAT@dimagi.com") is True
-    assert User.objects.filter(email__iexact="pat@dimagi.com").count() == 1
+    assert sign_in("password", "PAT@sparkmicrogrants.org") is True
+    assert User.objects.filter(email__iexact="pat@sparkmicrogrants.org").count() == 1

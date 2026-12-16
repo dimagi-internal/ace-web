@@ -4,7 +4,9 @@ a second factor. The same design as canopy-web's `CustomAccountAdapter`
 
 - **Every password sign-in passes the same gate as Google and Connect** (`pre_login` →
   `identity.admit`, i.e. `login_gate.admission_rule`), and an inactive account is
-  refused. Then mailbox verification (by code), then the second factor
+  refused. An address on an allowlisted domain is refused too: it signs in with its
+  organisation's Google account (`login_gate.must_sign_in_with_google`) and gets no
+  reset mail. Then mailbox verification (by code), then the second factor
   (allauth.mfa's stage; `mfa_enforcement` confines a session that has none yet).
 - **Signup is invite-only** (`is_open_for_signup`): open only to a browser that came
   through a live invite's link (`password_views.invite_signup`), for that invite's
@@ -29,7 +31,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from apps.auth import google_oauth, identity
+from apps.auth import google_oauth, identity, login_gate
 from apps.auth.mfa_enforcement import signed_in_recently
 from apps.common.rate_limit import client_ip
 
@@ -81,13 +83,23 @@ class AceAccountAdapter(DefaultAccountAdapter):
         response = super().pre_login(request, user, **kwargs)  # inactive → allauth's page
         if response is not None:
             return response
-        if admits_password_sign_in(user):
-            return None
-        logger.warning("password sign-in refused by the login gate: user=%s", user.pk)
-        clear_login(request)
-        return render(request, "account/not_admitted.html", {
-            "message": identity.not_admitted_message(),
-        }, status=403)
+        if not admits_password_sign_in(user):
+            logger.warning("password sign-in refused by the login gate: user=%s", user.pk)
+            clear_login(request)
+            return render(request, "account/not_admitted.html", {
+                "message": identity.not_admitted_message(),
+            }, status=403)
+        if login_gate.must_sign_in_with_google(user.email):
+            # An allowlisted address signs in with its organisation's Google account;
+            # a password (one set before this rule) is kept but never opens a session.
+            logger.warning("password sign-in refused: user=%s is on an allowlisted domain",
+                           user.pk)
+            clear_login(request)
+            return render(request, "auth/use_google.html", {
+                "message": login_gate.use_google_message(user.email),
+                "next": request.POST.get("next") or request.GET.get("next") or "",
+            }, status=403)
+        return None
 
     # --- re-authentication ------------------------------------------------------------
 
@@ -144,6 +156,10 @@ class AceAccountAdapter(DefaultAccountAdapter):
         # a second factor — never through its inbox. The page reads the same either way.
         if not user.has_usable_password():
             logger.info("password reset not sent: user=%s has no password", user.pk)
+            return None
+        if login_gate.must_sign_in_with_google(user.email):
+            # Its password can no longer sign in: a reset link would be a dead end.
+            logger.info("password reset not sent: user=%s signs in with Google", user.pk)
             return None
         return super().send_password_reset_mail(user, email, context)
 

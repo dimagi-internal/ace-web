@@ -12,7 +12,8 @@ Google surface is ~100 lines. django-allauth stays out, as CLAUDE.md records.
 Everything the OIDC spec asks of a relying party is checked, not trusted to
 the TLS channel: state (in the view), PKCE S256, and on the ID token the
 RS256 signature against Google's JWKS, `iss`, `aud`, `exp`, `nonce`, and
-`email_verified`.
+`email_verified`. The `hd` (Google Workspace domain) claim is carried out for the
+admission policy: an allowlisted address must come from its domain's Workspace.
 """
 from __future__ import annotations
 
@@ -48,6 +49,9 @@ class GoogleIdentity:
     sub: str
     email: str
     name: str
+    #: The Google Workspace domain that issued the account (`hd` claim); "" for a
+    #: consumer account. `login_gate.google_account_vouches_for` reads it.
+    hd: str = ""
 
 
 def is_configured() -> bool:
@@ -146,4 +150,5 @@ def verify_id_token(id_token: str, nonce: str) -> GoogleIdentity:
         raise GoogleAuthError(
             "Google has not verified that email address, so it cannot be used to sign in."
         )
-    return GoogleIdentity(sub=str(claims["sub"]), email=email, name=claims.get("name") or "")
+    return GoogleIdentity(sub=str(claims["sub"]), email=email, name=claims.get("name") or "",
+                          hd=str(claims.get("hd") or "").strip().lower())

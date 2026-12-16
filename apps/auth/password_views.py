@@ -11,6 +11,9 @@ change; allauth.mfa does the second factor. What is ace-web's:
 - **A password only behind a second factor** (`set_password`): adding a password to a
   Google/Connect account needs a factor enrolled first — a password with no factor lets
   whoever first signs in with it enrol THEIR authenticator.
+- **No password for an allowlisted address** (`login_gate.must_sign_in_with_google`): no
+  password account from an invite, no "set a password" — the organisation's Google account
+  (or Connect) is how those people sign in. The same rule as canopy-web's USE_GOOGLE.
 - **The account page** (`account`): every way into this account, in one place.
 
 Policy (admission, mail, rate limits) is the adapter's: apps/auth/allauth_adapter.py.
@@ -32,7 +35,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils.http import urlencode
 
-from apps.auth import google_oauth, identity
+from apps.auth import google_oauth, identity, login_gate
 from apps.auth.mfa_adapter import has_second_factor
 from apps.workspaces.models import WorkspaceInvite
 
@@ -90,6 +93,8 @@ def signup_invite(request) -> WorkspaceInvite | None:
     invite = _invite(session.get(SIGNUP_INVITE_SESSION_KEY) if session is not None else None)
     if not _live(invite) or identity.account_exists(invite.email):
         return None
+    if login_gate.must_sign_in_with_google(invite.email):
+        return None
     return invite
 
 
@@ -104,6 +109,10 @@ def invite_signup(request, token: str):
         return HttpResponseRedirect(spa_invite_path(token))
     if not _live(invite):
         return render(request, "auth/invite.html", {"invalid": True}, status=410)
+    if login_gate.must_sign_in_with_google(invite.email):
+        # An allowlisted address signs in with its organisation's Google account: the
+        # invite page offers that (and Connect) instead of a password account.
+        return HttpResponseRedirect(reverse("auth:invite", kwargs={"token": token}))
     if identity.account_exists(invite.email):
         # Setting a password here would let anyone holding the link take the account
         # over: its owner signs in the way they already do and adds a password from
@@ -126,9 +135,20 @@ def on_signed_up(sender, request=None, user=None, **kwargs):
 
 # --- the account page ----------------------------------------------------------------
 
+def _use_google(request):
+    """No password for this account: say why, and offer the way it does sign in."""
+    return render(request, "auth/use_google.html", {
+        "message": login_gate.use_google_message(request.user.email),
+        "back_url": reverse("auth:account"),
+    }, status=403)
+
+
 @login_required
 def set_password(request):
-    """allauth's "set a password" page, behind a second factor already enrolled."""
+    """allauth's "set a password" page, behind a second factor already enrolled — and
+    never for an allowlisted address, which signs in with its organisation's Google."""
+    if login_gate.must_sign_in_with_google(request.user.email):
+        return _use_google(request)
     if not request.user.has_usable_password() and not has_second_factor(request.user):
         messages.info(request, "Set up two-step sign-in first: a password always needs "
                                "a second factor behind it.")
@@ -139,6 +159,8 @@ def set_password(request):
 @login_required
 def password_change(request):
     """The old /auth/password/ address: change the password, or set the first one."""
+    if login_gate.must_sign_in_with_google(request.user.email):
+        return _use_google(request)
     if request.user.has_usable_password():
         return HttpResponseRedirect(reverse("account_change_password"))
     return HttpResponseRedirect(reverse("account_set_password"))
@@ -151,6 +173,8 @@ def account(request):
     factors = set(Authenticator.objects.filter(user=user).values_list("type", flat=True))
     return render(request, "auth/account.html", {
         "has_password": user.has_usable_password(),
+        "use_google": login_gate.must_sign_in_with_google(user.email),
+        "use_google_message": login_gate.use_google_message(user.email),
         "has_totp": Authenticator.Type.TOTP in factors,
         "has_webauthn": Authenticator.Type.WEBAUTHN in factors,
         "has_recovery_codes": Authenticator.Type.RECOVERY_CODES in factors,
