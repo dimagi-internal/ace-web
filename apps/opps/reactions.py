@@ -1,8 +1,13 @@
-"""Partner reactions to a run's decision rows — the write half of the
-public review surface.
+"""Reactions to a run's decision rows — the comment half of the write
+surface on the public run summary.
 
-#708 put 42 decision rows on the public per-run summary and gave a
-partner no way to say anything about any of them. Reading 42 rows and
+Anyone may read the public per-run summary, but only a signed-in
+workspace member whose role has ``decisions.write`` may write on it
+(``apps.opps.api._member_reviewer``); the reviewer recorded here is
+always that session's identity.
+
+The summary puts every decision row in front of a reviewer, and without
+this they would have no way to say anything about any of them. Reading 42 rows and
 reacting to none reproduces the exact failure the decisions log exists
 to fix (skim a 24-page PDD, agree with all of it), just in a nicer
 shape. This module is the response affordance's store.
@@ -14,15 +19,14 @@ that already exist:
   records a MEMBER's binary approve/reject against a SKILL, into
   ``run_state.yaml``'s ``gates:`` map. Wrong grain (skill, not decision
   row), wrong vocabulary (approved/rejected, not "here is what I think"),
-  wrong identity model (an authenticated workspace member), and it writes
-  into the file the ACE plugin's Phase Write-Back Contract owns.
+  and it writes into the file the ACE plugin's Phase Write-Back Contract
+  owns.
 
 * ``inputs/decision-overrides.yaml`` (``apps.opps.decision_overrides``)
   records a member CHANGING an answer, and is read by the next run as
-  design input. A self-asserted name on an unauthenticated public page
-  must not be able to silently rewrite the next run's inputs. An
-  override is a decision; a partner reaction is evidence a human might
-  decide on.
+  design input. A comment must not be able to silently rewrite the next
+  run's inputs. An override is a decision; a reaction is evidence a
+  human might decide on.
 
 * So: a reaction is a **feedback record**, the store the ACE plugin's
   ``skills/feedback-ledger`` already defines for exactly this — an
@@ -40,8 +44,8 @@ about itself is therefore encoded in fields that schema already has:
 
 * ``slug`` — ``<YYYYMMDD>-public-<reviewer-slug>``. The ``public``
   segment is the marker: it says the comment came from the run-summary
-  page (since 2026-10-03 always from a signed-in workspace member — the
-  write endpoint refuses anyone else), and it is what this module filters on when
+  page (always from a signed-in workspace member — the write endpoint
+  refuses anyone else), and it is what this module filters on when
   reading reactions back, so a privately-captured review record can
   never be republished on a public page by accident.
 * ``channel: other`` — the enum has no ``public-summary`` member; adding
@@ -81,10 +85,10 @@ PUBLIC_MARKER = "public"
 _PUBLIC_SLUG_RE = re.compile(rf"^\d{{8}}-{PUBLIC_MARKER}-[a-z0-9]+(-[a-z0-9]+)*$")
 _ANCHOR_RE = re.compile(rf"^{ANCHOR_PREFIX}([a-z0-9]+(?:-[a-z0-9]+)*)")
 
-# --- Abuse controls. A public unauthenticated endpoint that accepts
-# writes needs a ceiling on every dimension an actor controls: how long
-# one submission can be, how many they can send, and how large the file
-# they are appending to can grow. Input hygiene itself (control chars,
+# --- Abuse controls. A write endpoint on a public page needs a ceiling
+# on every dimension an actor controls: how long one submission can be,
+# how many they can send, and how large the file they are appending to
+# can grow. Input hygiene itself (control chars,
 # HTML, name/email shape) is shared with the decision-edit surface in
 # ``apps.opps.public_input`` — one public write surface's rules should
 # never drift from the other's.

@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 
 import type {
-  CostRollup,
   Decision,
   OppCard,
   Run,
@@ -13,7 +12,6 @@ import type {
 import { Button } from "canopy-ui/ui";
 import { cn } from "@/lib/utils";
 import { liveDecisions } from "@/components/views/decisions/supersession";
-import { CostRollupCard } from "./CostRollupCard";
 import { DeleteOppDialog } from "./DeleteOppDialog";
 import { RunSelector } from "./RunSelector";
 import { ScorecardPanel } from "./ScorecardPanel";
@@ -40,12 +38,6 @@ interface Props {
    * otherwise the next snapshot fetch 404s on the now-gone run.
    */
   onRunDeleted?: (runId: string) => void;
-  /**
-   * Caller-fetched cost rollup. Lifted from inside CostRollupCard so the
-   * lifecycle phase rows can share the same fetch via ``useOppCostRollup``
-   * — see OppWorkbenchPage.
-   */
-  costRollup: CostRollup | null;
   workspaceSlug: string;
 }
 
@@ -58,7 +50,6 @@ export function WorkbenchHeader({
   onRefresh,
   onJumpToPhases,
   onRunDeleted,
-  costRollup,
   workspaceSlug,
 }: Props) {
   const navigate = useNavigate();
@@ -171,7 +162,6 @@ export function WorkbenchHeader({
             </button>
           )}
           <TagEditor workspaceSlug={workspaceSlug} slug={opp.slug} initialTags={opp.tags ?? []} />
-          <CostRollupCard data={costRollup} />
           <ScorecardPanel workspaceSlug={workspaceSlug} slug={opp.slug} />
         </div>
 

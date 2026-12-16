@@ -98,11 +98,9 @@ the route and opens no socket without one):
   group. The buffer is what a later decisions commit reads as the edit set
   (`apps/opps/decision_overrides.py::save_decision_overrides`, called with the
   workspace of the `POST .../decision-overrides` request); a fork clears it.
-- It also forwards `opp.updated` (refetch the snapshot), but no production code
-  emits that event: `apps/sessions/opp_broadcast.py::maybe_emit_opp_updated` has
-  no caller (it addresses the session's workspace group and skips a session
-  with no workspace). Opp freshness comes from the Drive-backed opp cache
-  instead.
+- It also forwards `opp.updated` (refetch the snapshot), but nothing sends that
+  event to the group. Opp freshness comes from the Drive-backed opp cache
+  (`docs/architecture/opp-workbench.md`).
 
 Authorization (module docstring of `apps/opps/consumers.py`), all through
 `apps/workspaces/permissions.can` by capability:

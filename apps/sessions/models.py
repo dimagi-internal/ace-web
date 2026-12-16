@@ -8,8 +8,10 @@ consumers.py, drafts.py, presence.py, routing.py, and the Draft/ShareToken
 models) for why this app is not a "legacy chat app" in the narrow sense.
 
 These models are designed to be:
-- Append-only for messages: the turn driver is the sole writer and never
-  edits a row after status='complete'.
+- Append-only for messages: rows are created where a turn is dispatched, and
+  after that only ``apps.canopy.run_state.reconcile_session`` updates an
+  assistant row's status from canopy's turn state; nothing edits a row after
+  status='complete'.
 - Multi-player native (many-to-many user-session via SessionParticipant)
 - Extensible to future modules via nullable opportunity_id, ocs_agent_id, idd_ref
 """
@@ -119,11 +121,12 @@ class Session(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     cost_breakdown = models.JSONField(default=dict, blank=True)
-    # Liveness beacon: the turn driver stamps this when a turn starts and the
-    # subprocess heartbeat refreshes it every HEARTBEAT_INTERVAL_SECONDS while
+    # Liveness beacon: stamped when a turn is dispatched to canopy
+    # (`apps.canopy.run_dispatch`) and refreshed by
+    # `apps.canopy.run_state.reconcile_session` while canopy reports the run
     # alive. A non-terminal turn (assistant message streaming/pending) whose
-    # heartbeat has gone stale = the driving subprocess died without finishing
-    # (e.g. an ECS task replaced mid-run by a deploy). See `interrupted()`.
+    # heartbeat has gone stale = nothing is driving the run any more. See
+    # `interrupted()`.
     driver_heartbeat_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

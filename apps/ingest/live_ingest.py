@@ -83,9 +83,11 @@ def recompute_cost_from_source(
     session, *, force_refresh: bool = False, force: bool = False
 ) -> dict:
     """Recompute `Session.cost_breakdown` from whatever the transcript source
-    currently yields. **THE ONLY WRITER of `Session.cost_breakdown`.**
+    currently yields. **The only writer of `Session.cost_breakdown` on an
+    existing session.** (`apps/ingest/api.py::process_ingest_upload` sets the
+    initial value once, when it creates an uploaded session.)
 
-    That is the invariant, and it is why `store_session_transcript` now ends by
+    That is the invariant, and it is why `store_session_transcript` ends by
     calling this instead of writing a number of its own: with two writers, each
     one's idea of "the transcript" wins in turn, and a session that has run on
     both sides gets whichever half wrote last.

@@ -5,7 +5,8 @@ ace-web turns Claude CLI `.jsonl` transcripts into three things: imported
 (`Session.cost_breakdown`), and a hierarchical structure tree computed on read.
 Start reading at `apps/ingest/parser.py` (JSONL → `CostEvent` stream), then
 `apps/ingest/sources.py` (where a session's bytes live) and
-`apps/ingest/live_ingest.py::recompute_cost_from_source` (the cost writer).
+`apps/ingest/live_ingest.py::recompute_cost_from_source` (the cost writer for
+every existing session).
 
 ## Where transcripts come from
 
@@ -119,11 +120,8 @@ Cache rules (`refresh_canopy_cache`, `_cache_is_provisional`):
 
 - `GET /api/w/<ws>/sessions/<slug>/cost` (`apps/sessions/api.py::get_cost_breakdown`)
   returns the stored field.
-- The Opp Workbench cost chip (`frontend/src/hooks/useOppCostRollup.ts`,
-  `frontend/src/components/opps/CostRollupCard.tsx`) has **no backend**:
-  `frontend/src/api/costs.ts::getOppCostRollup` throws because there is no
-  per-opp rollup endpoint, and the hook degrades to "no data". Building the
-  rollup needs a new endpoint.
+- There is no per-opp cost rollup: the Opp Workbench shows no cost figure.
+  Adding one needs a new backend endpoint.
 
 ## Structure view
 
