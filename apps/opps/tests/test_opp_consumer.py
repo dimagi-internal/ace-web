@@ -26,6 +26,7 @@ from django.contrib.auth import SESSION_KEY  # noqa: E402
 from django.contrib.sessions.backends.db import SessionStore  # noqa: E402
 
 from apps.common.channels_auth import AceSessionAuthMiddleware  # noqa: E402
+from apps.opps.consumers import group_name  # noqa: E402
 from apps.opps.routing import websocket_urlpatterns  # noqa: E402
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -65,13 +66,13 @@ async def test_consumer_relays_opp_updated(django_user_model):
         email="a@dimagi.com", display_name="A"
     )
     communicator, connected, _ = await _connect(
-        user, "/ws/opps/malaria-pilot/runs/run-001/"
+        user, "/ws/w/test-workspace/opps/malaria-pilot/runs/run-001/"
     )
     assert connected is True
 
     layer = get_channel_layer()
     await layer.group_send(
-        "opp.malaria-pilot.run-001",
+        group_name("test-workspace", "malaria-pilot", "run-001"),
         {
             "type": "opp.updated",
             "opp_slug": "malaria-pilot",
@@ -91,12 +92,12 @@ async def test_consumer_no_run_id_uses_default_group(django_user_model):
     user = await sync_to_async(django_user_model.objects.create_user)(
         email="b@dimagi.com", display_name="B"
     )
-    communicator, connected, _ = await _connect(user, "/ws/opps/malaria-pilot/")
+    communicator, connected, _ = await _connect(user, "/ws/w/test-workspace/opps/malaria-pilot/")
     assert connected is True
 
     layer = get_channel_layer()
     await layer.group_send(
-        "opp.malaria-pilot.default",
+        group_name("test-workspace", "malaria-pilot", ""),
         {
             "type": "opp.updated",
             "opp_slug": "malaria-pilot",
@@ -113,7 +114,7 @@ async def test_consumer_no_run_id_uses_default_group(django_user_model):
 
 
 async def test_consumer_rejects_unauthenticated():
-    communicator = WebsocketCommunicator(_app(), "/ws/opps/malaria-pilot/")
+    communicator = WebsocketCommunicator(_app(), "/ws/w/test-workspace/opps/malaria-pilot/")
     connected, code = await communicator.connect()
     # Pre-accept close surfaces as (False, code).
     assert connected is False

@@ -317,7 +317,7 @@ def load_rich_opp_snapshot(
         # Inject multi-player pending edits from Redis shared buffer
         from apps.opps.decisions_buffer import get_edits
         run_id_for_edits = run_id or (result.get("current_run") or {}).get("run_id", "")
-        result["pending_edits"] = get_edits(slug, run_id_for_edits)
+        result["pending_edits"] = get_edits(workspace.pk, slug, run_id_for_edits)
         # Durable overrides from inputs/decision-overrides.yaml — kept
         # fresh by the saved_overrides overlay above (#673 PR 2).
         result["saved_overrides"] = getattr(cached, "saved_overrides", {}) or {}
@@ -349,7 +349,7 @@ def load_rich_opp_snapshot(
     # Inject multi-player pending edits from Redis shared buffer
     from apps.opps.decisions_buffer import get_edits
     run_id_for_edits = run_id or (result.get("current_run") or {}).get("run_id", "")
-    result["pending_edits"] = get_edits(slug, run_id_for_edits)
+    result["pending_edits"] = get_edits(workspace.pk, slug, run_id_for_edits)
     result["saved_overrides"] = snap.saved_overrides or {}
     return _hide_archived_runs(workspace, slug, result)
 
@@ -1685,7 +1685,7 @@ def fork_opp_and_return(workspace, user, slug: str, body: OppForkIn) -> dict:
         requested_by=requested_by,
     )
     from apps.opps.decisions_buffer import clear_edits
-    clear_edits(slug, source_run_id or "")
+    clear_edits(workspace.pk, slug, source_run_id or "")
     return {
         "slug": result.opp_slug,
         "run_id": result.new_run_id,
@@ -1789,6 +1789,7 @@ def save_decision_overrides_and_return(workspace, slug: str, body) -> dict:
     return save_decision_overrides(
         drive=drive,
         ace_root_folder_id=ace_folder_id,
+        workspace_slug=workspace.pk,
         opp_slug=slug,
         source_run_id=body.source_run_id,
     )

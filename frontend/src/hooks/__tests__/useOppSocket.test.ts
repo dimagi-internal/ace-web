@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useOppSocket } from "../useOppSocket";
+import { CLOSE_FORBIDDEN, useOppSocket } from "../useOppSocket";
 
 /**
  * Mock WebSocket mirroring the browser contract the bug depends on:
@@ -58,7 +58,7 @@ afterEach(() => {
 describe("useOppSocket", () => {
   it("sends decision.edit over the open socket", () => {
     const { result } = renderHook(() =>
-      useOppSocket({ slug: "my-opp", runId: "run-1" }),
+      useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId: "run-1" }),
     );
     const ws = MockWebSocket.instances[0];
     act(() => ws.triggerOpen());
@@ -77,7 +77,7 @@ describe("useOppSocket", () => {
     // The production entry path: page mounts with runId undefined (URL has
     // no ?run_id yet), the snapshot resolves, runId flips to a real value.
     const { result, rerender } = renderHook(
-      ({ runId }: { runId?: string }) => useOppSocket({ slug: "my-opp", runId }),
+      ({ runId }: { runId?: string }) => useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId }),
       { initialProps: { runId: undefined as string | undefined } },
     );
     const unscoped = MockWebSocket.instances[0];
@@ -106,7 +106,7 @@ describe("useOppSocket", () => {
 
   it("queues sends made before the socket opens and flushes them on open", () => {
     const { result } = renderHook(() =>
-      useOppSocket({ slug: "my-opp", runId: "run-1" }),
+      useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId: "run-1" }),
     );
     const ws = MockWebSocket.instances[0];
     // Socket still CONNECTING — a raw send() would throw InvalidStateError.
@@ -125,7 +125,7 @@ describe("useOppSocket", () => {
 
   it("flushes queued sends on the replacement socket after a reconnect", () => {
     const { result, rerender } = renderHook(
-      ({ runId }: { runId?: string }) => useOppSocket({ slug: "my-opp", runId }),
+      ({ runId }: { runId?: string }) => useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId }),
       { initialProps: { runId: undefined as string | undefined } },
     );
     act(() => MockWebSocket.instances[0].triggerOpen());
@@ -149,7 +149,7 @@ describe("useOppSocket", () => {
   it("routes decision.edited events to the handler", () => {
     const onDecisionEdited = vi.fn();
     renderHook(() =>
-      useOppSocket({ slug: "my-opp", runId: "run-1", onDecisionEdited }),
+      useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId: "run-1", onDecisionEdited }),
     );
     const ws = MockWebSocket.instances[0];
     act(() => ws.triggerOpen());
@@ -166,5 +166,27 @@ describe("useOppSocket", () => {
     expect(onDecisionEdited).toHaveBeenCalledWith(
       expect.objectContaining({ row_id: "row-1", new_answer: "x" }),
     );
+  });
+
+  it("opens the workspace-scoped socket URL", () => {
+    renderHook(() => useOppSocket({ workspaceSlug: "ws a", slug: "my-opp", runId: "run-1" }));
+    expect(MockWebSocket.instances[0].url).toMatch(/\/ws\/w\/ws%20a\/opps\/my-opp\/runs\/run-1\/$/);
+  });
+
+  it("opens no socket until the workspace is known", () => {
+    renderHook(() => useOppSocket({ workspaceSlug: "", slug: "my-opp", runId: "run-1" }));
+    expect(MockWebSocket.instances).toHaveLength(0);
+  });
+
+  it("does not retry a socket refused for access (4003)", () => {
+    vi.useFakeTimers();
+    try {
+      renderHook(() => useOppSocket({ workspaceSlug: "ws-a", slug: "my-opp", runId: "run-1" }));
+      act(() => MockWebSocket.instances[0].triggerClose(CLOSE_FORBIDDEN));
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(MockWebSocket.instances).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

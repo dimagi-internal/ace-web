@@ -255,7 +255,7 @@ Cookies are renamed (`sessionid_ace`, `csrftoken_ace`) and path-scoped to
 
 ### WebSocket proxy path
 
-Live sockets: `/ace/ws/opps/<slug>/[runs/<run>/]` (opp workbench,
+Live sockets: `/ace/ws/w/<workspace>/opps/<slug>/[runs/<run>/]` (opp workbench,
 `apps/opps/routing.py`) and `/ace/ws/presence/` (`apps/presence/routing.py`).
 nginx's `/ace/ws/` block upgrades the connection, strips `/ace` via the
 trailing slash on `proxy_pass http://127.0.0.1:8000/ws/;`, and raises read/send

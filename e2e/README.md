@@ -58,8 +58,8 @@ Playwright's `webServer` config auto-launches uvicorn on
 The ASGI entry point is `config.asgi_e2e:application`, which:
 
 - wraps the real `config.asgi.application` with a tiny
-  prefix-stripping middleware so `/ace/ws/opps/<slug>/...` reaches
-  the Channels router (which registers the bare `^ws/opps/...$`
+  prefix-stripping middleware so `/ace/ws/w/<workspace>/opps/<slug>/...` reaches
+  the Channels router (which registers the bare `^ws/w/.../opps/...$`
   pattern — the opp-workbench live socket, the one WebSocket surface
   left after chat's retirement). In production nginx does the same
   rewrite; in Vite dev the proxy does it. Neither runs during the
