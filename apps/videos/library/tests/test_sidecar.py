@@ -70,3 +70,42 @@ def test_audio_sidecar_duration_optional():
     })
     sc = parse_audio_sidecar(raw)
     assert sc.duration_sec is None
+
+
+# Exactly what connect-videos' ``synthesize()`` (src/lib/voiceover.ts)
+# writes: the legacy fields plus ElevenLabs' /with-timestamps
+# ``alignment`` object, serialized with JSON.stringify(..., null, 2).
+RENDERER_AUDIO_SIDECAR = {
+    "voice_id": "21m00Tcm4TlvDq8ikWAM",
+    "model": "eleven_multilingual_v2",
+    "text": "Hi.",
+    "duration_sec": 0.42,
+    "generated_at": "2026-12-16T10:00:00.000Z",
+    "alignment": {
+        "characters": ["H", "i", "."],
+        "character_start_times_seconds": [0.0, 0.09, 0.19],
+        "character_end_times_seconds": [0.09, 0.19, 0.42],
+    },
+}
+
+
+def test_audio_sidecar_accepts_renderer_alignment():
+    sc = parse_audio_sidecar(json.dumps(RENDERER_AUDIO_SIDECAR, indent=2))
+    assert sc.alignment is not None
+    assert sc.alignment.characters == ["H", "i", "."]
+    assert sc.alignment.character_start_times_seconds == [0.0, 0.09, 0.19]
+    assert sc.alignment.character_end_times_seconds == [0.09, 0.19, 0.42]
+
+
+def test_audio_sidecar_accepts_null_alignment():
+    """The renderer writes ``alignment: null`` when ElevenLabs omits it."""
+    sc = parse_audio_sidecar(json.dumps({**RENDERER_AUDIO_SIDECAR, "alignment": None}))
+    assert sc.alignment is None
+
+
+def test_audio_sidecar_alignment_still_strict():
+    bad = {**RENDERER_AUDIO_SIDECAR, "alignment": {"characters": ["H"]}}
+    with pytest.raises(SidecarParseError):
+        parse_audio_sidecar(json.dumps(bad))
+    with pytest.raises(SidecarParseError):
+        parse_audio_sidecar(json.dumps({**RENDERER_AUDIO_SIDECAR, "surprise": 1}))
