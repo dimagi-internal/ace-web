@@ -193,8 +193,15 @@ def _urlencode(params: dict) -> str:
 def test_password_session_authorizes_a_cli_token(user):
     from urllib.parse import urlencode
 
+    from allauth.account.models import EmailAddress
+    from allauth.mfa.totp.internal.auth import TOTP
+
+    from .conftest import SECRET, totp_code
+
     user.set_password("agent-passphrase-for-cli-1")
     user.save()
+    EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
+    TOTP.activate(user, SECRET)
     anon = Client()
     authorize = "/auth/cli/authorize/?" + urlencode(_qs(label="hal-agent"))
 
@@ -202,10 +209,16 @@ def test_password_session_authorizes_a_cli_token(user):
     bounce = anon.get(authorize)
     assert bounce.status_code == 302 and "/auth/login/" in bounce.url
 
-    # Sign in with email + password — no Connect, no HQ — and land back on the authorize page.
-    back = anon.post("/auth/login/", {
-        "username": "op@example.com", "password": "agent-passphrase-for-cli-1", "next": authorize,
+    # Email + password — no Connect, no HQ — is only half: the second factor is asked next.
+    half = anon.post("/auth/login/", {
+        "login": "op@example.com", "password": "agent-passphrase-for-cli-1", "next": authorize,
     })
+    assert half.status_code == 302 and half.url == "/auth/2fa/authenticate/"
+    assert "_auth_user_id" not in anon.session
+    assert anon.get(authorize).status_code == 302  # can't mint a token yet
+
+    # The code completes it and lands back on the authorize page.
+    back = anon.post("/auth/2fa/authenticate/", {"code": totp_code()})
     assert back.status_code == 302 and back.url == authorize
     assert anon.get(authorize).status_code == 200
 
@@ -213,3 +226,22 @@ def test_password_session_authorizes_a_cli_token(user):
     assert done.status_code == 302
     raw = parse_qs(urlparse(done.url).query)["token"][0]
     assert PersonalToken.lookup(raw).user == user
+
+
+def test_a_password_session_without_its_factor_cannot_mint_a_token(user):
+    """A password with no factor enrolled: signed in, but confined to enrolment."""
+    from urllib.parse import urlencode
+
+    from allauth.account.models import EmailAddress
+
+    user.set_password("agent-passphrase-for-cli-1")
+    user.save()
+    EmailAddress.objects.create(user=user, email=user.email, verified=True, primary=True)
+    anon = Client()
+    anon.post("/auth/login/", {"login": "op@example.com",
+                               "password": "agent-passphrase-for-cli-1"})
+    assert "_auth_user_id" in anon.session
+    authorize = "/auth/cli/authorize/?" + urlencode(_qs(label="hal-agent"))
+    assert anon.get(authorize).url == "/auth/2fa/"
+    assert anon.post(authorize).url == "/auth/2fa/"
+    assert not PersonalToken.objects.filter(user=user).exists()

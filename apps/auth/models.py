@@ -84,3 +84,37 @@ class PersonalToken(models.Model):
             )
         except cls.DoesNotExist:
             return None
+
+
+class MfaEvent(models.Model):
+    """Audit row for a change to someone's second factor (allauth.mfa's
+    `authenticator_added` / `authenticator_removed` / `authenticator_reset` signals,
+    and an admin's "reset two-step sign-in"). Written only by `apps.auth.mfa_audit`.
+    Survives the account (email kept, user nulled) so a reset of a since-deleted user
+    still shows who did it."""
+
+    ADDED = "added"
+    REMOVED = "removed"
+    RESET = "reset"
+    ADMIN_RESET = "admin_reset"
+
+    user = models.ForeignKey(
+        "ace_auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    email = models.CharField(max_length=254)
+    action = models.CharField(max_length=32)
+    #: allauth's Authenticator.Type ("totp", "recovery_codes", "webauthn"), or "" for an
+    #: admin reset of all of them.
+    authenticator_type = models.CharField(max_length=32, blank=True, default="")
+    actor = models.ForeignKey(
+        "ace_auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "auth_mfa_events"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "-created_at"])]
+
+    def __str__(self):
+        return f"{self.email} {self.action} {self.authenticator_type}".strip()

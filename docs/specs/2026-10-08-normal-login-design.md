@@ -1,5 +1,11 @@
 # Normal login for ace-web — email + password, Google, CommCare
 
+> **2026-12 update:** the password half of this design now runs on django-allauth
+> (`allauth.account` + `allauth.mfa`) with a REQUIRED second factor, the same design as
+> canopy-web — see CLAUDE.md § Auth and `docs/auth.md` § Password sign-in and the second
+> factor. Statements below that Django's own password views are used, or that
+> django-allauth stays out, are superseded; the admission and linking design stands.
+
 Date: 2026-10-08. Owner request (Jonathan): "I didn't realize ace-web required
 commcarehq logins, that's not going to work, lets build a normal login system as
 well for ace-web (using normal django best practices) but then also have login

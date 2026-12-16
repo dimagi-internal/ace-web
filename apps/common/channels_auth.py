@@ -71,7 +71,15 @@ def _resolve_user_sync(session_key: str | None):
 
         req = _Req()
         req.session = session
-        return get_user(req)
+        user = get_user(req)
+        # A password session without its second factor (or one from before second
+        # factors existed) gets no socket: it may reach only enrolment and sign-out
+        # (apps/auth/mfa_enforcement.py).
+        from apps.auth.mfa_enforcement import session_is_unfinished
+
+        if getattr(user, "is_authenticated", False) and session_is_unfinished(session, user):
+            return AnonymousUser()
+        return user
     except Exception:
         logger.warning(
             "channels_auth: failed to resolve session key; "

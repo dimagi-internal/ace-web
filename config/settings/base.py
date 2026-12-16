@@ -65,6 +65,12 @@ INSTALLED_APPS = [
     # table and the delegated-token table behind the host grant.
     "canopy_sdk.django",
     "apps.presence.apps.PresenceConfig",
+    # Password sign-in and its second factor (apps/auth/allauth_adapter.py,
+    # apps/auth/mfa_enforcement.py). After the local apps so ace-web's templates
+    # (apps/auth/templates/account/, allauth/layouts/) win over allauth's.
+    "allauth",
+    "allauth.account",
+    "allauth.mfa",
 ]
 
 AUTH_USER_MODEL = "ace_auth.User"
@@ -80,6 +86,11 @@ MIDDLEWARE = [
     "apps.auth.middleware.BearerTokenAuthMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
+    # A password-signed-in browser session without a second factor reaches only
+    # enrolment, re-authentication and sign-out; bearer tokens and Google/Connect
+    # sessions are untouched (apps/auth/mfa_enforcement.py).
+    "apps.auth.mfa_enforcement.SecondFactorRequiredMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -97,6 +108,9 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                # "Continue to ace-web" on the two-step pages once a password
+                # session has its second factor (apps/auth/mfa_enforcement.py).
+                "apps.auth.mfa_enforcement.continue_after_mfa",
             ],
         },
     },
@@ -198,10 +212,16 @@ CONNECT_OAUTH_CLIENT_ID = env("CONNECT_OAUTH_CLIENT_ID", default="")
 CONNECT_OAUTH_CLIENT_SECRET = env("CONNECT_OAUTH_CLIENT_SECRET", default="")
 CONNECT_OAUTH_SCOPES = ["read", "openid"]
 
-# Django auth wiring
-LOGIN_URL = "/auth/login/"
-LOGIN_REDIRECT_URL = "/"
-LOGOUT_REDIRECT_URL = "/auth/login/"
+# Django auth wiring. URL NAMES, not paths: `resolve_url` reverses a name through
+# the script prefix, so under FORCE_SCRIPT_NAME=/ace they come out as /ace/auth/login/
+# and /ace/ — a bare path would drop the prefix and land on another tenant's page.
+LOGIN_URL = "account_login"
+LOGIN_REDIRECT_URL = "home"
+LOGOUT_REDIRECT_URL = "account_login"
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
 
 # --- Passwords (email + password sign-in; docs/specs/2026-10-08-normal-login-design.md) ---
 # Argon2 first so every NEW hash is Argon2; PBKDF2 stays listed so a hash made
@@ -223,11 +243,69 @@ AUTH_PASSWORD_VALIDATORS = [
 # A reset link is a password. One hour, not Django's three days.
 PASSWORD_RESET_TIMEOUT = env.int("ACE_PASSWORD_RESET_TIMEOUT_SECONDS", default=3600)
 
-# Password reset is a FLAG, off until outbound email exists. ace-web has no
-# mail backend in prod (Django's default would try SMTP on localhost and fail
-# every send), and a reset form that silently drops its email is worse than
-# no form. Turn on only together with EMAIL_URL — see docs/auth.md.
-ACE_PASSWORD_RESET_ENABLED = env.bool("ACE_PASSWORD_RESET_ENABLED", default=False)
+# --- allauth: email + password, always behind a second factor ------------------
+# The same design as canopy-web (its config/settings/base.py, PRs #3288/#3289):
+# allauth's own login / signup / reset / verification flows, held to ace-web's ONE
+# admission gate (apps/auth/allauth_adapter.py -> identity.admit) and a REQUIRED
+# second factor (apps/auth/mfa_enforcement.py). Google and Connect keep their own
+# flows (apps/auth/google_views.py, oauth_views.py) and record an allauth
+# "socialaccount" authentication in identity.sign_in, which exempts them.
+# Mounted at /auth/ (config/urls.py), so /auth/login/ IS allauth's login.
+ACCOUNT_ADAPTER = "apps.auth.allauth_adapter.AceAccountAdapter"
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
+# Signup is only ever an invite's (apps/auth/password_views.py::invite_signup).
+ACCOUNT_FORMS = {"signup": "apps.auth.forms.InviteSignupForm"}
+# A password account proves its mailbox by a code typed into the SAME browser that
+# signed up — a link could be clicked by the mailbox owner on someone else's signup,
+# and an invite token is no proof (the workspace's admins can read it).
+ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_EMAIL_VERIFICATION_BY_CODE_ENABLED = True
+# A reset proves the mailbox, not the second factor: it never signs anyone in.
+ACCOUNT_LOGIN_ON_PASSWORD_RESET = False
+# Reset and signup answer the same whether or not an account exists, and ace-web
+# never mails an address that has no account.
+ACCOUNT_PREVENT_ENUMERATION = True
+ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
+# Changing a password or a second factor needs a fresh proof: the password, a second
+# factor, or a sign-in (any door) in the last few minutes — never an emailed code,
+# because the inbox is the reset channel (the same factor as the password).
+ACCOUNT_REAUTHENTICATION_REQUIRED = True
+ACCOUNT_REAUTHENTICATION_METHODS = ("password", "mfa")
+# Sessions last as they always have; no "remember me" box.
+ACCOUNT_SESSION_REMEMBER = True
+# Mail the person when a password or a second factor of theirs changes.
+ACCOUNT_EMAIL_NOTIFICATIONS = True
+ACCOUNT_EMAIL_SUBJECT_PREFIX = "[ACE] "
+# Failed attempts per client IP (apps/common/rate_limit.client_ip — the real
+# client behind the ALB, via AceAccountAdapter.get_client_ip) and per address.
+# allauth.mfa spends the same per-user limit on every wrong second-factor code.
+# Fixed in the default cache (Redis on labs).
+ACCOUNT_RATE_LIMITS = {
+    "login": "30/m/ip",
+    "login_failed": "10/m/ip,5/5m/key",
+    "reset_password": "20/m/ip,3/10m/key",
+    "reset_password_from_key": "20/m/ip",
+    "signup": "10/m/ip",
+    "confirm_email": "1/10s/key",
+    "change_password": "5/m/user",
+    "reauthenticate": "10/m/user",
+}
+# The second factor (allauth.mfa): an authenticator app with recovery codes, or a
+# security key / passkey. Never an emailed code, never a passkey as the whole
+# sign-in, and no "trust this browser" skip.
+MFA_SUPPORTED_TYPES = ["totp", "recovery_codes", "webauthn"]
+MFA_PASSKEY_LOGIN_ENABLED = False
+MFA_TRUST_ENABLED = False
+MFA_TOTP_ISSUER = "ACE"
+# Refuses removing the last factor of a password account; pins the WebAuthn RP ID
+# (apps/auth/mfa_adapter.py).
+MFA_ADAPTER = "apps.auth.mfa_adapter.AceMFAAdapter"
+MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = DEBUG  # http://localhost only; labs is https
+# The WebAuthn relying-party ID a security key is bound to. Empty = the request's
+# host (fine locally). On labs: labs.connect.dimagi.com (deploy/aws/ace-web.cfn.yaml).
+ACE_WEBAUTHN_RP_ID = env("ACE_WEBAUTHN_RP_ID", default="")
 # Outbound mail on labs goes through SES's API as the ECS task role — no keys.
 # The shared task role already holds ses:SendEmail on the labs.connect.dimagi.com
 # identity + the labs-jj-email configuration set (connect-labs
@@ -263,14 +341,6 @@ DEFAULT_FROM_EMAIL = env(
     default="ACE <noreply@labs.connect.dimagi.com>" if ACE_EMAIL_ENABLED
     else "ace-web <ace@dimagi-ai.com>",
 )
-
-# Brute-force ceilings on the password endpoints (apps/common/rate_limit.py:
-# fixed window on the cache, fails open). Per client address AND per target
-# email, so rotating X-Forwarded-For does not unlock a single account.
-ACE_LOGIN_RATE_LIMIT_IP = (30, 900)      # (attempts, window seconds)
-ACE_LOGIN_RATE_LIMIT_EMAIL = (10, 900)
-ACE_RESET_RATE_LIMIT_IP = (10, 3600)
-ACE_RESET_RATE_LIMIT_EMAIL = (3, 3600)
 
 # --- Google sign-in (OIDC code + PKCE) ---
 # Both unset = the button is hidden and /auth/google/* 404s. See docs/auth.md

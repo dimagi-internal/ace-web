@@ -1,4 +1,10 @@
-{% extends "auth/base.html" %}
+{% extends "account/base_entrance.html" %}
+{% comment %}
+  The one sign-in page (/auth/login/): Connect, Google, and allauth's email + password
+  form. A password sign-in then needs a second factor (apps/auth/mfa_enforcement.py).
+  No sign-up link: password accounts come only from invites.
+{% endcomment %}
+{% block head_title %}Sign in{% endblock head_title %}
 {% block content %}
     <a class="btn btn-connect" href="{% url 'auth:initiate' %}?next={{ next|urlencode }}">
       {% include "auth/_connect_mark.svg" %}Sign in with Connect
@@ -9,22 +15,22 @@
 
     <div class="divider"><span>or</span></div>
 
-    <form method="post" action="{% url 'auth:login' %}">
+    <form method="post" action="{% url 'account_login' %}">
       {% csrf_token %}
       {{ form.non_field_errors }}
       <div class="field">
-        <label for="{{ form.username.id_for_label }}">Email</label>
-        {{ form.username }}
-        {{ form.username.errors }}
+        <label for="{{ form.login.id_for_label }}">Email</label>
+        {{ form.login }}
+        {{ form.login.errors }}
       </div>
       <div class="field">
         <label for="{{ form.password.id_for_label }}">Password</label>
         {{ form.password }}
         {{ form.password.errors }}
       </div>
-      <input type="hidden" name="next" value="{{ next }}">
+      {{ redirect_field }}
       <button type="submit" class="btn btn-secondary">Sign in with email</button>
-      {% if reset_enabled %}<p class="small center"><a href="{% url 'auth:password_reset' %}">Forgot your password?</a></p>{% endif %}
+      <p class="small center"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
     </form>
 
     {% if show_test_login %}
@@ -67,4 +73,4 @@
       })();
     </script>
     {% endif %}
-{% endblock %}
+{% endblock content %}

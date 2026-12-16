@@ -2,13 +2,72 @@
 
 Design: `docs/specs/2026-10-08-normal-login-design.md`. Admission rule:
 `apps/auth/login_gate.py`. Shared sign-in path: `apps/auth/identity.py`.
+Password + second factor: django-allauth, the same design as canopy-web — see
+"Password sign-in and the second factor" below.
 
 | Method | Works out of the box? | Needs |
 |---|---|---|
-| Email + password | Yes | Users get a password from an invite or from Django admin |
+| Email + password + second factor | Yes | Users get a password from an invite or from Django admin; outbound mail (reset link, mailbox code) |
 | Sign in with Connect | Yes (unchanged) | existing `CONNECT_OAUTH_*` secrets |
 | Sign in with Google | Yes on labs — reuses canopy-web's Google OAuth client | The redirect URI below registered on that client |
-| Password reset by email | Yes on labs (`ACE_PASSWORD_RESET_ENABLED=true` in the task definition) | See "Password reset email" below |
+| Password reset by email | Yes, always on (allauth) | Outbound mail — on labs, the SES mail below |
+| Security key / passkey as a second factor | Yes on labs | `ACE_WEBAUTHN_RP_ID=labs.connect.dimagi.com` (in the task definition) |
+
+## Password sign-in and the second factor
+
+allauth (`allauth.account` + `allauth.mfa`) is mounted at `/auth/`, so the
+addresses people already use are allauth's: `/auth/login/`,
+`/auth/password/reset/`, `/auth/2fa/` (two-step sign-in). The rules, each with
+its code and its test in `apps/auth/tests/test_password_login.py`:
+
+* **Every password sign-in passes the same admission gate** as Google and
+  Connect (`allauth_adapter.AceAccountAdapter.pre_login` → `identity.admit`);
+  an inactive account is refused.
+* **A password is never enough.** After the password, a person with an
+  authenticator app or security key is asked for it; a person with none is
+  signed in but can reach only `/auth/2fa/` (enrol), re-authentication and
+  sign-out until they enrol one. The API answers such a session 403
+  `{"error": "mfa_required"}`, WebSockets refuse it, the admin and
+  `/auth/cli/authorize/` refuse it (`apps/auth/mfa_enforcement.py`). Second
+  factors: an authenticator app (TOTP) with recovery codes, or a security key /
+  passkey (WebAuthn) — never an emailed code, no "trust this browser", no
+  passkey-only sign-in.
+* **Google and Connect sessions are exempt** (the provider holds the factor) —
+  but a Google/Connect user who also has a password still needs the factor when
+  signing in with the password.
+* **Bearer tokens are untouched** (agents keep working), but a token cannot
+  mint another token at `/auth/cli/authorize/` nor open the admin.
+* **Reset** never signs anyone in, never skips the factor, answers the same for
+  unknown addresses, and mails only an account that already has a password.
+* **Accounts come from invites**: the invite page's "Create a password account"
+  → allauth signup for exactly the invite's address → a code mailed there,
+  typed into the same browser → enrol a factor → accept the invite in the app.
+  An invite never sets a password on an existing account.
+* **A password always keeps a factor behind it**: adding a password needs a
+  factor first; the last authenticator of a password account can't be removed.
+* **Changing** a password or factor needs a fresh proof: the password, a
+  factor, or signing in again with Google / Connect (a sign-in in the last five
+  minutes counts).
+* **Rate limits** (`ACCOUNT_RATE_LIMITS`) key on the real client address behind
+  the ALB (`rate_limit.client_ip`) and on the email; wrong second-factor codes
+  spend the same per-user limit.
+
+### Locked out (lost phone and recovery codes)
+
+Django admin → Users → select the person → action **"Reset two-step sign-in
+(locked-out user)"**. It removes their authenticators and recovery codes; their
+next password sign-in enrols from scratch. Every reset is an `MfaEvent` row
+(admin → "Mfa events") naming the admin, as is every enrolment and removal.
+(allauth.mfa's own "Authenticators" admin works too.)
+
+### Agents (hal@, ada@)
+
+Agents use bearer tokens, which are untouched. To mint a NEW token in a browser
+(`/ace:ace-web-pat-mint` → `/auth/cli/authorize/`) a password sign-in now needs
+the agent's second factor, so either enrol an authenticator for the agent's
+account (and keep its secret with the agent's credentials), or skip the browser:
+`python manage.py mint_personal_token --email <agent> --label <label>` on the
+deployment (see that command's docstring).
 
 ## Google sign-in
 
@@ -68,27 +127,27 @@ link (Reply-To: the inviter), and **Resend** on a pending invite emails the
 same link again with a fresh 14-day expiry. A failed send never fails the
 invite — the settings page then shows the link to copy instead.
 
-## Password reset email
+## Password mail (reset, mailbox code, security notices)
 
-Reset is behind `ACE_PASSWORD_RESET_ENABLED` (code default false, so local
-setups without mail stay off). **Labs turns it on** in
-`deploy/aws/ace-web.cfn.yaml`, riding the SES mail above: the sign-in page shows
-"Forgot your password?", and the email goes only to an active account that
-already has a password and would still be admitted (`AdmittedPasswordResetForm`).
-An account that came in through Connect or Google has no password to reset;
-it signs in that way and sets one at `/auth/password/`. (The older `EMAIL_URL` SMTP
-path still works for local setups but is not used on labs.)
+allauth sends it through the same mail backend: on labs the SES mail above.
+What it may send is an explicit allowlist (`allauth_adapter.SENT_MAIL`): a reset
+link (only to an account that already has a password), the mailbox code at
+signup, and notices when a password or factor changes. Anything else allauth
+would send is suppressed and logged. Links in it are built from the request's
+host, so they read `https://labs.connect.dimagi.com/ace/auth/...`. Locally,
+with no mail configured, mail prints to the console. (`ACE_PASSWORD_RESET_ENABLED`
+is gone: reset is part of allauth and always on.)
 
 ## Giving an agent (hal@, ada@) a token without HQ
 
 Create the user in Django admin (`/ace/admin/ace_auth/user/add/`) with a password
-— its domain is admitted by `ACE_ALLOWED_EMAIL_DOMAINS` — then run the usual
-`/ace:ace-web-pat-mint`; the browser step now offers email + password.
+— its domain is admitted by `ACE_ALLOWED_EMAIL_DOMAINS` — then either sign in
+as it once to enrol a second factor and run `/ace:ace-web-pat-mint`, or mint
+server-side with `manage.py mint_personal_token` (see "Agents" above).
 
 ## Operating notes
 
 * Un-invited outsiders are refused by every method with the same message. To
   cut someone off, remove their last workspace membership (and any pending
   invite); a password does not keep them in.
-* Brute-force limits live in the cache (Redis in prod) and reset on deploy by
-  design.
+* Brute-force limits live in the cache (Redis in prod).

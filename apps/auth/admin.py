@@ -1,9 +1,9 @@
 from django import forms
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.forms import AdminPasswordChangeForm, ReadOnlyPasswordHashField
 
-from .models import User
+from .models import MfaEvent, User
 
 
 class UserCreationForm(forms.ModelForm):
@@ -11,7 +11,9 @@ class UserCreationForm(forms.ModelForm):
 
     Django's stock creation form is username-based; this one is email-based.
     The new user still has to pass `login_gate.admission_rule` to sign in
-    (domain, invite, or a workspace membership added in the same admin).
+    (domain, invite, or a workspace membership added in the same admin), and
+    enrols a second factor on their first password sign-in. The admin vouches for
+    the address, so it is saved verified (allauth would otherwise mail a code first).
     """
 
     password1 = forms.CharField(label="Password", strip=False, widget=forms.PasswordInput)
@@ -44,7 +46,18 @@ class UserCreationForm(forms.ModelForm):
         user.set_password(self.cleaned_data["password1"])
         if commit:
             user.save()
+            self._save_m2m()
         return user
+
+    def _save_m2m(self):
+        # Runs once the user row exists, on both paths: save(commit=True) above, and
+        # the admin's save(commit=False) → obj.save() → form.save_m2m().
+        from allauth.account.models import EmailAddress
+
+        super()._save_m2m()
+        EmailAddress.objects.get_or_create(
+            user=self.instance, email=self.instance.email,
+            defaults={"verified": True, "primary": True})
 
 
 class UserChangeForm(forms.ModelForm):
@@ -63,7 +76,8 @@ class UserAdmin(DjangoUserAdmin):
     form = UserChangeForm
     add_form = UserCreationForm
     change_password_form = AdminPasswordChangeForm
-    list_display = ("email", "display_name", "is_active", "is_staff", "created_at")
+    list_display = ("email", "display_name", "two_step", "is_active", "is_staff", "created_at")
+    actions = ["reset_two_step"]
     list_filter = ("is_active", "is_staff")
     search_fields = ("email", "display_name")
     ordering = ("email",)
@@ -82,3 +96,44 @@ class UserAdmin(DjangoUserAdmin):
             "fields": ("email", "display_name", "password1", "password2"),
         }),
     )
+
+    @admin.display(description="Two-step")
+    def two_step(self, obj):
+        from allauth.mfa.models import Authenticator
+
+        kinds = set(Authenticator.objects.filter(user=obj).values_list("type", flat=True))
+        parts = [label for kind, label in ((Authenticator.Type.TOTP, "app"),
+                                           (Authenticator.Type.WEBAUTHN, "security key"))
+                 if kind in kinds]
+        return ", ".join(parts) or "—"
+
+    @admin.action(description="Reset two-step sign-in (locked-out user)")
+    def reset_two_step(self, request, queryset):
+        """Remove every authenticator, security key and recovery code. The person's
+        next password sign-in enrols from scratch. Each reset is an MfaEvent naming
+        the admin who did it."""
+        from .mfa_audit import admin_reset
+
+        for user in queryset:
+            admin_reset(user, actor=request.user)
+        self.message_user(
+            request, f"Reset two-step sign-in for {queryset.count()} user(s).", messages.SUCCESS
+        )
+
+
+@admin.register(MfaEvent)
+class MfaEventAdmin(admin.ModelAdmin):
+    """Read-only audit of second-factor changes."""
+
+    list_display = ("created_at", "email", "action", "authenticator_type", "actor")
+    list_filter = ("action", "authenticator_type")
+    search_fields = ("email",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
