@@ -322,6 +322,11 @@ Resources:
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:canopy-web/google-oauth-client-id-19kNtL"
             - Name: GOOGLE_OAUTH_CLIENT_SECRET
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:canopy-web/google-oauth-client-secret-Gqi4wn"
+            # AUTH token for the TLS ElastiCache (connect-labs infra/redis-tls-migration.md);
+            # config/redis_url.py splices it into REDIS_URL. Ships together with that secret
+            # pointing at rediss://labs-jj-redis-tls: the old node has no AUTH.
+            - Name: REDIS_AUTH_TOKEN
+              ValueFrom: !ImportValue labs-jj-redis-auth-token-arn
             - Name: REDIS_URL
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-redis-url-H4HN9I"
           LogConfiguration:
