@@ -4,7 +4,6 @@ from __future__ import annotations
 import hmac
 import logging
 
-from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect
@@ -20,10 +19,6 @@ logger = logging.getLogger(__name__)
 SESSION_KEY = "google_oauth"
 
 
-def _default_next() -> str:
-    prefix = settings.FORCE_SCRIPT_NAME or ""
-    return f"{prefix}/"
-
 
 def google_initiate(request: HttpRequest) -> HttpResponse:
     """Start Google sign-in (`?mode=link` adds Google to the signed-in account)."""
@@ -33,9 +28,9 @@ def google_initiate(request: HttpRequest) -> HttpResponse:
     if mode == "link" and not request.user.is_authenticated:
         return redirect("auth:login")
 
-    next_url = request.GET.get("next") or _default_next()
+    next_url = request.GET.get("next") or identity.default_next_url()
     if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-        next_url = _default_next()
+        next_url = identity.default_next_url()
 
     flow = google_oauth.new_flow()
     request.session[SESSION_KEY] = {**flow, "next": next_url, "mode": mode}
@@ -83,7 +78,7 @@ def google_callback(request: HttpRequest) -> HttpResponse:
 
     next_url = flow["next"]
     if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-        next_url = _default_next()
+        next_url = identity.default_next_url()
 
     if mode == "link":
         error = _link(request, who)

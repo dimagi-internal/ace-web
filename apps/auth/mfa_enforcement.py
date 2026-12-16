@@ -18,7 +18,9 @@ THIS browser session signed in, as allauth recorded it
   (`admin_access.has_permission`); `/auth/cli/authorize/` cannot mint a token.
 - A bearer `PersonalToken` is never a password sign-in and is untouched: the bearer
   middleware stamps `request.auth_method = "bearer"`, and a token-only request has no
-  session records anyway.
+  session records anyway. Neither it nor a session traded for it at
+  `/api/auth/pat-to-session` (marked `PAT_SESSION_KEY`) is a complete browser session:
+  `acts_by_token` refuses both token minting, the CLI authorize page and the admin.
 - A password session from BEFORE this (ace-web's own password login, which recorded
   ``ace_login_method = "password"`` and no allauth records) had no second factor and
   cannot be finished, so it is signed out once (`is_legacy_password_session`).
@@ -53,6 +55,8 @@ AFTER_MFA_SESSION_KEY = "ace_after_mfa"
 #: How ace-web's own pre-allauth password login marked its sessions (identity.py).
 LEGACY_LOGIN_METHOD_KEY = "ace_login_method"
 LEGACY_PASSWORD_METHODS = frozenset({"password", "invite-password"})
+#: Marks a session opened by `POST /api/auth/pat-to-session` (`acts_by_token`).
+PAT_SESSION_KEY = "ace_pat_session"
 
 #: The record a Google or Connect sign-in leaves (identity.sign_in).
 IDP = "socialaccount"
@@ -126,6 +130,38 @@ def session_is_unfinished(session: Mapping[str, Any], user) -> bool:
 def is_bearer(request) -> bool:
     """A bearer PersonalToken (not a browser session) authenticated this request."""
     return getattr(request, "auth_method", None) == "bearer"
+
+
+def is_pat_session(session: Mapping[str, Any] | None) -> bool:
+    """A session `POST /api/auth/pat-to-session` opened from a bearer token: a cookie
+    for contexts that can't send a header (a browser's WebSocket), not a sign-in."""
+    if session is None:
+        return False
+    try:
+        return session.get(PAT_SESSION_KEY) is True
+    except Exception:  # noqa: BLE001 — an unreadable session proves nothing
+        return False
+
+
+def acts_by_token(request) -> bool:
+    """This request carries only a token's authority — a bearer header, or a session
+    traded for one. It may use the app, but never mint a token, authorize a CLI or
+    open the admin: otherwise one leaked token could make itself permanent."""
+    return is_bearer(request) or is_pat_session(getattr(request, "session", None))
+
+
+def mark_pat_session(request) -> None:
+    """Call right after `login()` in pat-to-session."""
+    request.session[PAT_SESSION_KEY] = True
+
+
+def clear_pat_session(sender, request=None, **kwargs) -> None:
+    """`user_logged_in` receiver: a real sign-in (any door) in a browser that once
+    held a pat-to-session cookie is a full session again — `login()` keeps the
+    session's data when the user is unchanged, marker included."""
+    session = getattr(request, "session", None)
+    if session is not None:
+        session.pop(PAT_SESSION_KEY, None)
 
 
 def request_needs_second_factor(request) -> bool:

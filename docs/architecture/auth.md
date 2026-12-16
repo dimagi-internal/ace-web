@@ -165,8 +165,8 @@ design. Settings and the reason for each: `config/settings/base.py` (the
 
 **Admin.** `/admin/login/` has no password form: it redirects to the one sign-in page,
 and the admin opens only to an active staff user with a complete **browser** session
-(Google, Connect, or password + factor) — never a bearer token
-(`apps/auth/admin_access.py::has_permission`, installed in `config/urls.py`). A staff
+(Google, Connect, or password + factor) — never a bearer token or a session traded for
+one (`apps/auth/admin_access.py::has_permission`, installed in `config/urls.py`). A staff
 account must itself be admitted.
 
 **Locked out** (lost phone and recovery codes): Django admin → Users → action
@@ -220,9 +220,10 @@ flow requests `openid` (`CONNECT_OAUTH_SCOPES`) and reads the email from `/o/use
 (`oauth.fetch_userinfo`), falling back to Connect's user API. The token-exchange POST
 must carry `response_type=token`: without it Connect's token endpoint tries to sign a
 JWT ID token, has no OIDC signing key for this app, and 500s. The Connect access token
-is kept in the session (`labs_oauth`), never in the database. The post-login default
-target is `FORCE_SCRIPT_NAME + "/"`: on the shared ALB a bare `/` routes to a different
-app.
+is kept in the session (`labs_oauth`), never in the database. The post-login target,
+when `next` is missing or off-host, is `identity.default_next_url()`
+(`FORCE_SCRIPT_NAME + "/"`, shared with Google's callback): on the shared ALB a bare `/`
+routes to a different app.
 
 A partner invited to a Connect org should sign in with "Log in with CommCare HQ" before
 accepting the Connect invite: accepting first gives them a Connect password account,
@@ -250,7 +251,8 @@ filters revoked and expired tokens **in the query**, so every caller gets the ch
 
 Where a token authenticates:
 - Ninja API routes: `apps/api/auth.py::DjangoSessionAuth` (Bearer first, then session;
-  Bearer skips CSRF — stateless).
+  Bearer skips CSRF — stateless). A Bearer it accepts is stamped
+  `request.auth_method = "bearer"` too, even beside a session cookie.
 - Django page routes: `apps/auth/middleware.py::BearerTokenAuthMiddleware` stamps
   `request.user` **and `request.auth_method = "bearer"`** — the fact the second-factor
   rule, the admin and the CLI mint page read. Set it only when a token actually
@@ -258,27 +260,35 @@ Where a token authenticates:
   `OperationalError` there returns a retryable 503 problem, not a 500.
 - WebSockets: `apps/common/channels_auth.py::AceSessionAuthMiddleware` (cookie first,
   then Bearer). Browsers can't set WS headers, so `POST /api/auth/pat-to-session`
-  (`apps/auth/api.py::pat_to_session`) trades a Bearer for a session cookie. Don't
-  rebuild a Bearer-PAT walkthrough against canopy's chat socket: it drives another
-  service's execution and tests the wrong thing.
+  (`apps/auth/api.py::pat_to_session`) trades a Bearer for a session cookie (used by
+  `e2e/smoke`, `scripts/qa/*`, `tools/walkthrough/`). That session is a **token
+  session**, not a sign-in: it drops whatever the cookie held before and is marked
+  `mfa_enforcement.PAT_SESSION_KEY`. Any later real sign-in in that browser
+  un-marks it (`clear_pat_session`, on `user_logged_in`). Don't rebuild a Bearer-PAT
+  walkthrough against canopy's chat socket: it drives another service's execution and
+  tests the wrong thing.
+
+**A token cannot mint a token.** A bearer request and a token session both carry only a
+token's authority (`mfa_enforcement.acts_by_token`): they use the app and the API, but
+`POST /api/tokens` answers 403 problem+json, `/auth/cli/authorize/` answers 403 and the
+admin stays closed. Otherwise one leaked token could make itself permanent. Listing
+and revoking (`GET` / `DELETE /api/tokens`) stay open to a token: neither widens what
+it can do. Tests: `apps/auth/tests/test_token_limits.py`.
 
 Minting:
 - `/ace:ace-web-pat-mint` → `/auth/cli/authorize/` (`cli_authorize_views.cli_authorize`),
   a gh-style loopback flow. It requires a complete **browser** session (refuses a
-  bearer request and an unfinished password session) and only an `http://` loopback
+  token and an unfinished password session) and only an `http://` loopback
   callback on an unprivileged port with no userinfo (`_validate_callback`).
+- The Settings page → `POST /api/tokens` (`apps/service_accounts/api.py`), from a
+  complete browser session; `/api/tokens` also lists and revokes the caller's own
+  tokens.
 - Server-side: `python manage.py mint_personal_token --email … --label … [--rotate]
   [--create-user]` (`apps/auth/management/commands/mint_personal_token.py`); store the
   printed token in the secret manager.
-- `/api/tokens` (`apps/service_accounts/api.py`) lists, creates and revokes the
-  caller's own tokens.
 
-Know the limits of "a token can't mint a token": only `/auth/cli/authorize/` and the
-admin refuse a **bearer request**. `POST /api/tokens` accepts Bearer auth, and
-`pat-to-session` turns a Bearer into a browser session that carries no allauth record —
-so it reads as complete to `mfa_enforcement`, the CLI mint page and (for a staff user)
-the admin. Treat a leaked PAT as able to mint more until it is revoked, and revoke every
-token of that user.
+A token session outlives the token it was traded from: revoking a leaked token does
+not sign out a session made from it. Revoke the token and end that user's sessions.
 
 **Agents (hal@, ada@ on @dimagi-ai.com)** are on an allowlisted domain, so they never
 use a password. Create the user in Django admin with no password, then either sign in

@@ -2209,7 +2209,13 @@ export interface paths {
         /** List my personal tokens */
         readonly get: operations["apps_service_accounts_api_list_tokens"];
         readonly put?: never;
-        /** Create a personal token */
+        /**
+         * Create a personal token
+         * @description Mint a token for the caller. Needs a complete browser sign-in: a bearer token,
+         *     or a session traded for one at pat-to-session, cannot mint another (403) — one
+         *     leaked token must not be able to make itself permanent. Listing and revoking stay
+         *     open to a token: neither widens what it can do.
+         */
         readonly post: operations["apps_service_accounts_api_create_token"];
         readonly delete?: never;
         readonly options?: never;
@@ -2293,6 +2299,12 @@ export interface paths {
          *
          *     The Bearer-token side of ``DjangoSessionAuth`` resolves the user
          *     before this view runs, so any valid PAT-bearer caller succeeds.
+         *
+         *     The session it opens carries the token's authority, not a sign-in's: it
+         *     is marked (``mfa_enforcement.mark_pat_session``), so like a bearer request
+         *     it cannot mint a token, authorize a CLI or open the admin
+         *     (``mfa_enforcement.acts_by_token``). Any session data the caller already
+         *     had is dropped first, so no earlier sign-in record carries over.
          */
         readonly post: operations["apps_auth_api_pat_to_session"];
         readonly delete?: never;

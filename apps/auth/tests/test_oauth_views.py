@@ -96,6 +96,29 @@ def test_callback_creates_dimagi_user_and_logs_in(client):
     assert user.display_name == "Jane Doe"
 
 
+def test_callback_off_host_next_lands_on_ace_root_not_host_root(client, settings):
+    """On the shared labs host a bare `/` is another app: an off-host `next` falls
+    back to ace-web's own root, as Google's callback does."""
+    settings.FORCE_SCRIPT_NAME = "/ace"
+    session = client.session
+    session["oauth_state"] = "s123"
+    session["oauth_code_verifier"] = "v123"
+    session["oauth_next"] = "https://evil.example/steal"
+    session.save()
+
+    with patch("apps.auth.oauth_views.httpx.post") as mock_post, \
+         patch("apps.auth.oauth_views.introspect_token",
+               return_value={"id": 42, "username": "jdoe", "email": ""}), \
+         patch("apps.auth.oauth_views.fetch_userinfo",
+               return_value={"email": "jane@dimagi.com"}):
+        mock_post.return_value.raise_for_status = lambda: None
+        mock_post.return_value.json.return_value = {"access_token": "tok", "expires_in": 3600}
+        resp = client.get("/auth/callback/?state=s123&code=authcode")
+
+    assert resp.status_code == 302
+    assert resp.url == "/ace/"
+
+
 def test_callback_rejects_email_outside_allowlist_when_set(client, settings):
     """When ACE_ALLOWED_EMAIL_DOMAINS is non-empty, emails outside the
     allowlist are rejected at the callback. (When the list is empty —
