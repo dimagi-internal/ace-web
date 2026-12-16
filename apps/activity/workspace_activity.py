@@ -5,7 +5,7 @@ recent run. Used by ace-web's Activity page.
 
 Design principle: observable facts only. We don't claim what's "alive" —
 just report what we observed in Drive + what ace-web Sessions exist.
-See docs/specs/2026-05-16-workspace-activity-view-design.md.
+See docs/architecture/workspace-activity.md.
 """
 from __future__ import annotations
 

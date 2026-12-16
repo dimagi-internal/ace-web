@@ -13,7 +13,7 @@
  * Server responses are `response={200: dict}` (the panel shape is read from
  * Drive YAML), so the generated types carry no body; hand-typed here.
  *
- * Spec: docs/specs/2026-12-08-time-based-simulation-design.md
+ * See docs/architecture/opp-workbench.md § Simulations.
  */
 import { apiClient } from "./apiClient";
 

@@ -6,18 +6,15 @@ upload surface, settings, and a system smoke test. Runs the full
 stack (Django + Channels + React) locally without Docker, Postgres,
 or Redis.
 
-**Chat is no longer tested here.** Interactive chat (multiplayer
-WebSocket collaboration — draft co-editing, presence, live
-streaming) was ace-web's own feature through `apps.sessions`
-(`consumers.py`/`drafts.py`/`presence.py`/`routing.py`) and was
-retired in favor of canopy-hosted chat; `chat-lifecycle.spec.ts`,
-`multiplayer.spec.ts`, and `share-flow.spec.ts` (session sharing,
-also retired) were deleted with it. See the chat-retirement PR's
-description for the full dependency map and what replaces this
-coverage (short version: canopy-web owns the chat backend/E2E now;
-ace-web's own `CanopyChatPanel` has component-level tests instead of
-an E2E one — there's no cross-repo E2E harness that spins up both
-ace-web and canopy-web together).
+**Chat is not tested here.** Interactive chat is canopy-hosted;
+canopy-web owns its backend and E2E coverage, and ace-web's
+`CanopyChatPanel` has component-level tests. There is no cross-repo
+E2E harness that runs ace-web and canopy-web together.
+
+CI (`.github/workflows/e2e.yml`, advisory — not a required check) runs
+only the specs listed in its `SPECS`; the other specs under `tests/`
+do not pass against the current UI. Add a spec to `SPECS` once it is
+green locally (`CI=1 bunx playwright test <spec>`).
 
 ## Prerequisites
 
@@ -67,7 +64,7 @@ The ASGI entry point is `config.asgi_e2e:application`, which:
   left after chat's retirement). In production nginx does the same
   rewrite; in Vite dev the proxy does it. Neither runs during the
   E2E suite, so the wrapper emulates the strip. See
-  `docs/learnings/channels-ws-proxy-path.md`.
+  `docs/deploy.md` § WebSocket proxy path.
 - patches `apps.common.redis_client.get_redis` to return a
   `fakeredis.aioredis.FakeRedis` instance so Redis-backed code
   (`apps.videos.service`)

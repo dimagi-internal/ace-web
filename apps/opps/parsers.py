@@ -13,7 +13,7 @@ the opp root or inside ``runs/<id>/``; sync.py reads either via
 ``_find_state_file``. The parsers went with the original retirement;
 the dataclasses stay because the snapshot envelope shape is unchanged.
 
-Format reference: docs/plans/2026-04-20-drop-multi-run-simplify.md.
+Format reference: docs/architecture/opp-workbench.md § Folder layout.
 """
 
 from __future__ import annotations

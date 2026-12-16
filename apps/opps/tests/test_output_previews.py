@@ -1,6 +1,6 @@
 """apps/opps/output_previews.py — screenshots of a run's outputs.
 
-docs/specs/2026-09-29-output-previews-design.md
+docs/architecture/opp-runs-replay.md § Output previews
 """
 from __future__ import annotations
 

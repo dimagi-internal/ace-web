@@ -127,7 +127,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # channels-redis is the cross-process channel layer for WebSocket broadcasts.
 # Local dev and AWS prod both point at a real Redis; tests override this
 # back to InMemoryChannelLayer in config/settings/test.py for speed and
-# isolation. See docs/learnings/channels-single-instance.md.
+# isolation. Never InMemoryChannelLayer outside tests: it is per-process, so a
+# broadcast from one ECS task never reaches a socket held by another.
 # REDIS_AUTH_TOKEN (a Secrets Manager secret, for the TLS+AUTH ElastiCache: connect-labs
 # infra/redis-tls-migration.md) is spliced into the URL's password, so REDIS_URL itself
 # stays plain environment (rediss://host:6379/2). Unset = the URL as given.
@@ -223,7 +224,7 @@ AUTHENTICATION_BACKENDS = [
     "allauth.account.auth_backends.AuthenticationBackend",
 ]
 
-# --- Passwords (email + password sign-in; docs/specs/2026-10-08-normal-login-design.md) ---
+# --- Passwords (email + password sign-in; docs/architecture/auth.md) ---
 # Argon2 first so every NEW hash is Argon2; PBKDF2 stays listed so a hash made
 # before this change still verifies (and is upgraded to Argon2 on next login).
 PASSWORD_HASHERS = [
@@ -343,8 +344,8 @@ DEFAULT_FROM_EMAIL = env(
 )
 
 # --- Google sign-in (OIDC code + PKCE) ---
-# Both unset = the button is hidden and /auth/google/* 404s. See docs/auth.md
-# for the one console step a human must do.
+# Both unset = the button is hidden and /auth/google/* 404s. See
+# docs/architecture/auth.md § Google sign-in for the one console step a human must do.
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID", default="")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET", default="")
 
@@ -414,8 +415,7 @@ ACE_WEB_BASE_URL = env("ACE_WEB_BASE_URL", default="")
 # --- Phase 3 dev-only test hooks ---
 # Both settings default to False and are only True in development.py.
 # They gate hooks that bypass real authentication and the real Claude CLI
-# subprocess for automated Playwright E2E testing. See
-# docs/learnings/playwright-test-hooks.md for the rationale.
+# subprocess for automated Playwright E2E testing.
 #
 # SECURITY: the test-login view must be impossible to reach in production.
 # We belt-and-suspenders this three ways:
@@ -548,8 +548,7 @@ LOGGING = {
     },
 }
 
-# Simulations: captures live in object storage, rows in Postgres
-# (docs/specs/2026-12-09-simulation-first-class-storage.md). In AWS this is the
+# Simulations: captures live in object storage, rows in Postgres. In AWS this is the
 # labs media bucket — private; labs-jj-ecs-task-role (ace-web's task role too)
 # holds s3:GetObject/PutObject on media/* (connect-labs infra/labs-media.yml).
 # Unset → Django default storage, served through ace-web (dev, tests).

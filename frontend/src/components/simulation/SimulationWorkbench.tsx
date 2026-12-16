@@ -19,7 +19,7 @@ const PLAY_MS = 4000;
  * (`/w/<ws>/opps/<opp>/simulations/<id>`) and the read-only share link
  * (`/sims/<token>`). The page decides what the header links to and adds
  * its own controls (`oppLink`, `headerEnd`).
- * Spec: docs/specs/2026-12-08-time-based-simulation-design.md § Viewing.
+ * See docs/architecture/opp-workbench.md § Simulations.
  *
  * The Phases layout, with frames for phases: the LEFT rail is the frames
  * (simulated time + label, the current one highlighted, its changes as

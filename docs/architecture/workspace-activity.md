@@ -1,87 +1,86 @@
-# Workspace Activity — operator runbook
+# Workspace Activity
 
-Cross-surface "what's running across the workspace right now?" view.
-Rendered identically (data-wise) on both ace-web and Slack — same
-backend primitive, two presentations.
-
-Spec: [`docs/specs/2026-05-16-workspace-activity-view-design.md`](../specs/2026-05-16-workspace-activity-view-design.md)
-
-## What you see
-
-### ace-web
-- Top-nav item **Activity** (first in the workspace nav) →
-  `/w/<slug>/activity`
-- Table view: opp, run-id, state, source, last update
-- Auto-refresh every 30s; manual ↻ refresh
-- Recency-based opacity fade (bright <5m, faded >1h) — never hides
-  rows, never claims liveness
-- Row click → Phase view (`/w/<slug>/opps/<opp>?run_id=<id>`),
-  the canonical opp drill-down
-
-### Slack
-- `/ace activity` — active runs from the last 24h
-- `/ace activity --all` — same, including recently-completed runs
-- Block Kit thread: header + section blocks per row + `Open ↗` accessory
-  + `Track in this channel` action button
-- Always async via `response_url` (Drive read can be 5-15s on cold cache)
-
-## The data primitive
-
-Both surfaces consume `GET /api/w/<slug>/activity/runs`. Implementation:
-- `apps/activity/workspace_activity.py` — aggregator + `ActivityRow`
-- `apps/activity/api.py` — `workspace_activity` Ninja endpoint
-
-Each row is built from:
-- `apps.opps.api.list_opp_cards(workspace)` — one row per opp's current run
-- `apps.activity.workspace_activity.detect_source(...)` — looks for an
-  active `Session` bound to `(opp_slug, opp_run_id)`; returns `"ace-web"`
-  + actor email if found, else `"drive-only"`
+The workspace's "what's running right now?" view: one row per opp's most recent
+run, at `/w/<slug>/activity` (first item in the workspace nav,
+`frontend/src/components/TopNav.tsx`). Start at
+`apps/activity/workspace_activity.py::list_workspace_activity` and
+`frontend/src/pages/WorkspaceActivityPage.tsx`.
 
 ## Design constraint: observable facts only
 
-Plugin runs break all the time, and we can't reliably probe liveness.
-The view enforces this discipline:
+Plugin runs break all the time and liveness cannot be probed reliably from
+outside, so the view never claims a run is alive, stuck or finished. Every
+`ActivityRow` field is something observed in Drive or in ace-web's DB.
 
 | Don't say | Say |
 |---|---|
-| "Running" / "Broken" | "Last update 3m ago" |
-| `is_alive=true` | (don't carry that field at all) |
-| `running` / `paused` status badges | recency-based opacity fade |
-| "Laptop" / "Cloud" hard claim | `ace-web` (Session found) / `Drive only` (no Session) |
-| "✓ complete" inferred from `current_phase=None` | nothing — `current_phase=None` could mean finished, crashed, or between phases. Don't claim. |
+| "Running" / "Broken" / "Stuck" | "last update 3m ago" |
+| `is_alive` / `is_running` fields | (don't carry such a field at all) |
+| status badges | recency-based opacity fade (bright when recent, faded after an hour) — never hides a row |
+| "Laptop" / "Cloud" | `ace-web` (an active Session was found) / `Drive only` (none) |
+| "complete" inferred from no current phase | nothing — `current_phase=None` could mean finished, crashed or between phases |
 
-A `drive-only` row could be a laptop, a stranded session, an
-`ace@dimagi-ai.com` automation run, or two cloud tasks racing. We
-describe what we observed, not what we suspect.
+A `Drive only` row could be a laptop run, a stranded session, an automation
+account or two runners racing; describe what was observed, not what is
+suspected. Some legitimate steps take many minutes, so a stale timestamp is not
+"broken" either. Keep this discipline when adding columns.
+
+## Data
+
+`GET /api/w/<slug>/activity/runs` (`apps/activity/api.py::workspace_activity`)
+→ `{rows, server_now}`. Built from:
+
+- `apps.opps.api.list_opp_cards(workspace)` — one card per opp; opps with no
+  run yet are skipped (they show in the opp list, not here); archived runs are
+  skipped (`apps/opps/archive.py::archived_map`).
+- `lifecycle_status` is `in_progress` when the card has a current phase, else
+  `no-active-phase` — the only two things the list honestly knows without an
+  extra Drive read per opp. In-progress rows always appear; others appear only
+  if touched within `_RECENT_WINDOW` (24h), and not at all when the caller
+  passes `include_completed=false`.
+- `detect_source(...)` — an **active** `Session` bound to
+  `(workspace, opp_slug, opp_run_id)` → `ace-web` + its owner's email;
+  otherwise `drive-only`. Workspace-scoped so tenants sharing an opp slug never
+  leak into each other.
+- `phase_url` deep-links to the Phase view (`/w/<slug>/opps/<opp>?run_id=<id>`),
+  the canonical opp drill-down — row clicks go there, not to the Workbench.
+- `server_now` lets the page compute "N ago" against the server clock, so
+  client clock skew can't distort deltas.
+
+Rows sort by `last_activity_at` (the `run_state.yaml` modifiedTime) desc;
+`limit` defaults to `DEFAULT_LIMIT`, capped at `MAX_LIMIT`.
 
 ## Operational notes
 
-- **Cost per request:** one Drive snapshot read (cached) + one Session
-  lookup per opp. Same shape as `/api/w/<slug>/opps`.
-- **No background workers.** This is read-through, request-time only.
-- **Auto-refresh cadence** in the frontend: 30s. The Slack surface is
-  on-demand (each slash command invocation is a fresh fetch).
-- **`server_now` field** in the API response lets the frontend compute
-  "N ago" deltas without client-clock skew.
+- Request-time only, no background worker. Cost per request: one (cached) opp
+  card read + one Session lookup per opp — the same shape as the opp list.
+- The page re-fetches every 30s (`REFRESH_MS`), has a manual refresh, and ticks
+  a 1s interval so "N ago" labels advance between fetches.
 
 ## Troubleshooting
 
-- **Activity page shows no rows but `/ace list opps` shows opps**:
-  Activity drops opps with `last_run_id=None` (no runs yet). Expected.
-- **Source shows "Drive only" for a run someone clearly started in
-  ace-web**: the chat Session may have been archived (`status !=
-  "active"`). `detect_source` only matches active Sessions.
-- **Slack `/ace activity` times out**: shouldn't happen — we ack via
-  `response_url`. If it does, check that `verbs_activity.run_async` was
-  reached (look for "Loading workspace activity…" in the channel).
-- **"Last update" shows "—"** for a row: the opp's `run_state.yaml` has
-  no `modifiedTime` (very rare). Drive sync issue; investigate at the
-  Drive level.
+- **No rows although the opp list has opps** — those opps have no run yet, or
+  their latest run is archived.
+- **`Drive only` for a run someone started in ace-web** — `detect_source`
+  matches only `status="active"` Sessions; an archived or closed Session no
+  longer counts.
+- **"Last update" shows "—"** — the card had no `last_activity_at`
+  (`run_state.yaml` without a modifiedTime). Investigate at the Drive level.
 
-## Heartbeat — not implemented
+## Not built: heartbeat
 
-The spec flagged a plugin heartbeat (`POST /api/ace/heartbeat?slug=X&run_id=Y`
-every 30s while alive) as a future option. If timestamp-only UX
-proves insufficient — i.e. people consistently can't tell whether a
-"45m ago" row is genuinely stalled vs. mid-LLM-thinking — that's the
-upgrade path. Until then, we ship facts and let the user interpret.
+A plugin heartbeat (the runner pinging ace-web every ~30s while alive) would
+let the view promote "last update Nm ago" to "actively running". It is the
+upgrade path if people consistently cannot tell a stalled row from a
+mid-thinking one; until then the view ships facts and lets the reader
+interpret.
+
+## The timeline feed (same app)
+
+`GET /api/w/<slug>/activity` (`apps/activity/api.py::get_activity_feed`) is a
+different surface: a chat + verdict event stream used by the Timeline view
+(`frontend/src/components/views/TimelineView.tsx`). Chat events are the caller's
+visible Sessions; verdict events come from a lean per-opp Drive scan
+(`apps/opps/sync.py::list_opp_events_lean`) cached for `DRIVE_CACHE_SECONDS`
+(`apps/activity/views.py::_drive_events_cached`). A Drive failure on one opp
+drops that opp's events rather than failing the feed.

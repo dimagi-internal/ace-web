@@ -2,7 +2,7 @@
 
 ``run_state.yaml`` records every phase's typed handoffs under
 ``phases.<phase>.products.*`` (the products contract,
-docs/specs/2026-05-11-products-block-contract.md): the PDD, the Learn and
+docs/architecture/opp-runs-replay.md § What the run built): the PDD, the Learn and
 Deliver apps, the Connect program and opportunity, the OCS chatbot, the
 training pack, the demo dashboards. This module flattens those blocks into a
 catalogue the Phases screen can show — a strip of "what this run built", a
@@ -294,7 +294,8 @@ def _kind(last: str, parent_name: str, node: dict) -> str:
         return "deck"
     if node.get("file_id") or host == "drive.google.com":
         # Everything ACE writes to Drive lands as a Google Doc unless its URL
-        # says otherwise (docs/learnings/drive-prose-export.md).
+        # says otherwise (docs/architecture/opp-workbench.md § Everything ACE
+        # writes is a Google Doc).
         return "document"
     return "link"
 

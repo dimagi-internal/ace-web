@@ -238,7 +238,7 @@ def test_progress_fraction_tracks_copied_over_total(monkeypatch):
 
 class _WS:
     """``_fork_progress_key`` only reads ``workspace.pk`` (a slug, not an
-    int — see docs/learnings/opp-cache-architecture.md)."""
+    int — see docs/architecture/opp-workbench.md § Caching)."""
 
     pk = "dimagi-team"
 

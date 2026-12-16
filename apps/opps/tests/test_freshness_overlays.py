@@ -221,8 +221,8 @@ def test_card_overlays_registry_is_empty():
         "CARD_OVERLAYS must stay empty — N-fanout on the Opps list view "
         "regresses page load to 8-12s+ (see #510). If you have a real "
         "card-level staleness bug, document the trade in the module "
-        "docstring AND the drive-changes-api-parent-folder-blind-spot "
-        "learning before registering an overlay here."
+        "docstring AND docs/architecture/opp-workbench.md before "
+        "registering an overlay here."
     )
 
 

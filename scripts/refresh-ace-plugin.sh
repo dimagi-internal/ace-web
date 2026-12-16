@@ -3,12 +3,11 @@
 # container start.
 #
 # Why this exists: the plugin is baked into the image at build time
-# (Dockerfile clones dimagi-internal/ace at the SHA resolved by build-backend.yml).
+# (Dockerfile clones dimagi-internal/ace at the ACE_REF the build resolves).
 # But dimagi-internal/ace bumps several times a day, while ace-web only rebuilds
-# its image on its OWN merges to main. So the deployed plugin lags the
-# plugin repo — the "v0.13.494 deployed / v0.13.502 available" drift the
-# System Overview tab surfaces. A plain `deploy-ace-web-labs.yml` run only
-# re-rolls the existing image, so it never moved the plugin forward.
+# its image on its OWN merges and deploys. Without this the running plugin lags
+# the plugin repo — the "deployed / available" drift the System Overview tab
+# surfaces.
 #
 # This script makes every task self-update on boot: it shallow-clones the
 # current `main`, and if its VERSION differs from the baked one, swaps the

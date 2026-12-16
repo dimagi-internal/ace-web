@@ -8,7 +8,7 @@
  * would silently drop fields from), so the generated types carry no body and
  * we hand-type it here.
  *
- * Spec: docs/specs/2026-09-17-ace-demo-player-design.md
+ * See docs/architecture/opp-runs-replay.md § Run replay.
  */
 import { apiClient } from "./apiClient";
 import type { ProductPreview, RunProduct } from "./types.ws";

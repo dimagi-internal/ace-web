@@ -90,8 +90,8 @@ def oauth_callback(request: HttpRequest) -> HttpResponse:
     Handle OAuth callback from Connect production.
 
     Validates state, exchanges code for token, introspects token + fetches
-    userinfo, enforces @dimagi.com domain, creates/updates the User row,
-    and logs the user in via Django's standard auth.
+    userinfo, then hands the email to `identity.sign_in` (admission gate,
+    linking, session) like every other sign-in method.
     """
     # Verify state to prevent CSRF
     state = request.GET.get("state")

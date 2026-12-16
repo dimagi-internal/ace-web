@@ -48,8 +48,8 @@ class WorkspaceActivityRowOut(StrictModel):
 
     All fields are observable facts (Drive content, ORM rows, derived
     URLs). NO inferred liveness claims — the caller renders timestamps
-    and lets the user decide what's actually alive. See the design doc
-    `docs/specs/2026-05-16-workspace-activity-view-design.md`.
+    and lets the user decide what's actually alive. See
+    `docs/architecture/workspace-activity.md`.
     """
 
     opp_slug: str

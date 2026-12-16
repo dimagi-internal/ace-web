@@ -8,23 +8,20 @@ Lives at `scripts/qa/labs_probe.py`. Re-run after every deploy.
 
 ## Why scripted, not LLM-driven
 
-Two viable designs were considered:
-
-| Approach | Pros | Cons |
-|---|---|---|
-| **Scripted Playwright** (chosen) | Deterministic, cheap, fast (~1 min for 30+ steps), CI-runnable, diffable JSON output | Misses pure-aesthetic regressions ("colour is off") |
-| **LLM-driven walk** | Catches semantic issues ("this label is misleading") | Slow, costs $ per run, non-deterministic, hard to track regressions over time |
-
-Verdict: scripted for the load-bearing claims (page loaded, no console
-errors, no error-UI overlays, no 4xx/5xx), with explicit screenshots so a
-human or LLM can dive into specifics on demand. The probe is the
-*forgetting-to-eyeball* fix, not the eyeball replacement.
+The probe is deterministic Playwright: cheap, fast, diffable JSON output.
+It checks the load-bearing claims (page loaded, no console errors, no
+error-UI overlays, no 4xx/5xx) and takes a screenshot of every step so a
+human or LLM can look closer on demand. It misses purely aesthetic or
+semantic regressions — it is the *forgetting-to-eyeball* fix, not the
+eyeball replacement.
 
 ## What it probes
 
-- **Core surfaces** — home, welcome, workspace home, opps/sessions/workspace-settings/settings/system/auth-cli/videos/video-templates.
-- **Each opp** — workbench page, plus every view-mode tab (`phase`,
-  `workbench`, `heatmap`, `diff`).
+- **Core surfaces** — `CORE_SURFACES` in `scripts/qa/labs_probe.py`: home,
+  welcome, workspace home, opps, sessions, workspace settings, settings, the
+  System Overview tabs, videos, media library (video + audio), video
+  templates.
+- **Each opp** — the opp page in each view mode in `OPP_VIEW_MODES`.
 - **Runs** — picks the most-active opp and drills into 3 specific runs.
 - **Step deep-link** — opens `/w/<ws>/opps/<slug>/runs/<runId>/steps/<skill>` for one real step.
 - **Opp compare** — opens `/w/<ws>/opps/compare/<a>/<b>` between the first two opps.
@@ -121,25 +118,8 @@ Most regressions land here as one of three patterns:
 1. **Schema/shape mismatch.** Frontend reads `opp.display_name` but
    backend sends `opp.title`. Shows up as a JS error like
    `Cannot read properties of undefined`. Fix: align the backend dict.
-2. **Missing endpoint.** A frontend call hits a 404 because the v2
-   migration dropped a path. Shows up as `404 GET /api/...` in the row.
+2. **Missing endpoint.** A frontend call hits a 404 because the backend
+   no longer serves that path. Shows up as `404 GET /api/...` in the row.
 3. **Auth/CSRF cookie misconfig.** Every page redirects to `/auth/login`.
    Shows up as either all-broken or a single 401 from `GET /api/auth/me`.
 
-## Known clutter / unused surfaces
-
-The probe doesn't enforce opinions, but the things below regularly come
-back ok-but-empty and may be candidates for removal:
-
-- `?view=heatmap` and `?view=diff` on the opp workbench — rarely
-  populated, no obvious user trigger.
-- `?view=story` (Storyboard) — present in the tab strip but I'm not
-  sure anyone clicks it.
-- The two opps with empty Drive folders (`Malaria ITN FGD`,
-  `cosmetics-fgd-pilot`) — show up in the list but 404 on click.
-  Either filter them server-side or delete the folders.
-- `/health` is a public route that exposes infra status — fine for
-  ops, but probably shouldn't be reachable via the in-app nav.
-
-These are observations, not action items. Tally them across a few runs
-before pruning.

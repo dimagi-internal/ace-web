@@ -1,7 +1,7 @@
-"""Durable save of buffered decision edits to Drive (issue #673, PR 2).
+"""Durable save of buffered decision edits to Drive.
 
-Implements the write + read halves of
-``docs/specs/2026-07-24-decision-review-save-design.md``:
+Implements the write + read halves of the decision-overrides store
+(docs/architecture/opp-workbench.md § Editing decisions in the Workbench):
 
 * ``save_decision_overrides`` reads the Redis shared buffer
   (``apps/opps/decisions_buffer``) as the authoritative edit set, joins
@@ -13,8 +13,7 @@ Implements the write + read halves of
   ``inputs/`` and not the run folder: a fresh ``/ace:run`` reads the
   opp-level ``inputs/`` evidence pack and never reads a prior run's
   ``decisions.yaml``, so overrides parked in a run folder would be
-  invisible to the next run. See the spec's "Why inputs/, not the run
-  folder".
+  invisible to the next run.
 
 * ``fetch_saved_overrides`` is the read side — it locates the file under
   ``inputs/`` and returns ``{row_id: {...}}`` for snapshot injection.
@@ -25,28 +24,20 @@ The plugin consumes the file at the decisions write boundary
 (`lib/decision-overrides.ts` → `decisions_append_rows`, ace#933), so a
 saved override binds to whatever runs next for the opp.
 
-## Two surfaces, one store (2026-08-14)
+## Two surfaces, one store
 
-This module is now the store for BOTH editing surfaces:
+This module is the store for BOTH editing surfaces:
 
-* the **Workbench** (authenticated member, multi-player Redis staging
-  buffer, explicit "Save to Drive"), and
-* the **public run summary** (`?tab=decisions`), where anyone with the
-  link can change a value in place — no proposal state, no promotion
-  step, no member-only privilege.
+* the **Workbench** (multi-player Redis staging buffer, explicit
+  "Save to Drive"), and
+* the **public run summary** (`?tab=decisions`), where a signed-in
+  workspace member with ``decisions.write`` changes a value in place —
+  no proposal state, no promotion step (``apps.opps.api._member_reviewer``
+  gates it; see docs/architecture/public-summary.md § Writes).
 
-That is a deliberate reversal of the earlier "an anonymous self-asserted
-name must not silently rewrite the next run's inputs" rule (Jonathan,
-2026-08-14). The bar to start engaging with ACE has to be very low
-because it is speculative AI work: an account requirement is a barrier, a
-name field is not. And the PDD — the document these decisions summarize
-— is *already* world-editable via anyone-with-link and already seeds the
-next run, so gating the decisions UI more tightly than the design
-document itself was backwards.
-
-**Safety here is visibility and reversibility, not permission** — exactly
-as it is in a Google Doc. That is what the two additions to the row shape
-buy, and why they are not optional polish:
+**Beyond the write gate, safety is visibility and reversibility** — as it
+is in a Google Doc. That is what the two additions to the row shape buy,
+and why they are not optional polish:
 
 * ``decided_by_name`` + ``decided_by_verified`` — every row says who last
   changed it and whether that identity was authenticated or self-reported.

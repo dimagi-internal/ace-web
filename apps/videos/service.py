@@ -4,16 +4,12 @@
 its Drive root under ``videos/<program-slug>/runs/<run-id>/spec.yaml``.
 The local FS at ``ACE_VIDEOS_ROOT/programs/...`` is render scratch:
 ``trigger_rerender`` stages the latest spec from Drive to local just
-before kicking off the Node toolchain. Renders themselves write to
-local (output.mp4, explorer/) and stay local for now — uploading the
-rendered artifacts back to Drive is a follow-up.
-
-Apart from spec.yaml, three things still live on local disk only and
-will move to Drive in subsequent passes:
-- the rendered output.mp4 (per run)
-- the built explorer/ tree (per run)
-- the per-program feedback.md log
-- the ElevenLabs voiceover cache (assets/audio/) + music bed
+before kicking off the Node toolchain. Renders write output.mp4,
+explorer/ and feedback.md locally; on success the chain runs
+``videos_publish_artifacts`` (``publish_render_artifacts``) to push them to
+the run's Drive folder and publish newly synthesized audio to the workspace
+audio library. Other hosts lazy-pull them (see ``api.serve_media``).
+See docs/architecture/videos.md.
 
 YAML I/O uses ruamel.yaml so we round-trip with comments preserved.
 """

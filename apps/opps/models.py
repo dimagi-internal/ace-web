@@ -5,7 +5,7 @@ Intentionally lightweight. Drive remains the source of truth for opp
 Postgres row is just the workspace wrapper — pins the display name, the
 currently-attached working chat session, and created-by metadata.
 
-See: docs/specs/2026-04-15-web-native-opp-lifecycle-design.md § 4.2.
+See: docs/architecture/opp-workbench.md § Drive is the source of truth.
 """
 from django.conf import settings
 from django.db import models
@@ -113,7 +113,7 @@ class Simulation(models.Model):
     produces, minus the per-step rows (``SimulationStep``), with every capture
     reference written as an ``asset:<key>`` token that the read path turns into
     a URL. Drive stays the authoring export ACE writes; ``POST .../sync``
-    copies it here. Spec: docs/specs/2026-12-09-simulation-first-class-storage.md
+    copies it here. See docs/architecture/opp-workbench.md § Simulations.
     """
 
     workspace = models.ForeignKey(

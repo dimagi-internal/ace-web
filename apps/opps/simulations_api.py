@@ -12,11 +12,10 @@
     GET /opps/public/simulations/{token}                        the shared simulation (no auth)
     GET /opps/public/simulations/{token}/assets/{name}          one of ITS captures (no auth)
 
-A synced simulation (docs/specs/2026-12-09-simulation-first-class-storage.md)
-is read from Postgres, its captures from object storage; one never synced still
-reads from Drive.
+A synced simulation is read from Postgres, its captures from object storage;
+one never synced still reads from Drive.
 
-Spec: docs/specs/2026-12-08-time-based-simulation-design.md. Members only
+See docs/architecture/opp-workbench.md § Simulations. Members only
 (``resolve_workspace_for_member``), like every other opp read. Tagged
 ``opps`` so the schemathesis run skips it with the rest of the Drive reads.
 """
@@ -158,8 +157,8 @@ def get_simulation(
     """A simulation with every frame's panels and the event log.
 
     ``response={200: dict}``: the panel shape is read from Drive YAML and
-    a thin schema would silently drop fields (CLAUDE.md § Rich response
-    shapes over strict Pydantic outputs)."""
+    a thin schema would silently drop fields (docs/architecture/opp-workbench.md,
+    "Rich response shapes over strict Pydantic outputs")."""
     from apps.workspaces.permissions import CONTENT_WRITE, can
 
     workspace = resolve_workspace_for_member(request, workspace_slug)

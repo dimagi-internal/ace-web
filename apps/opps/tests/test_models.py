@@ -31,7 +31,7 @@ def test_slug_uniqueness(user, db):
 
 def test_opp_workspace_tags_default_empty_and_settable(user, db):
     """Tags are a free-form list for grouping related opps (e.g. iterations
-    of the same idea). See docs/plans/2026-04-20-drop-multi-run-simplify.md."""
+    of the same idea); DB-only, never stored in Drive."""
     w = OppWorkspace.objects.create(
         slug="tagged-opp", display_name="Tagged Opp", created_by=user,
     )

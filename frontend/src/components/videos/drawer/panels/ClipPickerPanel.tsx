@@ -411,8 +411,8 @@ export function ClipPickerPanel({ clipKind, index, onCommit, onCancel }: Props) 
               </button>
               {/* Drive link as a sibling of the swap-<button> rather than
                   nested inside it: <a> inside <button> is invalid HTML and
-                  routes clicks ambiguously (see
-                  card-click-and-grid-stretch learning). Positioned over
+                  routes clicks ambiguously (see docs/architecture/
+                  frontend.md § UI traps). Positioned over
                   the top-left corner of the thumbnail (top-right is taken
                   by the Current / In manifest / Library badges).
                   stopPropagation keeps a click on the link from also

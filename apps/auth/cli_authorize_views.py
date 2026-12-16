@@ -17,9 +17,7 @@ This view:
   - POST mints a PersonalToken bound to request.user, then 302 redirects
     to <cb>?token=<raw>&state=<state>. The local listener captures it.
 
-Replaces the deprecated shared-secret /auth/e2e-login/ flow (removed
-in the cleanup that landed this comment update — see CLAUDE.md
-"Automation auth on labs — Bearer PAT").
+See docs/architecture/auth.md § Bearer tokens.
 """
 from __future__ import annotations
 

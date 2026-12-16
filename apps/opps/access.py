@@ -26,9 +26,8 @@ def overlay_workspace_display_name(manifest, slug: str, workspace=None) -> None:
     """Layer OppWorkspace DB metadata (display_name + tags) onto the
     Drive-derived manifest in place.
 
-    Since 2026-04-20, display_name lives only on the OppWorkspace DB row —
-    no longer in a Drive state.yaml (that ownership moved to the ACE plugin
-    per docs/plans/2026-04-20-drop-multi-run-simplify.md). Tags are also
+    display_name lives only on the OppWorkspace DB row, never in Drive
+    state (the ACE plugin owns the Drive files). Tags are also
     DB-only (free-form grouping across sibling opps). Views that render
     opp metadata layer both over the Drive snapshot at the boundary so the
     sync module stays pure.

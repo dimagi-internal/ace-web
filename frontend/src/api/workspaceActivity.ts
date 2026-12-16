@@ -6,7 +6,7 @@
  *
  * Design principle: observable facts only. We render timestamps and
  * source labels straight from the server; never claim what's "alive".
- * See docs/specs/2026-05-16-workspace-activity-view-design.md.
+ * See docs/architecture/workspace-activity.md.
  */
 import { apiClient } from "./apiClient";
 

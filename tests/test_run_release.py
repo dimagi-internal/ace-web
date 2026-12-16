@@ -1,7 +1,6 @@
 """release, the ace-web half: record that a run was released to reviewers,
-and optionally forward the source run's public summary link to it.
-
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § E2 (step 3).
+and optionally forward the source run's public summary link to it
+(``apps/opps/clone_api.py::release_run_endpoint``).
 """
 import pytest
 from django.test import Client

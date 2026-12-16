@@ -10,8 +10,7 @@ presentation surface. A bespoke replay would be a second rendering of phases,
 skills and verdicts that drifts from the one people actually use, and showing
 the real tool is more convincing than showing a picture of it.
 
-Design: docs/specs/2026-09-17-ace-demo-player-design.md (built as
-Workbench replay rather than a standalone player — see that spec's addendum)
+See docs/architecture/opp-runs-replay.md § Run replay.
 
 Two rules govern everything here:
 

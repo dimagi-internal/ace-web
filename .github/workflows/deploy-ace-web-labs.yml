@@ -1,8 +1,9 @@
 name: Deploy to Labs (AWS)
 
-# Build images inline and deploy. Any branch works — no dependency on the
-# auto-build workflows. Docker registry caching makes code-only rebuilds
-# fast (~1-2 min). Hard cutover for speed (~10s downtime, fine for labs).
+# Build images inline and deploy from main (the guard job refuses any other
+# ref) — no dependency on the auto-build workflows. Docker registry caching
+# makes code-only rebuilds fast. CloudFormation does a rolling replace with a
+# deployment circuit breaker. Runbook: docs/deploy.md.
 
 on:
   workflow_dispatch:
@@ -284,8 +285,8 @@ jobs:
     environment: labs
     steps:
       - name: Auto-resume runs killed by this deploy (self-heal)
-        # The hard cutover above drains the tasks driving live ACE opp runs,
-        # leaving their assistant turns stuck mid-stream. Now that the new
+        # A rollout can leave ACE opp runs' assistant turns stuck
+        # mid-stream (stale driver_heartbeat). Now that the new
         # tasks are healthy, POST to the live service to relaunch every
         # interrupted run from run_state.yaml (detected via the stale
         # driver_heartbeat beacon). It hits the LIVE service over HTTP, which

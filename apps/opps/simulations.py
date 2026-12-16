@@ -1,6 +1,6 @@
 """Time-based simulations: a programme shown as it looks at points in time.
 
-Spec: docs/specs/2026-12-08-time-based-simulation-design.md
+See docs/architecture/opp-workbench.md § Simulations.
 
 A simulation lives in Drive (the source of truth) beside the opp it plays
 forward::

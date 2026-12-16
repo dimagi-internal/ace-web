@@ -10,7 +10,7 @@ Two jobs:
    In production, nginx strips the ``/ace/`` prefix from WebSocket
    handshakes before proxying to the Django container (see
    ``frontend/nginx.prod.conf``) — a detail documented in
-   ``docs/learnings/channels-ws-proxy-path.md``. Vite does the same in
+   ``docs/architecture/realtime.md``. Vite does the same in
    local dev. Neither nginx nor Vite runs during the E2E suite, so we
    emulate the prefix strip here with a small wrapper that only
    touches ``scope["path"]`` on websocket scopes. (Originally added for
@@ -70,8 +70,7 @@ async def application(scope, receive, send):
     HTTP requests pass through unchanged — ``FORCE_SCRIPT_NAME`` already
     handles HTTP routing. Only WebSocket scopes need prefix stripping
     because Channels' URL router operates on the raw ``scope["path"]``
-    and ignores ``FORCE_SCRIPT_NAME`` (see the channels-ws-proxy-path
-    learning).
+    and ignores ``FORCE_SCRIPT_NAME`` (see docs/architecture/realtime.md).
     """
     if scope["type"] == "websocket":
         path = scope.get("path", "")

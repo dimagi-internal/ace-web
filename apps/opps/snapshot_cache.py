@@ -82,7 +82,7 @@ _set = set  # preserve builtin before our module-level `set` shadows it
 #        a warm v10 entry would serve a run with no products forever.
 #        Shipped 2026-09-26.
 #   v12 — RunDetail gained ``output_previews`` (screenshots of a run's
-#        outputs, docs/specs/2026-09-29-output-previews-design.md). A warm
+#        outputs, docs/architecture/opp-runs-replay.md). A warm
 #        v11 entry would serve every app with no pictures until its Drive
 #        files next changed.
 #   v13 — no shape change: the changes feed that invalidates these entries

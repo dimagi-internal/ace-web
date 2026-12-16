@@ -4,7 +4,7 @@ A Workspace owns a Google Drive folder (the `ace-drive` SA must be shared
 on it as Editor) and a list of members with roles. All ACE opps live
 under exactly one workspace.
 
-See: docs/specs/2026-04-27-multi-tenant-workspaces-design.md
+See: docs/architecture/workspaces.md
 """
 import secrets
 
@@ -28,9 +28,6 @@ class Workspace(models.Model):
         related_name="workspaces_created",
     )
     settings = models.JSONField(default=dict, blank=True)
-    # Email domains (lowercased, no leading "@") whose users are auto-added as
-    # Editor on first login. Stored as JSON list for portability across the
-    # Postgres prod DB and the in-memory SQLite test DB.
     # Tenancy a new opp in this workspace starts with (copied at creation;
     # the opp's own `OppWorkspace.tenancy` is the truth after that). Shape:
     # apps.opps.tenancy.Tenancy.
@@ -195,7 +192,7 @@ class RunClone(models.Model):
     The record lives here rather than in the source run's Drive files, so a
     clone leaves the source run untouched. `release` later reads it to decide
     whether the source's public summary link should forward to the clone.
-    Spec: docs/specs/2026-09-28-clone-and-release-design.md § C.
+    See docs/architecture/opp-workbench.md.
     """
 
     STATUS_CHOICES = [("copying", "Copying"), ("done", "Done"), ("error", "Error")]
@@ -245,7 +242,7 @@ class RunRelease(models.Model):
     proceeds: reviewers are added as they are invited, and `forwards_from`
     names the clone whose SOURCE run's public summary link now 308-redirects
     here — so a link already sent to reviewers lands on their copy.
-    Spec: docs/specs/2026-09-28-clone-and-release-design.md § E2.
+    See docs/architecture/opp-workbench.md.
     """
 
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="releases")

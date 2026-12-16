@@ -8,9 +8,6 @@ Repeatable end-to-end tours of the ACE → Drive → ace-web flow against prod
 | `turmeric-step1-web` | 4 | `/ace:run <slug> --dry-run --idea <pdd-file> --ace-web-url <url>` (~2 min, ~$1) | Smoke-test the ace-web tier after a deploy |
 | `turmeric-end-to-end` | 5 | Same recipe without `--dry-run` (20–60 min, significant tokens) | Tour a real populated lifecycle for demos or post-run review |
 
-Spec: `docs/specs/2026-04-17-turmeric-smoke-walkthrough-design.md`.
-Plan: `docs/plans/2026-04-17-turmeric-smoke-walkthrough.md`.
-
 ## `turmeric-step1-web` — web-tier smoke test
 
 Four scenes, web-tier only. The setup path runs `/ace:run --dry-run`, which
@@ -23,10 +20,9 @@ plumbing that are actually load-bearing for a smoke test:
 3. **Drive artifact round-trips** — `idea-to-pdd` detail pane fetches `pdd.md` from Drive via the ace-web API and renders it verbatim
 4. **Opps → chat bridge** — "Discuss in chat" seeds a new `/chat/<slug>` session with the step context
 
-Earlier revisions had 8 scenes (per-phase clicks on `pdd-to-learn-app`,
-`ocs-agent-setup`, `cycle-grade`, and a duplicate `pdd.md` re-click). Those
-were dropped because they captured identical pending-state screenshots that
-Scene 2 already covers via the sidebar — no new plumbing was under test.
+Per-phase clicks on other pending skills are deliberately left out: they
+capture the same pending-state screenshot Scene 2 already covers via the
+sidebar, with no new plumbing under test.
 
 ## `turmeric-end-to-end` — populated-lifecycle tour
 
@@ -51,7 +47,7 @@ auto --idea <pdd-file> --ace-web-url <url>` → stop at Phase 4 (interrupt
 or cap scope to avoid Phase 5's real emails) → `/walkthrough
 turmeric-end-to-end`.
 
-Cleanup is manual for now. After a run, delete the
+Cleanup is manual. After a run, delete the
 `turmeric-smoketest-<stamp>` opp from ace-web's `/opps` UI (trash icon on
 row hover). This also trashes the Drive folder. Opps accumulate otherwise
 — each run generates a new timestamped slug.
@@ -91,7 +87,7 @@ until you delete them manually.
 mkdir -p /tmp/turmeric-smoketest
 python tools/walkthrough/turmeric_pdd_finder.py > /tmp/turmeric-smoketest/pdd.txt
 
-# 2. Run /ace:run with the new scripted flags (ACE plugin >= 0.5.0).
+# 2. Run /ace:run with the scripted flags.
 #    --idea seeds idea.md from the PDD file, skipping AskUserQuestion.
 #    --ace-web-url uploads the transcript to /api/ingest/upload after
 #    the run via the upload-transcript skill (Bearer PAT auth).
@@ -111,8 +107,7 @@ echo "$SLUG" > /tmp/turmeric-smoketest/slug.txt
 /walkthrough turmeric-step1-web
 ```
 
-What `/ace:run` now handles natively (replacing the deleted
-`turmeric_cli_setup.sh`):
+What `/ace:run` handles natively:
 1. Creates the `ACE/<slug>/` Drive folder (flat layout; ACE plugin
    owns state.yaml).
 2. Seeds `idea.md` from `--idea /path/to/file` — no interactive prompt.

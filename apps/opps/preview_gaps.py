@@ -1,6 +1,6 @@
 """Which of a run's outputs the page can't show — the capture skill's work list.
 
-The rule (docs/specs/2026-09-29-output-previews-design.md, addendum): every
+The rule (docs/architecture/opp-runs-replay.md § Output previews): every
 output ace-web lists is either a file the in-page viewer draws, or has one or
 more screenshots. An output that is neither is a GAP. The ACE plugin's
 ``output-preview-capture`` skill asks this for a run and photographs what is

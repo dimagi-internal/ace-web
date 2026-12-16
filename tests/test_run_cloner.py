@@ -1,7 +1,6 @@
 """clone-to-new-workspace, the ace-web half: copy one run whole into another
-workspace's Drive root, and record it.
-
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § C.
+workspace's Drive root, and record it (``apps/opps/run_cloner.py``,
+``apps/opps/clone_api.py``).
 """
 import datetime as dt
 
