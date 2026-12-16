@@ -11,11 +11,10 @@ name: E2E
 # playwright test <spec>`).
 
 #
-# REQUIRED CHECK: the job name `playwright e2e` is a required status check
-# in the `main protection` ruleset. So the pull_request trigger has NO path
-# filter: a required check that never reports blocks the PR forever. Keep
-# the job name stable, and keep only green specs in SPECS (a flaky spec here
-# blocks every merge).
+# ADVISORY, not required (owner decision 2026-12-16: too slow to gate every
+# merge). A failure here does not block a PR, so read it. The pull_request
+# trigger keeps no path filter so the check reports on every PR. Keep only
+# green specs in SPECS.
 
 on:
   pull_request:
