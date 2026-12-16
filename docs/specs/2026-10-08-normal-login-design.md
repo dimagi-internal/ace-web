@@ -41,7 +41,8 @@ Three ways in, one gate behind them.
   PyJWT already in the tree. authlib was not adopted: one more dependency for
   ~100 lines, and ace-web already hand-rolls Connect; django-allauth stays out
   (CLAUDE.md). Checked: `state`, PKCE S256, RS256 signature against Google's
-  JWKS, `iss`, `aud`, `exp`, `nonce`, and `email_verified` (required).
+  JWKS, `iss`, `aud`, `exp`, `nonce`, and `email_verified` (required); for an
+  allowlisted address, `hd` (§ Allowlisted domains).
 * **CommCare:** the existing Connect flow, unchanged except that its tail now
   calls `identity.sign_in`.
 
@@ -56,6 +57,44 @@ that page; signed-in visitors get the SPA accept page as before.
 an account that already exists** — otherwise whoever holds the link could take
 over a user who came in through Connect or Google. Existing users sign in the
 way they did before, then add a password at `/auth/password/`.
+
+### Allowlisted domains: Google, never a password (2026-12)
+
+Jonathan: ace-web should follow canopy-web's practice. An address on an
+`ACE_ALLOWED_EMAIL_DOMAINS` domain (@dimagi.com, @dimagi-ai.com,
+@dimagi-associate.com on labs) is the organisation's own, and the organisation
+vouches for it through its Google Workspace. A password account at such an address
+would be a door around that check, so `login_gate.must_sign_in_with_google`:
+
+* **Invite:** the invite page offers Google and Connect only (no "Create a password
+  account", no "Sign in with email"); `/auth/invite/<token>/password/` sends them
+  back there and allauth's signup stays closed. canopy-web: `password_auth.refusal_for`
+  → `USE_GOOGLE`.
+* **Account settings:** "set a password" (`/auth/password/set/`, `/auth/password/`)
+  answers 403 with the same explanation; the account page shows the password as
+  "not used". (canopy-web still lets an allowlisted user add one; ace-web goes
+  further, by request.)
+* **An existing password** (set before this rule, e.g. an admin-created account) is
+  KEPT — nothing is deleted — but no longer signs in: `allauth_adapter.pre_login`
+  refuses it with a page offering Google and Connect; a password session opened
+  before the rule is signed out once (`mfa_enforcement.is_refused_password_session`,
+  also refused by the socket, admin and CLI authorize); no reset mail is sent.
+* **Only while Google sign-in is configured.** Without a Google door, refusing the
+  password would lock the person out, so the rule does not apply. With no allowlist
+  at all (dev), nothing applies.
+* **Bearer tokens are untouched** — agents (hal@, ada@ at dimagi-ai.com) call ace-web
+  with `PersonalToken`s. A NEW token comes from `/ace:ace-web-pat-mint` after
+  signing in with the agent's Google Workspace account, or server-side from
+  `manage.py mint_personal_token`.
+
+**Google `hd`.** A verified address at an allowlisted domain is not proof that the
+domain issued the Google account: anyone who can receive mail there can register a
+CONSUMER Google account for it. Only a Workspace account carries `hd` (its hosted
+domain), and only the domain's admin can make one. So a Google sign-in (or link) for
+an allowlisted address must carry an `hd` naming an allowlisted domain
+(`login_gate.google_account_vouches_for`, checked in `google_views.google_callback`
+on every sign-in, before any row is made). Invited/member outsiders need no `hd`.
+canopy-web: `CustomSocialAccountAdapter._managed_by_allowed_domain`.
 
 ### Linking
 

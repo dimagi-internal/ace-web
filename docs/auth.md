@@ -7,7 +7,7 @@ Password + second factor: django-allauth, the same design as canopy-web — see
 
 | Method | Works out of the box? | Needs |
 |---|---|---|
-| Email + password + second factor | Yes | Users get a password from an invite or from Django admin; outbound mail (reset link, mailbox code) |
+| Email + password + second factor | Yes — for addresses OUTSIDE the allowlisted domains | Users get a password from an invite or from Django admin; outbound mail (reset link, mailbox code) |
 | Sign in with Connect | Yes (unchanged) | existing `CONNECT_OAUTH_*` secrets |
 | Sign in with Google | Yes on labs — reuses canopy-web's Google OAuth client | The redirect URI below registered on that client |
 | Password reset by email | Yes, always on (allauth) | Outbound mail — on labs, the SES mail below |
@@ -23,6 +23,7 @@ its code and its test in `apps/auth/tests/test_password_login.py`:
 * **Every password sign-in passes the same admission gate** as Google and
   Connect (`allauth_adapter.AceAccountAdapter.pre_login` → `identity.admit`);
   an inactive account is refused.
+* **Allowlisted domains don't use passwords** — see "Allowlisted domains" below.
 * **A password is never enough.** After the password, a person with an
   authenticator app or security key is asked for it; a person with none is
   signed in but can reach only `/auth/2fa/` (enrol), re-authentication and
@@ -52,6 +53,29 @@ its code and its test in `apps/auth/tests/test_password_login.py`:
   the ALB (`rate_limit.client_ip`) and on the email; wrong second-factor codes
   spend the same per-user limit.
 
+## Allowlisted domains: Google, never a password
+
+An address on an `ACE_ALLOWED_EMAIL_DOMAINS` domain (on labs: @dimagi.com,
+@dimagi-ai.com, @dimagi-associate.com) signs in with its organisation's Google
+Workspace account, or with Connect — the same rule as canopy-web. A password
+account there would be a way around the Workspace check. Tests:
+`apps/auth/tests/test_allowlisted_domains.py`.
+
+* **Invite:** the invite page offers Google and Connect only; the
+  password-account link is refused (`login_gate.must_sign_in_with_google`).
+* **Account settings:** "Set a password" is refused with the same explanation.
+* **A password set earlier is kept, not deleted, but no longer signs in.**
+  The sign-in form answers with a page offering Google and Connect; any password
+  session opened before this rule is signed out on its next request; no reset mail
+  is sent. Should the rule ever be lifted, those passwords work again as they were.
+* **Only while Google sign-in is configured** (`GOOGLE_OAUTH_CLIENT_ID/SECRET`):
+  without a Google door there is nowhere to send them, so passwords keep working.
+  With an empty allowlist (dev) none of this applies.
+* **Google must be Workspace-issued.** A Google sign-in or link for an allowlisted
+  address needs the ID token's `hd` (hosted domain) claim to name an allowlisted
+  domain; a consumer Google account registered on the address is refused, with no
+  user row created. Invited partners on other domains need no `hd`.
+
 ### Locked out (lost phone and recovery codes)
 
 Django admin → Users → select the person → action **"Reset two-step sign-in
@@ -62,10 +86,11 @@ next password sign-in enrols from scratch. Every reset is an `MfaEvent` row
 
 ### Agents (hal@, ada@)
 
-Agents use bearer tokens, which are untouched. To mint a NEW token in a browser
-(`/ace:ace-web-pat-mint` → `/auth/cli/authorize/`) a password sign-in now needs
-the agent's second factor, so either enrol an authenticator for the agent's
-account (and keep its secret with the agent's credentials), or skip the browser:
+Agents use bearer tokens, which are untouched. Agents live on @dimagi-ai.com, an
+allowlisted domain, so they do not sign in with a password (see "Allowlisted
+domains"). To mint a NEW token in a browser (`/ace:ace-web-pat-mint` →
+`/auth/cli/authorize/`), sign in with the agent's own Google Workspace account
+(e.g. hal@dimagi-ai.com — `hd=dimagi-ai.com`), or skip the browser:
 `python manage.py mint_personal_token --email <agent> --label <label>` on the
 deployment (see that command's docstring).
 
@@ -140,10 +165,11 @@ is gone: reset is part of allauth and always on.)
 
 ## Giving an agent (hal@, ada@) a token without HQ
 
-Create the user in Django admin (`/ace/admin/ace_auth/user/add/`) with a password
-— its domain is admitted by `ACE_ALLOWED_EMAIL_DOMAINS` — then either sign in
-as it once to enrol a second factor and run `/ace:ace-web-pat-mint`, or mint
-server-side with `manage.py mint_personal_token` (see "Agents" above).
+Create the user in Django admin (`/ace/admin/ace_auth/user/add/`) — no password
+needed: its domain is admitted by `ACE_ALLOWED_EMAIL_DOMAINS`, and an allowlisted
+address does not sign in with one — then either sign in as it with its Google
+Workspace account and run `/ace:ace-web-pat-mint`, or mint server-side with
+`manage.py mint_personal_token` (see "Agents" above).
 
 ## Operating notes
 

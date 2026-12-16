@@ -216,8 +216,14 @@ that is reconstructible from Drive via `videos_sync_library --direction=import`.
   an invite (`/auth/invite/<token>/password/` → allauth signup with the address
   fixed to the invite's, mailbox proved by a CODE in the same browser) or by an
   admin in Django admin; an invite can never set a password on an EXISTING
-  account (takeover guard). The invite itself is then accepted in the SPA. A
-  Connect/Google-first user adds a password (after a factor) or Google later from
+  account (takeover guard). The invite itself is then accepted in the SPA.
+  **An allowlisted-domain address never uses a password** (canopy-web parity,
+  `login_gate.must_sign_in_with_google`, while Google is configured): no password
+  account from an invite, no password added in settings, an existing password is
+  kept but refused at sign-in; and its Google sign-in must carry an allowlisted
+  `hd` (Workspace-issued, `google_account_vouches_for`) — a consumer Google account
+  on the address is refused. Bearer tokens (agents) are untouched. A
+  Connect/Google-first outsider adds a password (after a factor) or Google later from
   `/auth/account/` (same `User`; Google needs a verified email equal to the
   account's). Reset never signs in and answers identically for unknown
   addresses. Admins clear a locked-out person's factors with the User admin's

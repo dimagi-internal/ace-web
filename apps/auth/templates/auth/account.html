@@ -4,8 +4,14 @@
     <p class="center"><strong>{{ user.email }}</strong></p>
     <p class="small">Ways to sign in to this account. They are all the same account, matched by email.</p>
 
+    {% if use_google %}
+    <p><strong>Password:</strong> not used</p>
+    <p class="small">{{ use_google_message }}</p>
+    {% else %}
     <p><strong>Password:</strong> {% if has_password %}set{% else %}not set{% endif %}</p>
-    {% if has_password %}
+    {% endif %}
+    {% if use_google %}
+    {% elif has_password %}
     <a class="btn btn-secondary" href="{% url 'account_change_password' %}">Change password</a>
     {% else %}
     <a class="btn btn-secondary" href="{% url 'account_set_password' %}">Set a password</a>
