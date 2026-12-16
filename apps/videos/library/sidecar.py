@@ -27,8 +27,28 @@ class VideoSidecar(BaseModel):
     description: str | None = None
 
 
+class AudioAlignment(BaseModel):
+    """ElevenLabs ``/with-timestamps`` per-character timings, as the
+    connect-videos renderer stores them (``Alignment`` in
+    ``src/lib/voiceover.ts``). ``characters[i]`` starts at
+    ``character_start_times_seconds[i]`` and ends at
+    ``character_end_times_seconds[i]``, relative to the clip."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    characters: list[str]
+    character_start_times_seconds: list[float]
+    character_end_times_seconds: list[float]
+
+
 class AudioSidecar(BaseModel):
-    """Machine-captured metadata for a TTS-synthesized audio clip."""
+    """Machine-captured metadata for a TTS-synthesized audio clip.
+
+    ``alignment`` is optional: sidecars written before the renderer
+    switched to the timestamps endpoint lack it, and the renderer writes
+    ``null`` when ElevenLabs returns none. The renderer only reuses a
+    cached clip whose sidecar carries an alignment.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -37,6 +57,7 @@ class AudioSidecar(BaseModel):
     text: str
     duration_sec: float | None
     generated_at: str
+    alignment: AudioAlignment | None = None
 
 
 def _load_json(raw: str) -> dict[str, Any]:

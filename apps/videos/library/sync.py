@@ -351,8 +351,14 @@ def _video_sidecar_json(row: VideoLibraryEntry) -> bytes:
     return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
 
 
-def _audio_sidecar_json(row: AudioLibraryEntry) -> bytes:
-    """Serialize an AudioLibraryEntry to a sidecar JSON matching AudioSidecar."""
+def _audio_sidecar_json(
+    row: AudioLibraryEntry, alignment: dict[str, object] | None = None,
+) -> bytes:
+    """Serialize an AudioLibraryEntry to a sidecar JSON matching AudioSidecar.
+
+    The DB row doesn't hold the renderer's ``alignment`` timings, so the
+    caller passes them through from the existing Drive sidecar.
+    """
     payload: dict[str, object] = {
         "voice_id": row.voice_id,
         "model": row.model,
@@ -360,7 +366,20 @@ def _audio_sidecar_json(row: AudioLibraryEntry) -> bytes:
         "duration_sec": row.duration_sec,
         "generated_at": row.generated_at,
     }
+    if alignment is not None:
+        payload["alignment"] = alignment
     return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+
+
+def _existing_audio_alignment(existing: bytes | None) -> dict[str, object] | None:
+    """The ``alignment`` of an existing Drive sidecar, if it parses."""
+    if existing is None:
+        return None
+    try:
+        sc = parse_audio_sidecar(existing.decode("utf-8"))
+    except (SidecarParseError, UnicodeDecodeError):
+        return None
+    return sc.alignment.model_dump() if sc.alignment is not None else None
 
 
 def _stem(filename: str) -> str:
@@ -406,10 +425,10 @@ def sync_export_audio(workspace: Workspace) -> dict[str, int]:
     rows = AudioLibraryEntry.objects.filter(workspace=workspace, status=STATUS_OK)
     for row in rows:
         sidecar_name = f"{row.hash}.json"
-        new_bytes = _audio_sidecar_json(row)
         existing = drive_mod.read_library_file(
             layout, client, drive_mod.LIBRARY_AUDIO, sidecar_name,
         )
+        new_bytes = _audio_sidecar_json(row, _existing_audio_alignment(existing))
         if existing == new_bytes:
             skipped += 1
             continue
