@@ -92,9 +92,9 @@ and relays group events to the page (`frontend/src/hooks/useOppSocket.ts`):
   `decisions:edits:<slug>:<run_id>`, 24h TTL) and broadcast
   `decision.edited` / `decision.reverted` to the group. The buffer is what a
   later decisions commit reads as the edit set (`apps/opps/decision_overrides.py`).
-- It also forwards `opp.updated` (refetch the snapshot), but no production code
-  emits that event: `apps/sessions/opp_broadcast.py::maybe_emit_opp_updated` has
-  no caller. Opp freshness comes from the Drive-backed opp cache instead.
+- It also forwards `opp.updated` (refetch the snapshot), but nothing sends that
+  event to the group. Opp freshness comes from the Drive-backed opp cache
+  (`docs/architecture/opp-workbench.md`).
 - **It checks only that the user is signed in.** Neither the group name nor the
   buffer key carries a workspace, and `connect()` does no membership or role
   check, so it is not workspace-isolated and does not enforce

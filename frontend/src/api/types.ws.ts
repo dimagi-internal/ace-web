@@ -720,29 +720,6 @@ export interface CostPhase {
   skills: CostSkill[];
 }
 
-export interface CostRollupPhase {
-  phase_name: string;
-  phase_display: string;
-  phase_ordinal: number;
-  wall_time_seconds: number;
-  estimated_cost_usd: number;
-  cost_is_partial: boolean;
-  tokens: CostTokens;
-  session_slugs: string[];
-}
-
-export interface CostRollup {
-  totals: CostTokens & {
-    wall_time_seconds: number;
-    estimated_cost_usd: number;
-    cost_is_partial: boolean;
-    cache_hit_ratio: number;
-  };
-  phases: CostRollupPhase[];
-  session_count: number;
-  sessions_without_breakdown: number;
-}
-
 export type StructureStatus = "ok" | "error" | "incomplete";
 
 export interface StructureTokens {

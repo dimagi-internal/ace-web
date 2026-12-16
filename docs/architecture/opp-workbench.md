@@ -166,8 +166,8 @@ Rules:
   keys — not a file fingerprint, because the payload is mutated after load (display-name
   overlay) and cold and warm paths must agree. `maybe_not_modified` answers a matching
   `If-None-Match` with 304. The frontend keeps a per-tab `Map<key, {data, etag}>`
-  (`frontend/src/api/oppCache.ts`); a WebSocket `opp.updated` drops the entry and the next
-  normal fetch goes through the backend's change-feed path.
+  (`frontend/src/api/oppCache.ts`); archiving, unarchiving or deleting a run drops the
+  entry, and the next normal fetch goes through the backend's change-feed path.
 - The videos app uses the same `observe` pattern with its own pageToken key, so the two never
   drain each other's change feeds.
 
