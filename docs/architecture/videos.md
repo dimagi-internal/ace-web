@@ -193,10 +193,15 @@ Page `videos/library` (`frontend/src/pages/MediaLibraryPage.tsx`).
   Folder name = category.
 - Sidecar schemas are **strict** (`library/sidecar.py`, `extra="forbid"`):
   video sidecars are hand-written (`name`, `tags`, optional `description`);
-  audio sidecars are machine-written at synthesis (`voice_id`, `model`, `text`,
-  `duration_sec`, `generated_at`). A field the renderer adds to its sidecar
-  must be added to `AudioSidecar` too, or sync marks those clips
-  `malformed-sidecar`.
+  audio sidecars are machine-written at synthesis by
+  `connect-videos/src/lib/voiceover.ts::synthesize` (`voice_id`, `model`,
+  `text`, `duration_sec`, `generated_at`, and optional `alignment` — the
+  ElevenLabs per-character timings `characters` /
+  `character_start_times_seconds` / `character_end_times_seconds`, or `null`).
+  A field the renderer adds to its sidecar must be added to `AudioSidecar` too,
+  or sync marks those clips `malformed-sidecar`. The DB row doesn't store
+  `alignment`; audio `export` carries it over from the existing Drive sidecar,
+  because the renderer only reuses a cached clip whose sidecar has one.
 - Spec reference syntax: `library:video/<subfolder>/<filename>` or
   `library:audio/<filename>` (audio is keyed on the bare hash). Audio is
   otherwise implicit — narration text + `voice` config produce library entries
