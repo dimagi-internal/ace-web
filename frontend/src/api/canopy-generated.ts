@@ -14,15 +14,41 @@
  */
 
 export interface paths {
-    readonly "/canopy/api/canopy-sessions/": {
+    readonly "/api/canopy-sessions/": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List sessions (web + runner-discovered) */
-        readonly get: operations["apps_canopy_sessions_api_list_sessions"];
+        /**
+         * List sessions (web + runner-discovered)
+         * @description The sessions you can see: waiting on you first, then running, then most
+         *     recent activity — at most `limit` (≤ 500) of them, with no paging.
+         *
+         *     Filters: `q` (title or session_key contains), `repo` (the repo it ran in or
+         *     worked on — a name or owner/name), `branch` (any branch its transcript saw),
+         *     `pr` (a PR it created or asked to merge — N, owner/name#N or a URL),
+         *     `since` / `until` (last activity in [since, until)), `runner` (the runner it
+         *     is on, by id or name — `?runner=<name>&state=active` is every open session on
+         *     a box, what `POST /transfer-all` moves), `of_user` (one person's own sessions,
+         *     by canopy user id: the chats they started and the runner sessions on their own
+         *     boxes — how a coach lists the sessions of someone who let it review them),
+         *     `slack_channel` (a Slack channel id: the sessions that live in it — how an agent
+         *     an admin gave that channel to lists what it may review). `agent` (an agent's slug: its
+         *     sessions — what the agent's Overview lists as recent work). To reach EVERY session
+         *     rather than the newest 500, walk `GET /api/canopy-sessions/search` instead.
+         *     A `pr` in none of its three forms is a 422.
+         *
+         *     Lineage and ownership: `parent_session` / `parent_turn` (its children), `ownership`
+         *     (`managed`, `handoff`, or `none`), `handoff_to=me` (handed to you; or an email),
+         *     `reap_state` (`reaped`, `needs_judgment`, `settled`, `none`; with it, `since` / `until`
+         *     window when that was decided), `orphaned=true` (managed, open, its parent turn over, and
+         *     gone quiet without reporting back: no turn in flight, no activity for
+         *     `SESSION_ORPHAN_TTL`), and `handoff_stale=true` (a handoff open past
+         *     `SESSION_HANDOFF_STALE`, untouched).
+         */
+        readonly get: operations["canopy_sessions_list_sessions"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -31,15 +57,28 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/canopy-sessions/{session_id}": {
+    readonly "/api/canopy-sessions/{session_id}": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** Get a session + transcript tail */
-        readonly get: operations["apps_canopy_sessions_api_get_session"];
+        /**
+         * Get a session + transcript tail
+         * @description A session and the tail of its transcript.
+         *
+         *     `view` names a whole-session read instead of the tail: `full` every row,
+         *     `conversation` user and assistant text, `userinput` what people typed, `opening`
+         *     their first few lines, short. Omitted, the tail as before.
+         *
+         *     `session_id` is the session's id. When no session you can read has that id,
+         *     it is tried as the runner's `session_key` instead (a cloud session's key is
+         *     a UUID, and it is the name the Open Sessions card shows); the response's
+         *     `id` then differs from the one you asked for, and `session_key` is the one
+         *     that matched. A key naming several sessions is a 409 listing their ids.
+         */
+        readonly get: operations["canopy_sessions_get_session"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -48,7 +87,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/canopy-sessions/{session_id}/messages": {
+    readonly "/api/canopy-sessions/{session_id}/messages": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -56,7 +95,7 @@ export interface paths {
             readonly cookie?: never;
         };
         /** Load earlier transcript (scroll-back) */
-        readonly get: operations["apps_canopy_sessions_api_list_messages"];
+        readonly get: operations["list_messages"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -65,7 +104,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/canopy-sessions/{session_id}/attach": {
+    readonly "/api/canopy-sessions/{session_id}/attach": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -74,15 +113,21 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Attach a viewer (start live streaming) */
-        readonly post: operations["apps_canopy_sessions_api_attach_session"];
+        /**
+         * Attach a viewer (start live streaming)
+         * @description Count this viewer in, and ask the session's runner to stream it live.
+         *     Only someone who may pull from that box (`access.may_pull`: its owner, or
+         *     someone let in to write) starts streaming; anyone else who can read it is
+         *     answered with the current state and asks nothing of the machine.
+         */
+        readonly post: operations["attach_session"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/canopy-sessions/{session_id}/detach": {
+    readonly "/api/canopy-sessions/{session_id}/detach": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -91,15 +136,18 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Detach a viewer (stop when last leaves) */
-        readonly post: operations["apps_canopy_sessions_api_detach_session"];
+        /**
+         * Detach a viewer (stop when last leaves)
+         * @description The other half of `attach`: a no-op for a reader whose attach was one.
+         */
+        readonly post: operations["detach_session"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/canopy-sessions/{session_id}/place": {
+    readonly "/api/canopy-sessions/{session_id}/place": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -109,14 +157,14 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /** Re-pin a session's oldest queued turn to a runner */
-        readonly post: operations["apps_canopy_sessions_api_place"];
+        readonly post: operations["place"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/canopy-sessions/{session_id}/page-state": {
+    readonly "/api/canopy-sessions/{session_id}/page-state": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -132,7 +180,7 @@ export interface paths {
          *     rejected with `too_large`: send the selection (ids, filters) and the tool
          *     that resolves it, not the rows themselves.
          */
-        readonly put: operations["apps_canopy_sessions_api_declare_page_state"];
+        readonly put: operations["canopy_sessions_declare_page_state"];
         readonly post?: never;
         readonly delete?: never;
         readonly options?: never;
@@ -140,7 +188,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/contact/sessions": {
+    readonly "/api/contact/sessions": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -151,9 +199,10 @@ export interface paths {
          * My conversations on this site
          * @description The same host filters a user's list takes, over the contact's OWN
          *     conversations only — a filter narrows, it never widens what `contact_session_q`
-         *     already allows.
+         *     already allows. `state` is `active` (not archived), `archived`, or `all`
+         *     (the default).
          */
-        readonly get: operations["apps_tokens_contact_api_list_sessions"];
+        readonly get: operations["tokens_contact_list_sessions"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -162,7 +211,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/contact/sessions/{session_id}": {
+    readonly "/api/contact/sessions/{session_id}": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -170,7 +219,7 @@ export interface paths {
             readonly cookie?: never;
         };
         /** One of my conversations */
-        readonly get: operations["apps_tokens_contact_api_get_session"];
+        readonly get: operations["tokens_contact_get_session"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -179,7 +228,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/contact/sessions/{session_id}/messages": {
+    readonly "/api/contact/sessions/{session_id}/messages": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -190,11 +239,8 @@ export interface paths {
          * Earlier messages
          * @description The SAME page a user's scroll-back returns (`MessagePageOut`), so a chat UI
          *     renders a contact's conversation with the one renderer it already has.
-         *
-         *     (It used to hand-build rows from `m.body`, a field `Message` does not have —
-         *     every call on a conversation with a message in it was a 500.)
          */
-        readonly get: operations["apps_tokens_contact_api_messages"];
+        readonly get: operations["messages"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -203,7 +249,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/contact/sessions/{session_id}/send": {
+    readonly "/api/contact/sessions/{session_id}/send": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -213,14 +259,14 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /** Say something */
-        readonly post: operations["apps_tokens_contact_api_send"];
+        readonly post: operations["tokens_contact_send"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/contact/sessions/{session_id}/attach": {
+    readonly "/api/contact/sessions/{session_id}/attach": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -234,14 +280,14 @@ export interface paths {
          * @description The same viewer signal a user's chat sends, so a contact watching their
          *     own conversation sees the agent's reply as it is written, not when it lands.
          */
-        readonly post: operations["apps_tokens_contact_api_attach"];
+        readonly post: operations["attach"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/contact/sessions/{session_id}/detach": {
+    readonly "/api/contact/sessions/{session_id}/detach": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -251,14 +297,14 @@ export interface paths {
         readonly get?: never;
         readonly put?: never;
         /** I stopped watching */
-        readonly post: operations["apps_tokens_contact_api_detach"];
+        readonly post: operations["detach"];
         readonly delete?: never;
         readonly options?: never;
         readonly head?: never;
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/harness/runners/": {
+    readonly "/api/harness/runners/": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -269,13 +315,13 @@ export interface paths {
          * List the fleet I can see
          * @description The supervisor's runner status, and the fleet read every preflight makes.
          *
-         *     Scoped by TENANT (`_runner_read_q`), not by who paired what: a member who
+         *     Scoped by TENANT (`runner_read_q`), not by who owns what: a member who
          *     paired nothing used to list nothing, which reads identically to "this
          *     workspace has no runners" and is the wrong answer to draw a conclusion from.
          *     Each row carries `can_manage` for the ownership half. Retired runners are
          *     excluded at lookup, as everywhere else.
          */
-        readonly get: operations["apps_harness_api_list_runners"];
+        readonly get: operations["list_runners"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -284,7 +330,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/harness/sessions": {
+    readonly "/api/harness/sessions": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -296,7 +342,7 @@ export interface paths {
          * @description Open emdash sessions the caller can see — across their workspaces, live runners
          *     only, newest-first. Drives the phone's Open Sessions list.
          */
-        readonly get: operations["apps_harness_api_list_sessions"];
+        readonly get: operations["harness_list_sessions"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -305,15 +351,22 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/harness/turns/": {
+    readonly "/api/harness/turns/": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
             readonly path?: never;
             readonly cookie?: never;
         };
-        /** List Turns */
-        readonly get: operations["apps_harness_api_list_turns"];
+        /**
+         * List Turns
+         * @description Turns the caller may see, newest first (at most `limit`, capped at 200; page back with
+         *     `before`). Everyone who sees a turn sees that it ran; its prompt and result are blanked
+         *     (`content_hidden`) unless the caller may read its log. A person's private chat with an
+         *     agent is listed only to the chat's own people and to that agent's own login, which sees
+         *     each turn content-blanked, with `content_hidden_reason` naming where it reads the words.
+         */
+        readonly get: operations["harness_list_turns"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -322,7 +375,7 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
-    readonly "/canopy/api/harness/turns/{turn_id}/events": {
+    readonly "/api/harness/turns/{turn_id}/events": {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -330,7 +383,7 @@ export interface paths {
             readonly cookie?: never;
         };
         /** Read Turn Events */
-        readonly get: operations["apps_harness_api_read_turn_events"];
+        readonly get: operations["read_turn_events"];
         readonly put?: never;
         readonly post?: never;
         readonly delete?: never;
@@ -343,6 +396,35 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * Problem
+         * @description RFC 7807 application/problem+json body.
+         *
+         *     `type` is a stable URI identifying the error class.
+         *     `title` is human-readable, stable per `type`.
+         *     `status` mirrors the HTTP status.
+         *     `detail` is the per-occurrence message.
+         *     `instance` is the request path (optional).
+         */
+        readonly Problem: {
+            /**
+             * Type
+             * @default about:blank
+             */
+            readonly type: string;
+            /** Title */
+            readonly title: string;
+            /** Status */
+            readonly status: number;
+            /** Detail */
+            readonly detail?: string | null;
+            /** Instance */
+            readonly instance?: string | null;
+            /** Extras */
+            readonly extras?: {
+                readonly [key: string]: unknown;
+            } | null;
+        };
         /** ContactSessionOut */
         readonly ContactSessionOut: {
             /** Id */
@@ -351,6 +433,11 @@ export interface components {
             readonly agent_slug: string | null;
             /** Title */
             readonly title: string;
+            /**
+             * Opening
+             * @default
+             */
+            readonly opening: string;
             /** Status */
             readonly status: string;
             /** Created At */
@@ -362,6 +449,11 @@ export interface components {
             readonly metadata: {
                 readonly [key: string]: unknown;
             };
+            /**
+             * Origin Resource
+             * @default
+             */
+            readonly origin_resource: string;
         };
         /** ContactSendIn */
         readonly ContactSendIn: {
@@ -372,9 +464,39 @@ export interface components {
              * @default
              */
             readonly client_id: string;
+            /**
+             * Origin
+             * @default
+             */
+            readonly origin: string;
+            /** Context */
+            readonly context?: string | null;
+            /** Received At */
+            readonly received_at?: string | number | null;
+        };
+        /**
+         * MessageAppOut
+         * @description MCP Apps: the View a tool result carries.
+         */
+        readonly MessageAppOut: {
+            /** Tool Call Id */
+            readonly tool_call_id: string;
+            /** Site */
+            readonly site: string;
+            /** Tool */
+            readonly tool: string;
+            /** Resource Uri */
+            readonly resource_uri: string;
+            /**
+             * Path
+             * @default
+             */
+            readonly path: string;
         };
         /** MessageOut */
         readonly MessageOut: {
+            /** Id */
+            readonly id: string;
             /** Turn Index */
             readonly turn_index: number;
             /** Role */
@@ -385,11 +507,21 @@ export interface components {
             readonly content: {
                 readonly [key: string]: unknown;
             };
+            /** Author */
+            readonly author?: {
+                readonly [key: string]: unknown;
+            } | null;
             /**
              * Created At
              * Format: date-time
              */
             readonly created_at: string;
+            readonly app?: components["schemas"]["MessageAppOut"] | null;
+            readonly secret_request?: components["schemas"]["MessageSecretRequestOut"] | null;
+            /** Sealed */
+            readonly sealed?: string | null;
+            /** Automatic */
+            readonly automatic?: boolean | null;
         };
         /**
          * MessagePageOut
@@ -401,109 +533,130 @@ export interface components {
             /** Has More Before */
             readonly has_more_before: boolean;
         };
-        /** SessionDetailOut */
-        readonly SessionDetailOut: {
-            /**
-             * Backfill Pending
-             * @default false
-             */
-            readonly backfill_pending: boolean;
-            /**
-             * Id
-             * Format: uuid
-             */
+        /**
+         * MessageSecretRequestOut
+         * @description An agent's request for one of its declared secrets (no value — ever).
+         */
+        readonly MessageSecretRequestOut: {
+            /** Id */
             readonly id: string;
-            /** Agent Slug */
-            readonly agent_slug: string | null;
-            /** Project */
-            readonly project: string;
-            /** Workspace */
-            readonly workspace: string;
-            /** Title */
-            readonly title: string;
-            /** Status */
-            readonly status: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            readonly created_at: string;
-            /**
-             * Last Activity At
-             * Format: date-time
-             */
-            readonly last_activity_at: string;
-            /**
-             * Origin
-             * @default web
-             */
-            readonly origin: string;
-            /**
-             * Running
-             * @default false
-             */
-            readonly running: boolean;
-            /** Runner Name */
-            readonly runner_name?: string | null;
-            /** Runner Location */
-            readonly runner_location?: string | null;
-            /** Runner Online */
-            readonly runner_online?: boolean | null;
-            /** Runner Status */
-            readonly runner_status?: string | null;
-            /**
-             * Session Key
-             * @default
-             */
-            readonly session_key: string;
-            /**
-             * Waiting On You
-             * @default false
-             */
-            readonly waiting_on_you: boolean;
-            /**
-             * Notify Every Completion
-             * @default false
-             */
-            readonly notify_every_completion: boolean;
-            /** Messages */
-            readonly messages: readonly components["schemas"]["MessageOut"][];
-            /** Menu */
-            readonly menu?: {
-                readonly [key: string]: unknown;
-            } | null;
-            /** Turn Status */
-            readonly turn_status?: {
-                readonly [key: string]: unknown;
-            } | null;
-            /**
-             * Has More Before
-             * @default false
-             */
-            readonly has_more_before: boolean;
-            /** Oldest Loaded Turn Index */
-            readonly oldest_loaded_turn_index?: number | null;
+            /** Agent */
+            readonly agent: string;
+            /** Name */
+            readonly name: string;
         };
         /**
-         * DrillRollup
-         * @description Aggregated readiness-drill outcomes for one runner, across all its
-         *     (runner, agent) drill pairs — the supervisor's at-a-glance signal, without
-         *     a client-side fetch-and-reduce over /runners/{id}/drills.
+         * PageStateOut
+         * @description The stored view, with the server-assigned `version` folded in.
+         *
+         *     An empty `state` means no page is attached OR the page declares nothing.
+         *     Those are the same to a reader and deliberately so; neither is "the screen
+         *     is blank".
          */
-        readonly DrillRollup: {
-            /** Passed */
-            readonly passed: number;
-            /** Failed */
-            readonly failed: number;
-            /** Pending */
-            readonly pending: number;
-            /** Last Finished At */
-            readonly last_finished_at: string | null;
+        readonly PageStateOut: {
+            /**
+             * State
+             * @default {}
+             */
+            readonly state: {
+                readonly [key: string]: unknown;
+            };
+            /**
+             * Version
+             * @default 0
+             */
+            readonly version: number;
+        };
+        /**
+         * PageStateIn
+         * @description What the attached page currently shows.
+         *
+         *     Replaces any previous declaration wholesale. Bounded on the server: a page
+         *     that sends the rows it displays rather than the selection of them is
+         *     refused, because the agent re-reads those rows itself under the caller's own
+         *     permissions.
+         */
+        readonly PageStateIn: {
+            /**
+             * State
+             * @default {}
+             */
+            readonly state: {
+                readonly [key: string]: unknown;
+            };
+        };
+        /** InitiatorOnBehalfOut */
+        readonly InitiatorOnBehalfOut: {
+            readonly user: components["schemas"]["InitiatorPersonOut"];
+            /** Relationship */
+            readonly relationship: string;
+            /**
+             * Via Agent
+             * @default
+             */
+            readonly via_agent: string;
+            /**
+             * Turn
+             * @default
+             */
+            readonly turn: string;
+        };
+        /**
+         * InitiatorOut
+         * @description Who asked for this turn, and how that was established.
+         */
+        readonly InitiatorOut: {
+            /** Kind */
+            readonly kind: string;
+            /** Via */
+            readonly via: string;
+            /** Assurance */
+            readonly assurance: string;
+            readonly user?: components["schemas"]["InitiatorPersonOut"] | null;
+            readonly contact?: components["schemas"]["InitiatorPersonOut"] | null;
+            /** Agent */
+            readonly agent?: string | null;
+            /** Agent Login */
+            readonly agent_login?: string | null;
+            /** Agent Workspace */
+            readonly agent_workspace?: string | null;
+            /**
+             * Self
+             * @default false
+             */
+            readonly self: boolean;
+            readonly on_behalf_of?: components["schemas"]["InitiatorOnBehalfOut"] | null;
+            /** Trigger */
+            readonly trigger?: {
+                readonly [key: string]: unknown;
+            } | null;
+            /** Credential */
+            readonly credential?: {
+                readonly [key: string]: unknown;
+            } | null;
+            /**
+             * Client
+             * @default
+             */
+            readonly client: string;
+            /** Parent */
+            readonly parent?: {
+                readonly [key: string]: unknown;
+            } | null;
+        };
+        /** InitiatorPersonOut */
+        readonly InitiatorPersonOut: {
+            /** Id */
+            readonly id: number;
+            /** Email */
+            readonly email: string;
+            /** Name */
+            readonly name: string;
         };
         /**
          * HealthCheck
          * @description One feature a runner checked on itself. `warn` is "works, but a person
-         *     should know" (one Claude credential, no fallback); `fail` is "this feature
+         *     should know" (a CLI behind its plugin); `fail` is "this feature
          *     is off" (a package that did not import, so no transcripts).
          */
         readonly HealthCheck: {
@@ -520,6 +673,50 @@ export interface components {
              */
             readonly detail: string;
         };
+        /** OpenSessionReason */
+        readonly OpenSessionReason: {
+            /** Count */
+            readonly count: number;
+            /** Oldest Activity At */
+            readonly oldest_activity_at?: string | null;
+        };
+        /** RefreshChangeOut */
+        readonly RefreshChangeOut: {
+            /** Name */
+            readonly name: string;
+            /**
+             * Before
+             * @default
+             */
+            readonly before: string;
+            /**
+             * After
+             * @default
+             */
+            readonly after: string;
+        };
+        /**
+         * RunnerCliOut
+         * @description One agent CLI on a box, as the server reads its report (`clis.reported`).
+         */
+        readonly RunnerCliOut: {
+            /** Label */
+            readonly label: string;
+            /** Signed In */
+            readonly signed_in: boolean;
+            /** Confines */
+            readonly confines: boolean;
+            /**
+             * Version
+             * @default
+             */
+            readonly version: string;
+            /**
+             * Known
+             * @default true
+             */
+            readonly known: boolean;
+        };
         /** RunnerOut */
         readonly RunnerOut: {
             /**
@@ -529,8 +726,23 @@ export interface components {
             readonly id: string;
             /** Name */
             readonly name: string;
+            /**
+             * Paired As
+             * @default
+             */
+            readonly paired_as: string;
             /** Kind */
             readonly kind: string;
+            /**
+             * Engine
+             * @default emdash
+             */
+            readonly engine: string;
+            /**
+             * Platform
+             * @default
+             */
+            readonly platform: string;
             /** Status */
             readonly status: string;
             /** Status Note */
@@ -539,12 +751,21 @@ export interface components {
             readonly ready: boolean;
             /** Ready Note */
             readonly ready_note: string;
+            /**
+             * Remedy
+             * @default
+             */
+            readonly remedy: string;
             /** Paused */
             readonly paused: boolean;
             /** Paused Note */
             readonly paused_note: string;
             /** Paused At */
             readonly paused_at: string | null;
+            /** Paused By Email */
+            readonly paused_by_email?: string | null;
+            /** Unpause At */
+            readonly unpause_at?: string | null;
             /** Last Heartbeat At */
             readonly last_heartbeat_at: string | null;
             /** Capabilities */
@@ -565,10 +786,26 @@ export interface components {
             readonly code_committed_at: number;
             /** Expected Code Committed At */
             readonly expected_code_committed_at: number;
+            /**
+             * Expected Canopy Version
+             * @default
+             */
+            readonly expected_canopy_version: string;
+            /** Canopy Version */
+            readonly canopy_version?: string | null;
+            /** Canopy Plugin Version */
+            readonly canopy_plugin_version?: string | null;
+            /** Canopy Behind */
+            readonly canopy_behind?: boolean | null;
+            /**
+             * Sync Version
+             * @default 0
+             */
+            readonly sync_version: number;
             /** Workspace */
             readonly workspace: string | null;
-            /** Paired By Email */
-            readonly paired_by_email: string | null;
+            /** Owner Email */
+            readonly owner_email: string | null;
             /**
              * Can Manage
              * @default true
@@ -579,7 +816,22 @@ export interface components {
              * @default true
              */
             readonly can_administer: boolean;
-            readonly drill_rollup?: components["schemas"]["DrillRollup"] | null;
+            /**
+             * Repo Workspaces
+             * @default {}
+             */
+            readonly repo_workspaces: {
+                readonly [key: string]: readonly string[];
+            };
+            /**
+             * Open Sessions
+             * @default 0
+             */
+            readonly open_sessions: number;
+            /** Open Sessions By Reason */
+            readonly open_sessions_by_reason?: {
+                readonly [key: string]: components["schemas"]["OpenSessionReason"];
+            } | null;
             /** Health Checks */
             readonly health_checks?: {
                 readonly [key: string]: components["schemas"]["HealthCheck"];
@@ -588,35 +840,197 @@ export interface components {
             readonly health_received_at?: string | null;
             /** Health Bootstrapped At */
             readonly health_bootstrapped_at?: number | null;
+            /** Mailboxes Readable */
+            readonly mailboxes_readable?: readonly string[] | null;
+            /** Mailboxes Checked At */
+            readonly mailboxes_checked_at?: string | null;
+            /**
+             * Flags
+             * @default []
+             */
+            readonly flags: readonly string[];
+            /**
+             * Private
+             * @default false
+             */
+            readonly private: boolean;
+            /** Private Runner Id */
+            readonly private_runner_id?: string | null;
+            /**
+             * Only Agents
+             * @default []
+             */
+            readonly only_agents: readonly string[];
+            /**
+             * Directed
+             * @default false
+             */
+            readonly directed: boolean;
+            /**
+             * Egress Locked
+             * @default false
+             */
+            readonly egress_locked: boolean;
+            /**
+             * Egress Allow
+             * @default []
+             */
+            readonly egress_allow: readonly string[];
+            /**
+             * Egress Forced
+             * @default false
+             */
+            readonly egress_forced: boolean;
+            /**
+             * Fleet Name
+             * @default
+             */
+            readonly fleet_name: string;
+            /** Fleet Id */
+            readonly fleet_id?: string | null;
+            /**
+             * Fleet Workspace
+             * @default
+             */
+            readonly fleet_workspace: string;
+            /**
+             * Fleet Tree
+             * @default
+             */
+            readonly fleet_tree: string;
+            /**
+             * Leaving
+             * @default false
+             */
+            readonly leaving: boolean;
+            /**
+             * Instance Id
+             * @default
+             */
+            readonly instance_id: string;
+            /**
+             * Power
+             * @default on
+             */
+            readonly power: string;
+            /** Power Changed At */
+            readonly power_changed_at?: string | null;
+            /**
+             * Machine
+             * @default
+             */
+            readonly machine: string;
+            /**
+             * Roots
+             * @default []
+             */
+            readonly roots: readonly string[];
+            /**
+             * Spans Trees
+             * @default false
+             */
+            readonly spans_trees: boolean;
+            /**
+             * Key Waiting
+             * @default
+             */
+            readonly key_waiting: string;
+            /** Report Projects */
+            readonly report_projects?: readonly string[] | null;
+            /**
+             * Agent Clis
+             * @default {}
+             */
+            readonly agent_clis: {
+                readonly [key: string]: components["schemas"]["RunnerCliOut"];
+            };
+            /**
+             * Known Flags
+             * @default []
+             */
+            readonly known_flags: readonly string[];
             /** Refresh Requested At */
             readonly refresh_requested_at?: string | null;
             /** Refresh Pending */
             readonly refresh_pending?: boolean | null;
+            readonly refresh?: components["schemas"]["RunnerRefreshOut"] | null;
+            /** Cancel Turn Ids */
+            readonly cancel_turn_ids?: readonly string[] | null;
+            /** Add Projects */
+            readonly add_projects?: readonly components["schemas"]["RunnerProjectAskOut"][] | null;
         };
         /**
-         * InitiatorOut
-         * @description Who asked for this turn, and how that was established.
+         * RunnerProjectAskOut
+         * @description One repo a laptop owes: make it the emdash project `name`. `requested_at`
+         *     changes when the ask is re-armed, so a box that already answered the old one
+         *     knows this is a new attempt.
          */
-        readonly InitiatorOut: {
-            /** Kind */
-            readonly kind: string;
-            /** Via */
-            readonly via: string;
-            /** Assurance */
-            readonly assurance: string;
-            readonly user?: components["schemas"]["InitiatorPersonOut"] | null;
-            readonly contact?: components["schemas"]["InitiatorPersonOut"] | null;
-            /** Agent */
-            readonly agent?: string | null;
-        };
-        /** InitiatorPersonOut */
-        readonly InitiatorPersonOut: {
-            /** Id */
-            readonly id: number;
-            /** Email */
-            readonly email: string;
+        readonly RunnerProjectAskOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
             /** Name */
             readonly name: string;
+            /** Repo Url */
+            readonly repo_url: string;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            readonly requested_at: string;
+            /**
+             * Path
+             * @default
+             */
+            readonly path: string;
+        };
+        /**
+         * RunnerRefreshOut
+         * @description Where this runner's Refresh is (`runner_refresh.status`): `none`, `pending`
+         *     with what it waits on (`offline`, `busy`, `floor`; empty = its next
+         *     heartbeat), or `done` with what changed since it was asked.
+         */
+        readonly RunnerRefreshOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            readonly state: "none" | "pending" | "done";
+            /** Requested At */
+            readonly requested_at?: string | null;
+            /**
+             * Requested By
+             * @default
+             */
+            readonly requested_by: string;
+            /**
+             * Waiting On
+             * @default []
+             */
+            readonly waiting_on: readonly ("offline" | "busy" | "floor")[];
+            /**
+             * In Flight
+             * @default 0
+             */
+            readonly in_flight: number;
+            /** Eligible At */
+            readonly eligible_at?: string | null;
+            /** Finished At */
+            readonly finished_at?: string | null;
+            /** Took Seconds */
+            readonly took_seconds?: number | null;
+            /**
+             * Changes
+             * @default []
+             */
+            readonly changes: readonly components["schemas"]["RefreshChangeOut"][];
+            /**
+             * Problems
+             * @default []
+             */
+            readonly problems: readonly string[];
         };
         /** TurnOut */
         readonly TurnOut: {
@@ -647,13 +1061,129 @@ export interface components {
             };
             /** Claimed By Name */
             readonly claimed_by_name: string | null;
+            /** Claimed By Location */
+            readonly claimed_by_location?: string | null;
+            /**
+             * Claimed By Owner Name
+             * @default
+             */
+            readonly claimed_by_owner_name: string;
             /** Enqueued By Email */
             readonly enqueued_by_email: string | null;
             readonly initiator: components["schemas"]["InitiatorOut"];
+            /**
+             * Turn Mode
+             * @default
+             */
+            readonly turn_mode: string;
+            /**
+             * Turn Mode Basis
+             * @default
+             */
+            readonly turn_mode_basis: string;
+            /**
+             * Requested Turn Mode
+             * @default
+             */
+            readonly requested_turn_mode: string;
+            /** Requested Turn Mode By Email */
+            readonly requested_turn_mode_by_email?: string | null;
+            /** Pinned Runner Id */
+            readonly pinned_runner_id?: string | null;
+            /** Pinned Runner Name */
+            readonly pinned_runner_name?: string | null;
+            /** Rides Turn Id */
+            readonly rides_turn_id?: string | null;
+            /**
+             * Cli
+             * @default
+             */
+            readonly cli: string;
+            /**
+             * Requested Cli
+             * @default
+             */
+            readonly requested_cli: string;
+            /**
+             * Provenance
+             * @default {}
+             */
+            readonly provenance: {
+                readonly [key: string]: unknown;
+            };
+            /**
+             * Loaded Plugins
+             * @default {}
+             */
+            readonly loaded_plugins: {
+                readonly [key: string]: unknown;
+            };
+            /** Parent Turn Id */
+            readonly parent_turn_id?: string | null;
+            /** Parent Session Id */
+            readonly parent_session_id?: string | null;
+            /**
+             * Parent Task
+             * @default
+             */
+            readonly parent_task: string;
+            /**
+             * Parent Claude Session
+             * @default
+             */
+            readonly parent_claude_session: string;
+            /**
+             * Ownership
+             * @default
+             */
+            readonly ownership: string;
+            /** Handoff To */
+            readonly handoff_to?: string | null;
+            /**
+             * Handoff Reason
+             * @default
+             */
+            readonly handoff_reason: string;
+            /** Raised From Task Ext Id */
+            readonly raised_from_task_ext_id?: string | null;
             /** Session Id */
             readonly session_id: string;
+            /** Canopy Session Id */
+            readonly canopy_session_id?: string | null;
+            /** Canopy Session Url */
+            readonly canopy_session_url?: string | null;
             /** Result Note */
             readonly result_note: string;
+            /**
+             * Job
+             * @default
+             */
+            readonly job: string;
+            /**
+             * Job Repo
+             * @default
+             */
+            readonly job_repo: string;
+            /**
+             * Closeout Verdict
+             * @default
+             */
+            readonly closeout_verdict: string;
+            /**
+             * Closeout Line
+             * @default
+             */
+            readonly closeout_line: string;
+            /**
+             * Content Hidden
+             * @default false
+             */
+            readonly content_hidden: boolean;
+            /**
+             * Content Hidden Reason
+             * @default
+             */
+            readonly content_hidden_reason: string;
             /**
              * Created At
              * Format: date-time
@@ -715,6 +1245,8 @@ export interface components {
         };
         /** SessionOut */
         readonly SessionOut: {
+            /** Content Deleted At */
+            readonly content_deleted_at?: string | null;
             /**
              * Backfill Pending
              * @default false
@@ -733,6 +1265,11 @@ export interface components {
             readonly workspace: string;
             /** Title */
             readonly title: string;
+            /**
+             * Opening
+             * @default
+             */
+            readonly opening: string;
             /** Status */
             readonly status: string;
             /**
@@ -755,29 +1292,269 @@ export interface components {
              * @default false
              */
             readonly running: boolean;
+            /**
+             * Turn In Flight
+             * @default false
+             */
+            readonly turn_in_flight: boolean;
+            /**
+             * Queued Turns
+             * @default 0
+             */
+            readonly queued_turns: number;
+            /**
+             * Subagents Running
+             * @default 0
+             */
+            readonly subagents_running: number;
             /** Runner Name */
             readonly runner_name?: string | null;
+            /** Runner Id */
+            readonly runner_id?: string | null;
+            /**
+             * Runner Host
+             * @default
+             */
+            readonly runner_host: string;
             /** Runner Location */
             readonly runner_location?: string | null;
+            readonly runner_fleet?: components["schemas"]["SessionRunnerFleetOut"] | null;
+            /**
+             * Runner Owner Name
+             * @default
+             */
+            readonly runner_owner_name: string;
+            /** Requested Runner Name */
+            readonly requested_runner_name?: string | null;
+            /**
+             * Emdash Project
+             * @default
+             */
+            readonly emdash_project: string;
             /** Runner Online */
             readonly runner_online?: boolean | null;
             /** Runner Status */
             readonly runner_status?: string | null;
+            /**
+             * Runner Signed Out
+             * @default false
+             */
+            readonly runner_signed_out: boolean;
+            /**
+             * Runner Model
+             * @default
+             */
+            readonly runner_model: string;
             /**
              * Session Key
              * @default
              */
             readonly session_key: string;
             /**
+             * Cli
+             * @default
+             */
+            readonly cli: string;
+            /**
+             * Transferring
+             * @default false
+             */
+            readonly transferring: boolean;
+            /**
              * Waiting On You
              * @default false
              */
             readonly waiting_on_you: boolean;
             /**
+             * Close Error
+             * @default
+             */
+            readonly close_error: string;
+            /**
+             * Runner Reported
+             * @default false
+             */
+            readonly runner_reported: boolean;
+            /** Close Error At */
+            readonly close_error_at?: string | null;
+            /**
              * Notify Every Completion
              * @default false
              */
             readonly notify_every_completion: boolean;
+            /**
+             * Sensitive
+             * @default false
+             */
+            readonly sensitive: boolean;
+            /** You Are In It */
+            readonly you_are_in_it?: boolean | null;
+            /**
+             * Can Transfer
+             * @default false
+             */
+            readonly can_transfer: boolean;
+            /**
+             * Started By Name
+             * @default
+             */
+            readonly started_by_name: string;
+            /**
+             * Started By You
+             * @default false
+             */
+            readonly started_by_you: boolean;
+            /**
+             * Origin Resource
+             * @default
+             */
+            readonly origin_resource: string;
+            /**
+             * Last Reply
+             * @default
+             */
+            readonly last_reply: string;
+            /**
+             * Agent Spoke Last
+             * @default false
+             */
+            readonly agent_spoke_last: boolean;
+            /**
+             * Turn Mode
+             * @default
+             */
+            readonly turn_mode: string;
+            /**
+             * Turn Origin
+             * @default
+             */
+            readonly turn_origin: string;
+            /** Turn Runner Name */
+            readonly turn_runner_name?: string | null;
+            /**
+             * Feed Status
+             * @default
+             */
+            readonly feed_status: string;
+            /**
+             * Runner Requirements
+             * @default []
+             */
+            readonly runner_requirements: readonly string[];
+            /** Created By */
+            readonly created_by?: string | null;
+            /**
+             * Provenance
+             * @default {}
+             */
+            readonly provenance: {
+                readonly [key: string]: unknown;
+            };
+            /** Parent Turn Id */
+            readonly parent_turn_id?: string | null;
+            /** Parent Session Id */
+            readonly parent_session_id?: string | null;
+            /**
+             * Parent Task
+             * @default
+             */
+            readonly parent_task: string;
+            /**
+             * Parent Claude Session
+             * @default
+             */
+            readonly parent_claude_session: string;
+            /**
+             * Relation
+             * @default
+             */
+            readonly relation: string;
+            /**
+             * Ownership
+             * @default
+             */
+            readonly ownership: string;
+            /** Handoff To */
+            readonly handoff_to?: string | null;
+            /**
+             * Handoff Reason
+             * @default
+             */
+            readonly handoff_reason: string;
+            /** Owner Agent Slug */
+            readonly owner_agent_slug?: string | null;
+            /**
+             * Reap State
+             * @default
+             */
+            readonly reap_state: string;
+            /** Reaped At */
+            readonly reaped_at?: string | null;
+            /**
+             * Activity
+             * @default {}
+             */
+            readonly activity: {
+                readonly [key: string]: unknown;
+            };
+            readonly slack?: components["schemas"]["SlackBindingOut"] | null;
+        };
+        /**
+         * SessionRunnerFleetOut
+         * @description The runner fleet a session runs on, and which of its machines.
+         */
+        readonly SessionRunnerFleetOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Name */
+            readonly name: string;
+            /** Workspace */
+            readonly workspace: string;
+            /** Instance Id */
+            readonly instance_id: string;
+            /** Tree */
+            readonly tree: string;
+        };
+        /**
+         * SlackBindingOut
+         * @description The Slack thread a session is connected to (apps/slack/share.py::binding_of).
+         */
+        readonly SlackBindingOut: {
+            /** Channel */
+            readonly channel: string;
+            /**
+             * Channel Name
+             * @default
+             */
+            readonly channel_name: string;
+            /**
+             * Is Dm
+             * @default false
+             */
+            readonly is_dm: boolean;
+            /**
+             * Thread Ts
+             * @default
+             */
+            readonly thread_ts: string;
+            /**
+             * Url
+             * @default
+             */
+            readonly url: string;
+            /**
+             * App Url
+             * @default
+             */
+            readonly app_url: string;
+            /**
+             * Shared
+             * @default false
+             */
+            readonly shared: boolean;
         };
         /**
          * TurnOutMinimal
@@ -805,52 +1582,474 @@ export interface components {
             readonly placement: string;
         };
         /**
+         * CampaignRotationOut
+         * @description `SealedKeyOut.campaign_rotation` (`agents/credentials/rotation_campaigns.py`).
+         */
+        readonly CampaignRotationOut: {
+            /** Campaign */
+            readonly campaign: string;
+            /** Reason */
+            readonly reason: string;
+            /**
+             * Required
+             * @default false
+             */
+            readonly required: boolean;
+            /**
+             * Pending
+             * @default false
+             */
+            readonly pending: boolean;
+        };
+        /**
+         * PreviousKeyOut
+         * @description An older version of the conversation's key, kept while a rotation is unfinished: its
+         *     public half and YOUR copy of it (null when you hold none), to open the rows still sealed
+         *     to it.
+         */
+        readonly PreviousKeyOut: {
+            /** Version */
+            readonly version: number;
+            /** Public Jwk */
+            readonly public_jwk: {
+                readonly [key: string]: unknown;
+            };
+            readonly wrap?: components["schemas"]["SealedKeyWrapOut"] | null;
+            /**
+             * Recipient Jkt
+             * @default
+             */
+            readonly recipient_jkt: string;
+        };
+        /**
+         * SealedKeyOut
+         * @description What the reader's browser needs to read a sensitive conversation
+         *     (`conversation_keys.reader_key`): unlock your vault key, unwrap `wrap`
+         *     (info `canopy-chat/v1/wrap|<conversation>|<your user id>`), then open each
+         *     message's `sealed` with the conversation key.
+         */
+        readonly SealedKeyOut: {
+            /** Conversation */
+            readonly conversation: string;
+            /** Public Jwk */
+            readonly public_jwk: {
+                readonly [key: string]: unknown;
+            };
+            readonly wrap?: components["schemas"]["SealedKeyWrapOut"] | null;
+            /**
+             * Recipient Jkt
+             * @default
+             */
+            readonly recipient_jkt: string;
+            /**
+             * Current
+             * @default false
+             */
+            readonly current: boolean;
+            readonly keyset?: components["schemas"]["SealedKeysetOut"] | null;
+            /**
+             * Index Offsets
+             * @default []
+             */
+            readonly index_offsets: readonly number[] | null;
+            /**
+             * Version
+             * @default 1
+             */
+            readonly version: number;
+            /**
+             * Kem Algs
+             * @default []
+             */
+            readonly kem_algs: readonly string[];
+            /**
+             * Previous
+             * @default []
+             */
+            readonly previous: readonly components["schemas"]["PreviousKeyOut"][];
+            readonly campaign_rotation?: components["schemas"]["CampaignRotationOut"] | null;
+        };
+        /**
+         * SealedKeyWrapOut
+         * @description The conversation's private key, wrapped to one person's vault key: `{alg:
+         *     "rsa-oaep-4096", kid, wk, n, ct}` to their RSA key, or `{alg: "ecdh-es", epk, n, ct}`
+         *     to their P-256 key (`registry.ts::unwrapKey`).
+         */
+        readonly SealedKeyWrapOut: {
+            /**
+             * Alg
+             * @enum {string}
+             */
+            readonly alg: "rsa-oaep-4096" | "ecdh-es" | "ecdh-es+mlkem1024";
+            /** Epk */
+            readonly epk?: string | null;
+            /** Kct */
+            readonly kct?: string | null;
+            /** Kid */
+            readonly kid?: string | null;
+            /** Wk */
+            readonly wk?: string | null;
+            /** N */
+            readonly n: string;
+            /** Ct */
+            readonly ct: string;
+        };
+        /**
+         * SealedKeysetOut
+         * @description The reader's own vault keyset — its public half and its seals, never a private
+         *     key — so a surface with no browser session (the embedded panel) can unlock it.
+         */
+        readonly SealedKeysetOut: {
+            /** User Id */
+            readonly user_id: string;
+            /** Prf Input */
+            readonly prf_input: string;
+            /**
+             * Exists
+             * @default true
+             */
+            readonly exists: boolean;
+            /** Public Jwk */
+            readonly public_jwk: {
+                readonly [key: string]: unknown;
+            };
+            /** Seals */
+            readonly seals: readonly {
+                readonly [key: string]: unknown;
+            }[];
+        };
+        /**
+         * SessionAudienceOut
+         * @description Who can see this session, in one line, from the same pieces as the session ACL.
+         */
+        readonly SessionAudienceOut: {
+            /**
+             * Label
+             * @description Who it is visible to, e.g. "Only you", "Everyone on this email thread (4)".
+             */
+            readonly label: string;
+            /**
+             * Extras
+             * @description Who else may, e.g. "Trellis may review (coaching)".
+             */
+            readonly extras?: readonly string[];
+            /**
+             * Count
+             * @description How many people in the workspace can read it.
+             */
+            readonly count: number;
+        };
+        /** SessionDetailOut */
+        readonly SessionDetailOut: {
+            /** Content Deleted At */
+            readonly content_deleted_at?: string | null;
+            /**
+             * Backfill Pending
+             * @default false
+             */
+            readonly backfill_pending: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            readonly id: string;
+            /** Agent Slug */
+            readonly agent_slug: string | null;
+            /** Project */
+            readonly project: string;
+            /** Workspace */
+            readonly workspace: string;
+            /** Title */
+            readonly title: string;
+            /**
+             * Opening
+             * @default
+             */
+            readonly opening: string;
+            /** Status */
+            readonly status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Last Activity At
+             * Format: date-time
+             */
+            readonly last_activity_at: string;
+            /**
+             * Origin
+             * @default web
+             */
+            readonly origin: string;
+            /**
+             * Running
+             * @default false
+             */
+            readonly running: boolean;
+            /**
+             * Turn In Flight
+             * @default false
+             */
+            readonly turn_in_flight: boolean;
+            /**
+             * Queued Turns
+             * @default 0
+             */
+            readonly queued_turns: number;
+            /**
+             * Subagents Running
+             * @default 0
+             */
+            readonly subagents_running: number;
+            /** Runner Name */
+            readonly runner_name?: string | null;
+            /** Runner Id */
+            readonly runner_id?: string | null;
+            /**
+             * Runner Host
+             * @default
+             */
+            readonly runner_host: string;
+            /** Runner Location */
+            readonly runner_location?: string | null;
+            readonly runner_fleet?: components["schemas"]["SessionRunnerFleetOut"] | null;
+            /**
+             * Runner Owner Name
+             * @default
+             */
+            readonly runner_owner_name: string;
+            /** Requested Runner Name */
+            readonly requested_runner_name?: string | null;
+            /**
+             * Emdash Project
+             * @default
+             */
+            readonly emdash_project: string;
+            /** Runner Online */
+            readonly runner_online?: boolean | null;
+            /** Runner Status */
+            readonly runner_status?: string | null;
+            /**
+             * Runner Signed Out
+             * @default false
+             */
+            readonly runner_signed_out: boolean;
+            /**
+             * Runner Model
+             * @default
+             */
+            readonly runner_model: string;
+            /**
+             * Session Key
+             * @default
+             */
+            readonly session_key: string;
+            /**
+             * Cli
+             * @default
+             */
+            readonly cli: string;
+            /**
+             * Transferring
+             * @default false
+             */
+            readonly transferring: boolean;
+            /**
+             * Waiting On You
+             * @default false
+             */
+            readonly waiting_on_you: boolean;
+            /**
+             * Close Error
+             * @default
+             */
+            readonly close_error: string;
+            /**
+             * Runner Reported
+             * @default false
+             */
+            readonly runner_reported: boolean;
+            /** Close Error At */
+            readonly close_error_at?: string | null;
+            /**
+             * Notify Every Completion
+             * @default false
+             */
+            readonly notify_every_completion: boolean;
+            /**
+             * Sensitive
+             * @default false
+             */
+            readonly sensitive: boolean;
+            /** You Are In It */
+            readonly you_are_in_it?: boolean | null;
+            /**
+             * Can Transfer
+             * @default false
+             */
+            readonly can_transfer: boolean;
+            /**
+             * Started By Name
+             * @default
+             */
+            readonly started_by_name: string;
+            /**
+             * Started By You
+             * @default false
+             */
+            readonly started_by_you: boolean;
+            /**
+             * Origin Resource
+             * @default
+             */
+            readonly origin_resource: string;
+            /**
+             * Last Reply
+             * @default
+             */
+            readonly last_reply: string;
+            /**
+             * Agent Spoke Last
+             * @default false
+             */
+            readonly agent_spoke_last: boolean;
+            /**
+             * Turn Mode
+             * @default
+             */
+            readonly turn_mode: string;
+            /**
+             * Turn Origin
+             * @default
+             */
+            readonly turn_origin: string;
+            /** Turn Runner Name */
+            readonly turn_runner_name?: string | null;
+            /**
+             * Feed Status
+             * @default
+             */
+            readonly feed_status: string;
+            /**
+             * Runner Requirements
+             * @default []
+             */
+            readonly runner_requirements: readonly string[];
+            /** Created By */
+            readonly created_by?: string | null;
+            /**
+             * Provenance
+             * @default {}
+             */
+            readonly provenance: {
+                readonly [key: string]: unknown;
+            };
+            /** Parent Turn Id */
+            readonly parent_turn_id?: string | null;
+            /** Parent Session Id */
+            readonly parent_session_id?: string | null;
+            /**
+             * Parent Task
+             * @default
+             */
+            readonly parent_task: string;
+            /**
+             * Parent Claude Session
+             * @default
+             */
+            readonly parent_claude_session: string;
+            /**
+             * Relation
+             * @default
+             */
+            readonly relation: string;
+            /**
+             * Ownership
+             * @default
+             */
+            readonly ownership: string;
+            /** Handoff To */
+            readonly handoff_to?: string | null;
+            /**
+             * Handoff Reason
+             * @default
+             */
+            readonly handoff_reason: string;
+            /** Owner Agent Slug */
+            readonly owner_agent_slug?: string | null;
+            /**
+             * Reap State
+             * @default
+             */
+            readonly reap_state: string;
+            /** Reaped At */
+            readonly reaped_at?: string | null;
+            /**
+             * Activity
+             * @default {}
+             */
+            readonly activity: {
+                readonly [key: string]: unknown;
+            };
+            readonly slack?: components["schemas"]["SlackBindingOut"] | null;
+            /** Messages */
+            readonly messages: readonly components["schemas"]["MessageOut"][];
+            /** Menu */
+            readonly menu?: {
+                readonly [key: string]: unknown;
+            } | null;
+            /**
+             * Subagents
+             * @default []
+             */
+            readonly subagents: readonly {
+                readonly [key: string]: unknown;
+            }[];
+            /** Turn Status */
+            readonly turn_status?: {
+                readonly [key: string]: unknown;
+            } | null;
+            /** My Role */
+            readonly my_role?: string | null;
+            /**
+             * Can Add People
+             * @default false
+             */
+            readonly can_add_people: boolean;
+            readonly audience?: components["schemas"]["SessionAudienceOut"] | null;
+            /**
+             * Your Join Request
+             * @default
+             */
+            readonly your_join_request: string;
+            /**
+             * Can Move
+             * @default false
+             */
+            readonly can_move: boolean;
+            /**
+             * Can Delete Content
+             * @default false
+             */
+            readonly can_delete_content: boolean;
+            /**
+             * Has More Before
+             * @default false
+             */
+            readonly has_more_before: boolean;
+            /** Oldest Loaded Turn Index */
+            readonly oldest_loaded_turn_index?: number | null;
+            readonly sealed_key?: components["schemas"]["SealedKeyOut"] | null;
+        };
+        /**
          * StreamStateOut
          * @description Whether the bound runner is being asked to stream this session live.
          */
         readonly StreamStateOut: {
             /** Streaming */
             readonly streaming: boolean;
-        };
-        /**
-         * PageStateOut
-         * @description The stored view, with the server-assigned `version` folded in.
-         *
-         *     An empty `state` means no page is attached OR the page declares nothing.
-         *     Those are the same to a reader and deliberately so; neither is "the screen
-         *     is blank".
-         */
-        readonly PageStateOut: {
-            /**
-             * State
-             * @default {}
-             */
-            readonly state: {
-                readonly [key: string]: unknown;
-            };
-            /**
-             * Version
-             * @default 0
-             */
-            readonly version: number;
-        };
-        /**
-         * PageStateIn
-         * @description What the attached page currently shows.
-         *
-         *     Replaces any previous declaration wholesale. Bounded on the server: a page
-         *     that sends the rows it displays rather than the selection of them is
-         *     refused, because the agent re-reads those rows itself under the caller's own
-         *     permissions.
-         */
-        readonly PageStateIn: {
-            /**
-             * State
-             * @default {}
-             */
-            readonly state: {
-                readonly [key: string]: unknown;
-            };
         };
     };
     responses: never;
@@ -861,10 +2060,10 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    readonly apps_canopy_sessions_api_list_sessions: {
+    readonly canopy_sessions_list_sessions: {
         readonly parameters: {
             readonly query?: {
-                readonly state?: string;
+                readonly state?: "active" | "archived" | "all";
                 readonly limit?: number;
                 readonly source?: string;
                 readonly opp_slug?: string;
@@ -873,6 +2072,25 @@ export interface operations {
                 readonly embed_app?: string;
                 readonly resource?: string;
                 readonly page_path?: string;
+                readonly reply?: boolean;
+                readonly session_key?: string;
+                readonly q?: string;
+                readonly repo?: string;
+                readonly branch?: string;
+                readonly pr?: string;
+                readonly since?: string | null;
+                readonly until?: string | null;
+                readonly runner?: string;
+                readonly of_user?: number | null;
+                readonly slack_channel?: string;
+                readonly parent_session?: string | null;
+                readonly parent_turn?: string | null;
+                readonly ownership?: ("managed" | "handoff" | "none") | null;
+                readonly handoff_to?: string;
+                readonly reap_state?: ("reaped" | "needs_judgment" | "settled" | "none") | null;
+                readonly orphaned?: boolean | null;
+                readonly handoff_stale?: boolean | null;
+                readonly agent?: string;
             };
             readonly header?: never;
             readonly path?: never;
@@ -889,12 +2107,22 @@ export interface operations {
                     readonly "application/json": readonly components["schemas"]["SessionOut"][];
                 };
             };
+            /** @description Unprocessable Content */
+            readonly 422: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
-    readonly apps_canopy_sessions_api_get_session: {
+    readonly canopy_sessions_get_session: {
         readonly parameters: {
             readonly query?: {
                 readonly full?: boolean;
+                readonly view?: ("full" | "conversation" | "userinput" | "opening") | null;
             };
             readonly header?: never;
             readonly path: {
@@ -915,7 +2143,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_canopy_sessions_api_list_messages: {
+    readonly list_messages: {
         readonly parameters: {
             readonly query: {
                 readonly before: number;
@@ -940,7 +2168,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_canopy_sessions_api_attach_session: {
+    readonly attach_session: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -962,7 +2190,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_canopy_sessions_api_detach_session: {
+    readonly detach_session: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -984,7 +2212,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_canopy_sessions_api_place: {
+    readonly place: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1010,7 +2238,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_canopy_sessions_api_declare_page_state: {
+    readonly canopy_sessions_declare_page_state: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1036,7 +2264,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_tokens_contact_api_list_sessions: {
+    readonly tokens_contact_list_sessions: {
         readonly parameters: {
             readonly query?: {
                 readonly source?: string;
@@ -1045,6 +2273,7 @@ export interface operations {
                 readonly opp_run_id?: string;
                 readonly resource?: string;
                 readonly page_path?: string;
+                readonly state?: string;
             };
             readonly header?: never;
             readonly path?: never;
@@ -1063,7 +2292,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_tokens_contact_api_get_session: {
+    readonly tokens_contact_get_session: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1085,7 +2314,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_tokens_contact_api_messages: {
+    readonly messages: {
         readonly parameters: {
             readonly query: {
                 readonly before: number;
@@ -1110,7 +2339,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_tokens_contact_api_send: {
+    readonly tokens_contact_send: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1138,7 +2367,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_tokens_contact_api_attach: {
+    readonly attach: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1162,7 +2391,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_tokens_contact_api_detach: {
+    readonly detach: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1186,7 +2415,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_harness_api_list_runners: {
+    readonly list_runners: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1206,7 +2435,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_harness_api_list_sessions: {
+    readonly harness_list_sessions: {
         readonly parameters: {
             readonly query?: never;
             readonly header?: never;
@@ -1226,12 +2455,17 @@ export interface operations {
             };
         };
     };
-    readonly apps_harness_api_list_turns: {
+    readonly harness_list_turns: {
         readonly parameters: {
             readonly query?: {
                 readonly agent?: string | null;
                 readonly status?: string | null;
                 readonly limit?: number;
+                readonly huddle?: string | null;
+                readonly parent_turn?: string | null;
+                readonly before?: string | null;
+                readonly since?: string | null;
+                readonly runner?: string | null;
             };
             readonly header?: never;
             readonly path?: never;
@@ -1250,7 +2484,7 @@ export interface operations {
             };
         };
     };
-    readonly apps_harness_api_read_turn_events: {
+    readonly read_turn_events: {
         readonly parameters: {
             readonly query?: {
                 readonly after?: number;

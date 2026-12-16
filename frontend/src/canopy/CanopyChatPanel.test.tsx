@@ -574,6 +574,7 @@ describe("CanopyChatPanel", () => {
     fetchOlderMessagesMock.mockResolvedValue({
       messages: [
         {
+          id: "m-4",
           turn_index: 4,
           role: "user",
           content: {},

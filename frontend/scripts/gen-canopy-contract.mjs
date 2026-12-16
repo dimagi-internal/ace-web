@@ -27,7 +27,7 @@
  * notice you are widening the coupling.
  *
  * Usage:
- *   npm run gen:canopy-api                    # against deployed labs canopy
+ *   npm run gen:canopy-api                    # against deployed canopy (DEFAULT_URL)
  *   CANOPY_SCHEMA_URL=... npm run gen:canopy-api
  *   CANOPY_SCHEMA_FILE=path npm run gen:canopy-api
  */
@@ -39,32 +39,32 @@ import { join } from 'node:path'
 /**
  * Every canopy operation ace-web calls, as `<method> <path>`.
  *
- * Paths carry canopy's `/canopy` script-name prefix because that is how they
- * appear in the served schema (`FORCE_SCRIPT_NAME=/canopy` on labs) — and it is
- * also how ace-web reaches them, since `CanopyStatus.base_url` already includes
- * the prefix and `api.ts` appends `/api/...` to it.
+ * Paths are exactly the served schema's path keys (`/api/...`, canopy is served
+ * at its host's root). They are the same suffix `api.ts` appends to
+ * `CanopyStatus.base_url`, so the browser's request URL is always
+ * `<base_url><path>` — any deploy prefix lives in `base_url`, never here.
  */
 const CONSUMED = [
-  ['get', '/canopy/api/canopy-sessions/'],
-  ['get', '/canopy/api/canopy-sessions/{session_id}'],
-  ['get', '/canopy/api/canopy-sessions/{session_id}/messages'],
-  ['post', '/canopy/api/canopy-sessions/{session_id}/attach'],
-  ['post', '/canopy/api/canopy-sessions/{session_id}/detach'],
-  ['post', '/canopy/api/canopy-sessions/{session_id}/place'],
-  ['put', '/canopy/api/canopy-sessions/{session_id}/page-state'],
+  ['get', '/api/canopy-sessions/'],
+  ['get', '/api/canopy-sessions/{session_id}'],
+  ['get', '/api/canopy-sessions/{session_id}/messages'],
+  ['post', '/api/canopy-sessions/{session_id}/attach'],
+  ['post', '/api/canopy-sessions/{session_id}/detach'],
+  ['post', '/api/canopy-sessions/{session_id}/place'],
+  ['put', '/api/canopy-sessions/{session_id}/page-state'],
   // The contact surface. A visitor ace-web vouches for who has no canopy
   // account is a CONTACT, and reaches these instead of the routes above —
   // same conversation, different principal, so both halves are consumed.
-  ['get', '/canopy/api/contact/sessions'],
-  ['get', '/canopy/api/contact/sessions/{session_id}'],
-  ['get', '/canopy/api/contact/sessions/{session_id}/messages'],
-  ['post', '/canopy/api/contact/sessions/{session_id}/send'],
-  ['post', '/canopy/api/contact/sessions/{session_id}/attach'],
-  ['post', '/canopy/api/contact/sessions/{session_id}/detach'],
-  ['get', '/canopy/api/harness/runners/'],
-  ['get', '/canopy/api/harness/sessions'],
-  ['get', '/canopy/api/harness/turns/'],
-  ['get', '/canopy/api/harness/turns/{turn_id}/events'],
+  ['get', '/api/contact/sessions'],
+  ['get', '/api/contact/sessions/{session_id}'],
+  ['get', '/api/contact/sessions/{session_id}/messages'],
+  ['post', '/api/contact/sessions/{session_id}/send'],
+  ['post', '/api/contact/sessions/{session_id}/attach'],
+  ['post', '/api/contact/sessions/{session_id}/detach'],
+  ['get', '/api/harness/runners/'],
+  ['get', '/api/harness/sessions'],
+  ['get', '/api/harness/turns/'],
+  ['get', '/api/harness/turns/{turn_id}/events'],
 ]
 
 const DEFAULT_URL = 'https://canopy.dimagi.com/api/openapi.json'
