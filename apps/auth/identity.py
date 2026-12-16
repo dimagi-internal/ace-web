@@ -55,6 +55,12 @@ def normalize_email(email: str | None) -> str:
     return (email or "").strip().lower()
 
 
+def default_next_url() -> str:
+    """Where a sign-in lands with no (or an off-host) `next`: ace-web's own root.
+    On the shared labs host a bare `/` routes to another app."""
+    return f"{settings.FORCE_SCRIPT_NAME or ''}/"
+
+
 def not_admitted_message() -> str:
     """The refusal shown for an un-invited outsider, identical for every method."""
     allowed = getattr(settings, "ACE_ALLOWED_EMAIL_DOMAINS", []) or []

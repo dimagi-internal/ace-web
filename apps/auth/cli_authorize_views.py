@@ -9,7 +9,8 @@ This view:
     Google, Connect, or a password AND its second factor (@login_required, and
     `mfa_enforcement`, whose middleware already confines an unfinished password
     session — checked again here because this page mints a credential). A bearer
-    token cannot mint another token here: that would make one leaked PAT a
+    token, or a session traded for one at pat-to-session, cannot mint another token
+    here (`mfa_enforcement.acts_by_token`): that would make one leaked PAT a
     permanent one.
   - Validates the callback URL is a loopback HTTP target (rejecting
     anything that could leak the token to a remote host).
@@ -36,7 +37,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from .mfa_enforcement import is_bearer, request_needs_second_factor
+from .mfa_enforcement import acts_by_token, request_needs_second_factor
 from .models import PersonalToken
 
 logger = logging.getLogger(__name__)
@@ -80,7 +81,7 @@ def cli_authorize(request: HttpRequest) -> HttpResponse:
     state = (request.GET.get("state") or "").strip()
     label = (request.GET.get("label") or DEFAULT_LABEL).strip()[:MAX_LABEL_LEN] or DEFAULT_LABEL
 
-    if is_bearer(request):
+    if acts_by_token(request):
         return HttpResponseForbidden("Sign in in a browser to authorize a CLI token.")
     if request_needs_second_factor(request):
         return HttpResponseRedirect(reverse("mfa_index"))

@@ -203,8 +203,7 @@ def oauth_callback(request: HttpRequest) -> HttpResponse:
     # Read the post-login target before login() — it may flush the session.
     # Default to FORCE_SCRIPT_NAME so the redirect lands on ace-web,
     # not the ALB root (which routes to a different app on shared infra).
-    _prefix = settings.FORCE_SCRIPT_NAME or ""
-    default_next = f"{_prefix}/" if _prefix else "/"
+    default_next = identity.default_next_url()
     next_url = request.session.pop("oauth_next", default_next)
     request.session.pop("oauth_state", None)
     request.session.pop("oauth_code_verifier", None)
@@ -236,7 +235,7 @@ def oauth_callback(request: HttpRequest) -> HttpResponse:
     logger.info(f"Successfully authenticated user {email} via Connect OAuth")
 
     if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
-        next_url = "/"
+        next_url = default_next
 
     return redirect(next_url)
 

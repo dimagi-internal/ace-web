@@ -92,6 +92,7 @@ channel layer, presence and caches. Versions: `pyproject.toml`, `frontend/packag
 - Decide access by capability, never by role name: `apps/workspaces/permissions.py::MINIMUM_ROLE` via `perms.can` / `apps/api/deps.py::resolve_workspace_for`. `tests/test_roles_named_only_in_workspaces.py` fails on role names outside `apps/workspaces/`.
 - Non-members get 404, not 403, so existence isn't leaked. Every authorization check covers the resource, not just "signed in" — WebSocket consumers included (`docs/architecture/realtime.md`).
 - Every membership change goes through `apps/workspaces/audit.py::record_membership_change`; every tenancy change writes a `TenancyChange` (`apps/opps/tenancy.py`) — same transaction.
+- A token cannot mint a token: a bearer request or a `pat-to-session` cookie (`mfa_enforcement.acts_by_token`) is refused at `POST /api/tokens`, `/auth/cli/authorize/` and the admin. Check `acts_by_token` on any new credential-minting or admin path.
 - Session cookies are tenant-unique and path-scoped (`sessionid_ace`, `csrftoken_ace` on `/ace/`) because the host is shared with other labs apps.
 
 **Opps, Drive and caching**
