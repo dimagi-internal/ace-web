@@ -42,7 +42,9 @@ logger = logging.getLogger(__name__)
 #: lives on `UserManager.get_by_natural_key`).
 SESSION_BACKEND = "django.contrib.auth.backends.ModelBackend"
 
-METHOD_PASSWORD = "password"
+#: The email + password door (allauth's). Named for the door, not the secret: it is
+#: logged, and nothing secret ever travels under this name.
+METHOD_EMAIL = "email"
 METHOD_GOOGLE = "google"
 METHOD_CONNECT = "connect"
 #: Identity providers: their sign-in is the whole proof (the provider holds the second

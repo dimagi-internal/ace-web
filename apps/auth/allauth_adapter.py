@@ -43,7 +43,7 @@ def admits_password_sign_in(user) -> bool:
     if user is None or not user.is_active:
         return False
     email = identity.normalize_email(user.email)
-    return bool(email) and identity.admit(email, method=identity.METHOD_PASSWORD)
+    return bool(email) and identity.admit(email, method=identity.METHOD_EMAIL)
 
 
 #: allauth mail ace-web sends, and nothing else: each password flow's own message (a
