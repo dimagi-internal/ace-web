@@ -1,6 +1,5 @@
-"""Per-opp tenancy: model rules, API, copy-on-create.
-
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § Tenancy, § B.
+"""Per-opp tenancy: model rules, API, copy-on-create (``apps/opps/tenancy.py``,
+``apps/opps/tenancy_api.py``).
 """
 
 import pytest

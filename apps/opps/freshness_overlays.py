@@ -90,8 +90,8 @@ one Drive folder listing + parse + return the new field value. Failure
 (Drive blip, missing folder) MUST preserve the cached value — never clobber
 a perfectly good cached list with an empty list from a transient failure.
 
-See ``docs/learnings/drive-changes-api-parent-folder-blind-spot.md`` for the
-trade-off + history.
+See ``docs/architecture/opp-workbench.md`` § "The parent-folder blind spot
+and freshness overlays" for the rules.
 """
 from __future__ import annotations
 
@@ -400,8 +400,8 @@ OVERLAYS: list[FreshnessOverlay] = SNAPSHOT_OVERLAYS
 # An overlay here would have paid 10-30 Drive list calls on every cache
 # hit; the run_state approach pays zero.
 #
-# See: docs/learnings/run-state-vs-artifact-presence.md
-#      docs/learnings/drive-changes-api-parent-folder-blind-spot.md
+# See: docs/architecture/opp-workbench.md § Reading a run, and
+#      § The parent-folder blind spot and freshness overlays.
 #
 # If a NEW user-visible staleness bug surfaces here that the run_state
 # approach can't cover, open a follow-up issue rather than expanding

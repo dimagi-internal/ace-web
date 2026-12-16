@@ -17,11 +17,11 @@ Per-opp step rows are synthesized from the dynamic skill registry in
 ``apps.opps.skills`` (loaded from plugin agent frontmatter). The
 artifact manifest (`lib/artifact-manifest.ts` in the plugin) drives
 file→skill attribution — each manifest entry declares which skill
-produces a given path. Each opp is a single run; the ``run_id`` slot
-always contains ``"r1"`` and exists only because the frontend payload
-shape predates the drop-multi-run refactor.
+produces a given path. A legacy flat-layout opp reads as one synthetic
+run whose ``run_id`` is ``"r1"``; a multi-run opp has one run per
+``runs/<run-id>/`` folder.
 
-See docs/plans/2026-04-20-drop-multi-run-simplify.md § deferred work.
+Format reference: docs/architecture/opp-workbench.md § Folder layout.
 """
 from __future__ import annotations
 

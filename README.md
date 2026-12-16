@@ -2,7 +2,8 @@
 
 Browser-based workbench for the ACE (CRISPR-Connect) initiative.
 
-ace-web is the web companion to the [`ace` Claude Code plugin](../ace/). It
+ace-web is the web companion to the `ace` Claude Code plugin
+(`dimagi-internal/ace`). It
 gives a Dimagi team or third-party LLO a place to:
 
 - See every ACE opportunity in their workspace, with per-skill artifacts,
@@ -20,37 +21,20 @@ Drive is the source of truth: opps live as files under `ACE/<opp-slug>/`
 in a workspace's Drive folder; ace-web reads through to them via a shared
 service account.
 
-## Status
-
-- **Initial development complete (2026-04-21).** Phases 1-4 shipped.
-  Phase 5 ("Polish": observability, evals, a11y, security review) was
-  reviewed and **deferred indefinitely** — revisit only when a concrete
-  pain point shows up.
-- **Multi-tenant Workspaces shipped (2026-04-27).** The hard-coded
-  `ACE_DRIVE_ROOT_FOLDER_ID` is now migration-only; each workspace owns
-  its own Drive folder + member list (Owner / Editor / Viewer), with
-  self-onboarding at `/welcome` and invite-by-email at `/invite/<token>`.
-
-For a phase-by-phase status table and the canonical map of where things
-live, see [`CLAUDE.md`](./CLAUDE.md). For the whole-product vision and
-the engineering execution plan it phases into, see
-[`docs/specs/2026-04-08-ace-web-design.md`](./docs/specs/2026-04-08-ace-web-design.md).
+Each workspace owns its own Drive folder and member list (Owner / Editor /
+Viewer), with self-onboarding at `/welcome` and invite-by-email at
+`/invite/<token>`.
 
 ## Where things live
 
-- **Design spec** (the whole vision): `docs/specs/2026-04-08-ace-web-design.md`
-- **Implementation plans** (per phase): `docs/plans/`
-- **Learnings** (load-bearing gotchas — read before touching the relevant
-  area): `docs/learnings/`
-- **Architecture notes**: `docs/architecture/`
-- **Deploy runbook**: `docs/deploy.md`
-- **Agent context** (what every Claude session reads first): `CLAUDE.md`
+- **Agent context and the map of the codebase** (what every Claude session
+  reads first): [`CLAUDE.md`](./CLAUDE.md)
+- **Topic docs** (how each area works today — read before touching it):
+  `docs/architecture/`
+- **Deploy, infra, local dev and merge process**: [`docs/deploy.md`](./docs/deploy.md)
 
 The broader ACE plugin (CRISPR-Connect orchestration) lives in the
-sibling `ace` repo at `../ace/`. ace-web is a separate module — its
-design spec lives here, not there. This repo is consumed as a git
-submodule from `ace`, but day-to-day work happens in this repo
-directly to avoid submodule pointer churn.
+sibling `ace` repo. ace-web is a separate module with its own docs.
 
 ## Quick start (local dev)
 
@@ -107,9 +91,9 @@ and adds it to uvicorn's `--reload-dir`, so a save in the plugin repo
 triggers a uvicorn restart and the next request reads the fresh
 manifest / skill registry.
 
-This is local-only by design — production keeps its baked, immutable
-plugin snapshot, and `build-backend.yml` clones the latest plugin SHA
-on every backend image build so deploys always pick up `main`.
+This is local-only by design. In production the image bakes the plugin's
+current `main` at build time, and each task refreshes it to the latest
+`main` on boot (`scripts/refresh-ace-plugin.sh`; see `docs/deploy.md`).
 
 ### Trying it out — no credentials needed
 
@@ -124,8 +108,8 @@ The dev container ships with a test-login escape hatch enabled
    folder shared with the configured service account if you want Drive
    features to work; otherwise opps will be empty.
 3. Chat is canopy-hosted, so trying it locally needs a local canopy-web
-   checkout running plus a `CANOPY_SIGNING_KEY` (see `CLAUDE.md`'s
-   "Chat is canopy-hosted, full stop" section) — without one,
+   checkout running plus a `CANOPY_SIGNING_KEY` (see the canopy section of
+   `CLAUDE.md`) — without one,
    `GET /api/canopy/status` reports `enabled: false` and the chat surfaces
    show "chat is unreachable" rather than a dead page. ACE runs execute on
    canopy too: with run execution off, starting one marks it failed.
@@ -138,14 +122,14 @@ credential for chat and runs.
 
 ## Stack
 
-- **Backend**: Django 6.1 + Channels 4 + DRF, ASGI via uvicorn
+- **Backend**: Django 6.1 + Channels 4 + Django Ninja, ASGI via uvicorn
 - **Frontend**: React 19 + Vite + TypeScript + Tailwind + shadcn/ui
+  (conventions: `docs/architecture/frontend.md`)
 - **Data**: PostgreSQL (AWS RDS in prod, local Postgres via docker compose)
 - **Realtime**: interactive chat's realtime path is canopy-web's WebSocket
   (browser connects directly, delegated-token authed). ace-web's own
   Channels WS (`OppConsumer`, channels-redis backed by ElastiCache in prod)
-  is the one surface left server-side, for opp-workbench live updates —
-  `SessionConsumer` (chat) was retired along with ace-web's own chat UI.
+  carries opp-workbench live updates, plus the presence socket.
 - **Drive access**: shared Google service account, key in AWS Secrets
   Manager (`ACE_DRIVE_SA_KEY_JSON`)
 - **Claude**: chat and ACE runs execute on canopy-web's runner fleet, not
@@ -168,7 +152,7 @@ build, secrets, rollbacks, first-time setup).
 ## Tests
 
 ```bash
-pytest -v        # backend
-bunx tsc -b      # frontend type check
-ruff check .     # lint
+.venv/bin/pytest -v      # backend (provision .venv first — see docs/deploy.md)
+.venv/bin/ruff check .   # lint
+cd frontend && bun run test && bunx tsc -b   # frontend tests + type check
 ```

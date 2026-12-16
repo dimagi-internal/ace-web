@@ -145,8 +145,9 @@ export interface paths {
          *
          *     Returns ``response={200: dict}`` deliberately — the payload nests the
          *     legacy ``serialize_opp_*`` step/judge/decision shapes, which a thin
-         *     Pydantic schema would silently drop fields from (see CLAUDE.md § Rich
-         *     response shapes over strict Pydantic outputs).
+         *     Pydantic schema would silently drop fields from (see
+         *     docs/architecture/opp-workbench.md, "Rich response shapes over strict
+         *     Pydantic outputs").
          */
         readonly get: operations["apps_opps_api_get_run_replay"];
         readonly put?: never;
@@ -687,8 +688,8 @@ export interface paths {
          * @description A simulation with every frame's panels and the event log.
          *
          *     ``response={200: dict}``: the panel shape is read from Drive YAML and
-         *     a thin schema would silently drop fields (CLAUDE.md § Rich response
-         *     shapes over strict Pydantic outputs).
+         *     a thin schema would silently drop fields (docs/architecture/opp-workbench.md,
+         *     "Rich response shapes over strict Pydantic outputs").
          */
         readonly get: operations["apps_opps_simulations_api_get_simulation"];
         readonly put?: never;
@@ -3226,8 +3227,8 @@ export interface components {
          *
          *     All fields are observable facts (Drive content, ORM rows, derived
          *     URLs). NO inferred liveness claims — the caller renders timestamps
-         *     and lets the user decide what's actually alive. See the design doc
-         *     `docs/specs/2026-05-16-workspace-activity-view-design.md`.
+         *     and lets the user decide what's actually alive. See
+         *     `docs/architecture/workspace-activity.md`.
          */
         readonly WorkspaceActivityRowOut: {
             /** Opp Slug */

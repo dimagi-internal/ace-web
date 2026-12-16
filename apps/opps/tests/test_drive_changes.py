@@ -186,7 +186,7 @@ def test_a_new_file_reports_its_parent_folder(workspace, client):
     """A cached snapshot tracks the folders it listed, never a file created
     after it — so a new file must surface through its parent, or a screenshot
     written into a new previews/ folder stays invisible (the blind spot in
-    docs/learnings/drive-changes-api-parent-folder-blind-spot.md)."""
+    docs/architecture/opp-workbench.md § The parent-folder blind spot)."""
     observe(workspace, client)  # seed
     alpha = client.folder_id("ACE/alpha")
     previews = client.create_folder(alpha, "previews")

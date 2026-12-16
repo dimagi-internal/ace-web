@@ -79,8 +79,8 @@ class Session(models.Model):
     idd_ref = models.CharField(max_length=500, null=True, blank=True)
     cli_session_id = models.CharField(max_length=200, null=True, blank=True)
 
-    # ACE opp linkage — populated when a Session is launched from the Workbench
-    # via "Discuss in chat". See apps/opps and docs/specs/.
+    # ACE opp linkage — the opp/run/step a run (or uploaded transcript) belongs
+    # to; mirrored into the canopy session's metadata (docs/architecture/canopy.md).
     # Strings, not FKs: Opps live in Google Drive, not Postgres.
     opp_slug = models.CharField(max_length=64, blank=True, default="")
     opp_run_id = models.CharField(max_length=64, blank=True, default="")

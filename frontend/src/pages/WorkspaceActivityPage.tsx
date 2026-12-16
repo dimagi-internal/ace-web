@@ -4,7 +4,7 @@
  * Observable facts only: we render timestamps as deltas and source as a fact ("ace-web" /
  * "Drive only"), never claim a plugin is alive.
  *
- * Spec: docs/specs/2026-05-16-workspace-activity-view-design.md.
+ * See docs/architecture/workspace-activity.md.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";

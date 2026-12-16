@@ -7,7 +7,8 @@ other sign-in methods.
 
 Why hand-rolled (httpx + PyJWT) rather than authlib: ace-web already runs the
 Connect flow this way, PyJWT[crypto] is already a dependency, and the whole
-Google surface is ~100 lines. django-allauth stays out, as CLAUDE.md records.
+Google surface is ~100 lines. allauth runs only the password door; Google keeps this
+flow and its registered redirect URI (docs/architecture/auth.md).
 
 Everything the OIDC spec asks of a relying party is checked, not trusted to
 the TLS channel: state (in the view), PKCE S256, and on the ID token the

@@ -13,7 +13,7 @@ type LoadState =
 
 /**
  * A simulation inside the opp workbench: `/w/<ws>/opps/<opp>/simulations/<id>`.
- * Spec: docs/specs/2026-12-08-time-based-simulation-design.md § Viewing.
+ * See docs/architecture/opp-workbench.md § Simulations.
  * The workbench itself is `SimulationWorkbench`; this page loads the members'
  * payload and adds the members' header pieces (opp link, Share, All simulations).
  */

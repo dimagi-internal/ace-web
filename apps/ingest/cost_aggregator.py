@@ -1,9 +1,8 @@
 # apps/ingest/cost_aggregator.py
 """Walk a list of CostEvents and produce a structured cost breakdown.
 
-The output JSON shape is documented in
-docs/specs/2026-05-03-cost-timing-breakdown-design.md and persisted to
-Session.cost_breakdown.
+The output is persisted to Session.cost_breakdown; see
+docs/architecture/ingest.md § Cost & timing for its writers and invariants.
 
 This module is pure: no Django, no IO. Aggregator is unit-testable
 against fixture-derived event lists.

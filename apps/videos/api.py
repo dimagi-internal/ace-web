@@ -1210,7 +1210,7 @@ def serve_media(
         #    the gdrive: / library: ref the same way.
         #
         # 3. Final.mp4 published from another host — labs doesn't run
-        #    the render chain (no ElevenLabs key, see CLAUDE.md), so a
+        #    the render chain (no ElevenLabs key, see docs/architecture/videos.md), so a
         #    ``render_locally.py --publish`` from a Mac is the only way
         #    final.mp4 ends up in Drive. Lazy-pull it on demand so the
         #    publish flow actually surfaces on labs.

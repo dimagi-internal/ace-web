@@ -1,7 +1,26 @@
 """Walk a CostEvent stream and emit a hierarchical structure tree.
 
-Output shape: documented at the top of
-docs/plans/2026-05-10-session-structure-view.md.
+Output shape (the frontend under frontend/src/components/structure/ dispatches
+on it; see docs/architecture/ingest.md § Structure view):
+
+    {schema_version, computed_at,
+     session: {wall_time_seconds, estimated_cost_usd, cost_is_partial, tokens, status},
+     phases: [ {kind: "phase", name, display, ordinal, ...totals, status, children} ]}
+
+Node kinds: ``phase | skill | tool | parallel_group | direct_turn``.
+  * ``skill`` — a Skill/Agent dispatch; ``is_subagent`` marks Agent dispatches
+    (rendered collapsed). Children recurse.
+  * ``tool`` — one tool call: tool_use_id, tool_name, label, started_at,
+    wall_time_seconds, status.
+  * ``parallel_group`` — two or more ``tool`` nodes issued in the same
+    assistant turn; a single-tool turn is emitted bare.
+  * ``direct_turn`` — an orchestrator assistant turn with text (no tool) that
+    landed under a top-level skill: started_at, model, cost, tokens.
+``status`` is ``ok | error | incomplete``: a tool_result with ``is_error`` is
+``error`` and propagates to every ancestor; a node still open at end of
+stream is ``incomplete``. Changing this shape means bumping SCHEMA_VERSION —
+it is part of the endpoint's ETag, so stale 304s would otherwise keep the old
+shape in browsers.
 
 Pure: no Django, no IO. Tested against fixture-derived event lists.
 """

@@ -157,8 +157,8 @@ def test_fake_drive_trash_folder_removes_from_listings():
 
 def test_list_changes_reports_each_changed_files_parent_folder():
     """A new file must surface through its parent folder — the folder is what
-    a cached snapshot tracks (docs/learnings/drive-changes-api-parent-folder-
-    blind-spot.md). A removed file carries no ``file`` and adds nothing."""
+    a cached snapshot tracks (docs/architecture/opp-workbench.md § The
+    parent-folder blind spot). A removed file carries no ``file`` and adds nothing."""
     with patch("googleapiclient.discovery.build", return_value=MagicMock()):
         client = GoogleDriveClient(MagicMock())
     changes = client._service.changes.return_value.list

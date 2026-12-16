@@ -1,7 +1,7 @@
 """Tests for the durable decision-overrides save path (issue #673, PR 2).
 
-Covers the spec's contract from
-docs/specs/2026-07-24-decision-review-save-design.md:
+Covers the save contract (docs/architecture/opp-workbench.md § Editing
+decisions in the Workbench):
 
 * POST reads the Redis buffer as the authoritative edit set (body carries
   no edits), joins each row against the run's decisions.yaml to recover
@@ -16,8 +16,8 @@ docs/specs/2026-07-24-decision-review-save-design.md:
 * Read-side degradation: missing ``inputs/`` folder, missing file, and
   malformed YAML each yield "no saved overrides" rather than an error.
 
-Patching follows docs/learnings/opps-access-module.md — patch on
-``apps.opps.access.X``, not per-view modules.
+Patching follows docs/architecture/opp-workbench.md § Access and test
+patching — patch on ``apps.opps.access.X``, not per-view modules.
 """
 from unittest.mock import MagicMock
 
@@ -471,7 +471,7 @@ class TestSavedOverridesOverlay:
 @pytest.mark.django_db
 def test_endpoint_service_resolves_workspace_via_access_module(monkeypatch):
     """The api-level wrapper resolves the ACE root via apps.opps.access —
-    patch there (opps-access-module learning), not on the view module."""
+    patch there (attribute lookup at call time), not on the view module."""
     try:
         from apps.opps.api import save_decision_overrides_and_return
         from apps.opps.schemas import DecisionOverridesSaveIn

@@ -553,7 +553,7 @@
             }
           }
         },
-        "description": "One saved run, as the beat stream the Phases screen replays.\n\nReturns ``response={200: dict}`` deliberately \u2014 the payload nests the\nlegacy ``serialize_opp_*`` step/judge/decision shapes, which a thin\nPydantic schema would silently drop fields from (see CLAUDE.md \u00a7 Rich\nresponse shapes over strict Pydantic outputs).",
+        "description": "One saved run, as the beat stream the Phases screen replays.\n\nReturns ``response={200: dict}`` deliberately \u2014 the payload nests the\nlegacy ``serialize_opp_*`` step/judge/decision shapes, which a thin\nPydantic schema would silently drop fields from (see\ndocs/architecture/opp-workbench.md, \"Rich response shapes over strict\nPydantic outputs\").",
         "tags": [
           "opps"
         ],
@@ -2251,7 +2251,7 @@
             }
           }
         },
-        "description": "A simulation with every frame's panels and the event log.\n\n``response={200: dict}``: the panel shape is read from Drive YAML and\na thin schema would silently drop fields (CLAUDE.md \u00a7 Rich response\nshapes over strict Pydantic outputs).",
+        "description": "A simulation with every frame's panels and the event log.\n\n``response={200: dict}``: the panel shape is read from Drive YAML and\na thin schema would silently drop fields (docs/architecture/opp-workbench.md,\n\"Rich response shapes over strict Pydantic outputs\").",
         "tags": [
           "opps"
         ],
@@ -8444,7 +8444,7 @@
       },
       "WorkspaceActivityRowOut": {
         "additionalProperties": false,
-        "description": "One row in the 'what's running across the workspace' view.\n\nAll fields are observable facts (Drive content, ORM rows, derived\nURLs). NO inferred liveness claims \u2014 the caller renders timestamps\nand lets the user decide what's actually alive. See the design doc\n`docs/specs/2026-05-16-workspace-activity-view-design.md`.",
+        "description": "One row in the 'what's running across the workspace' view.\n\nAll fields are observable facts (Drive content, ORM rows, derived\nURLs). NO inferred liveness claims \u2014 the caller renders timestamps\nand lets the user decide what's actually alive. See\n`docs/architecture/workspace-activity.md`.",
         "properties": {
           "opp_slug": {
             "title": "Opp Slug",

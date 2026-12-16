@@ -486,7 +486,7 @@ export interface RunProduct {
 }
 
 /** One screenshot of a product. Lives with the phase that BUILT the product,
- *  whoever took it (docs/specs/2026-09-29-output-previews-design.md). */
+ *  whoever took it (docs/architecture/opp-runs-replay.md § Output previews). */
 export interface ProductPreview {
   /** Drive file id — opens through the run's view endpoint. */
   file_id: string;

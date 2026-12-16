@@ -73,8 +73,8 @@ def create_opp(
     # Drive writes (outside the Postgres transaction). Flat layout:
     # ACE/<slug>/{idea.md, pdd.md?}. The ACE plugin (/ace:run) owns
     # state.yaml and writes it directly at the opp root when the
-    # lifecycle actually starts. See
-    # docs/plans/2026-04-20-drop-multi-run-simplify.md.
+    # lifecycle actually starts. See docs/architecture/opp-workbench.md
+    # § Folder layout.
     opp_folder_id = drive.create_folder(ace_root_folder_id, slug)
     drive.upload_file(opp_folder_id, "idea.md", idea, "text/markdown")
     if pdd:

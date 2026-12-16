@@ -1,6 +1,6 @@
 """Time-based simulations: Drive reader + API.
 
-Spec: docs/specs/2026-12-08-time-based-simulation-design.md
+See docs/architecture/opp-workbench.md § Simulations.
 """
 from __future__ import annotations
 
@@ -377,7 +377,7 @@ def test_api_requires_login(db):
     assert r.status_code in (401, 403)
 
 
-# --- First-class storage (docs/specs/2026-12-09-simulation-first-class-storage.md) ---
+# --- First-class storage (Postgres + object storage; see simulation_store.py) ---
 
 
 @pytest.fixture

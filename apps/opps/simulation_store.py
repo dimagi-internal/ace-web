@@ -1,6 +1,6 @@
 """First-class simulation storage: Postgres rows + object storage for captures.
 
-Spec: docs/specs/2026-12-09-simulation-first-class-storage.md
+See docs/architecture/opp-workbench.md § Simulations.
 
 Why. Reading a simulation from Drive took ~15 s cold (one Drive listing per
 step folder plus one read per YAML) and every capture was proxied from Drive

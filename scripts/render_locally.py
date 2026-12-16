@@ -23,9 +23,10 @@ Why not just fix the docker mount? Two reasons:
   VirtioFS / GPU-less Chromium overhead.
 - The user explicitly wanted Mac-metal renders for iteration speed.
 
-A proper architectural fix (Redis-queued host worker) would automate
-this — see ``docs/specs/`` if/when that's prioritised. Until then this
-script is the manual path.
+A Redis-queued host worker would automate this; none exists, so this
+script is the manual path (labs also has no ELEVENLABS_API_KEY, so voiced
+renders for labs go through ``--publish`` here — see
+docs/architecture/videos.md § Rendering).
 
 Two input modes
 ===============

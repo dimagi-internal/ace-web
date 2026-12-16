@@ -77,8 +77,8 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 
 # Channel layer is configured in base.py to use channels-redis pointing at
-# REDIS_URL. connectlabs.py sources REDIS_URL from AWS Secrets Manager.
-# See docs/learnings/channels-single-instance.md for the history.
+# REDIS_URL (cross-task broadcasts need a shared layer; see base.py).
+# connectlabs.py sources REDIS_URL from AWS Secrets Manager.
 
 # Security headers — production only
 SECURE_HSTS_SECONDS = 31536000  # 1 year

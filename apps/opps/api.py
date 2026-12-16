@@ -1076,7 +1076,7 @@ def get_run(
 
 # ---------------------------------------------------------------------------
 # Run replay — GET /w/{workspace_slug}/opps/{slug}/runs/{run_id}/replay
-# docs/specs/2026-09-17-ace-demo-player-design.md
+# docs/architecture/opp-runs-replay.md § Run replay
 # ---------------------------------------------------------------------------
 
 
@@ -1110,8 +1110,9 @@ def get_run_replay(
 
     Returns ``response={200: dict}`` deliberately — the payload nests the
     legacy ``serialize_opp_*`` step/judge/decision shapes, which a thin
-    Pydantic schema would silently drop fields from (see CLAUDE.md § Rich
-    response shapes over strict Pydantic outputs).
+    Pydantic schema would silently drop fields from (see
+    docs/architecture/opp-workbench.md, "Rich response shapes over strict
+    Pydantic outputs").
     """
     workspace = resolve_workspace_for_member(request, workspace_slug)
     payload = load_replay_payload(workspace, slug, run_id)
@@ -1128,7 +1129,7 @@ def get_run_replay(
 
 # ---------------------------------------------------------------------------
 # Run flow — GET /w/{workspace_slug}/opps/{slug}/runs/{run_id}/flow
-# docs/specs/2026-09-29-output-previews-design.md
+# docs/architecture/opp-runs-replay.md § What the run built
 # ---------------------------------------------------------------------------
 
 
@@ -1174,7 +1175,7 @@ def get_run_flow(
 
 # ---------------------------------------------------------------------------
 # Preview gaps — GET /w/{workspace_slug}/opps/{slug}/runs/{run_id}/preview-gaps
-# docs/specs/2026-09-29-output-previews-design.md (addendum)
+# docs/architecture/opp-runs-replay.md § Output previews
 # ---------------------------------------------------------------------------
 
 
@@ -1520,7 +1521,7 @@ def download_artifact(
 
 # ---------------------------------------------------------------------------
 # GET /w/{workspace_slug}/opps/{slug}/artifacts/{artifact_id}/view
-# docs/specs/2026-09-26-replay-show-what-it-built-design.md
+# docs/architecture/opp-runs-replay.md § Viewers
 # ---------------------------------------------------------------------------
 
 
@@ -1753,7 +1754,7 @@ def fork_opp_endpoint(
 
 # ---------------------------------------------------------------------------
 # Decision overrides — POST /w/{workspace_slug}/opps/{slug}/decision-overrides
-# (issue #673 PR 2, spec docs/specs/2026-07-24-decision-review-save-design.md)
+# (docs/architecture/opp-workbench.md § Editing decisions in the Workbench)
 # ---------------------------------------------------------------------------
 
 
@@ -3279,8 +3280,7 @@ def _member_reviewer(request: HttpRequest, workspace: str):
 
     The returned ``Reviewer`` is always ``verified`` — the identity on the
     row and in the feedback ledger is the session's, never a typed name.
-    This reverses the 2026-08-14 "anyone with the link may edit" rule
-    (``docs/learnings/public-summary-editing.md``).
+    See docs/architecture/public-summary.md § Writes.
     """
     from apps.opps.public_input import Reviewer, collapse, session_identity_is_trustworthy
     from apps.workspaces import permissions as perms

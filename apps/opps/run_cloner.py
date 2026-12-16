@@ -29,7 +29,7 @@ Speed and failure (ace-web#864): file copies run on a bounded pool
 retried (``_Copier._copy_one``); and a re-POST over a failed clone RESUMES into
 the kept target, adopting what already landed (``RunClone.id_map``).
 
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § C.
+See docs/architecture/opp-runs-replay.md § Cloning a run into another workspace.
 """
 from __future__ import annotations
 

@@ -88,9 +88,10 @@ async def forget(page_key: str, *, user_id: int, connection_id: str) -> None:
 async def roster(page_key: str) -> list[dict]:
     """Current viewers, deduped by user, with a lazy sweep of expired fields.
 
-    Known race (carried over from docs/learnings/redis-presence-hash.md): a
-    concurrent touch during the read-then-HDEL window can evict a freshly
-    refreshed entry. Self-heals on the next heartbeat; accepted.
+    Known race (docs/architecture/realtime.md): a concurrent touch during the
+    read-then-HDEL window can evict a freshly refreshed entry. Self-heals on
+    the next heartbeat; accepted — closing it needs WATCH/MULTI or a Lua
+    script, not worth it for a badge that flickers once.
     """
     redis = await redis_client.get_redis()
     if redis is None:

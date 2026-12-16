@@ -1,6 +1,6 @@
 """Tests for the sign-in admission gate (invite-only login).
 
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § A.
+See docs/architecture/auth.md § Admission.
 """
 from datetime import timedelta
 

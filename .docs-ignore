@@ -1,0 +1,2 @@
+check_refs docs/deploy.md::docs/runbooks/jws-signing-keys.md  # canopy-web's runbook, named as "canopy-web docs/runbooks/..." — another repo
+check_refs docs/walkthroughs/README.md::screenshots/walkthroughs/turmeric-step1-web.html  # build output the walkthrough writes; not committed

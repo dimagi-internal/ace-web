@@ -15,8 +15,7 @@ Connect) — never a password, and never a consumer Google account
 canopy-web (`password_auth.refusal_for` → USE_GOOGLE, and the `hd` check in its
 `auth_adapter.pre_social_login`).
 
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § A;
-docs/specs/2026-10-08-normal-login-design.md § Allowlisted domains.
+See docs/architecture/auth.md § Admission.
 """
 from __future__ import annotations
 

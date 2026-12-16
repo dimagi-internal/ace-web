@@ -1,7 +1,7 @@
 """Previews of a run's outputs — screenshots of the Learn app, a labs dashboard.
 
 A preview belongs to the OUTPUT and lives with the phase that built it, whoever
-took it (docs/specs/2026-09-29-output-previews-design.md)::
+took it (docs/architecture/opp-runs-replay.md § Output previews)::
 
     <run>/<N>-<phase>/previews/<output-slug>/_previews.yaml
     <run>/<N>-<phase>/previews/<output-slug>/<NN>-<step>.png

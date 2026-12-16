@@ -160,8 +160,8 @@ class ChangesPage:
     each one. The parents are what make a NEW file visible: a cached snapshot
     tracks the folders it listed, never a file created after it was cached,
     and Drive does not reliably report the parent folder itself as modified
-    when a child is added (docs/learnings/drive-changes-api-parent-folder-
-    blind-spot.md). A screenshot written into a new ``previews/`` folder after
+    when a child is added (docs/architecture/opp-workbench.md § The
+    parent-folder blind spot). A screenshot written into a new ``previews/`` folder after
     the run finished was invisible until something else in the run changed. `next_page_token` is the
     token to use on the next `list_changes` call to fetch only what changed
     after this page; it is durable across calls and process restarts.

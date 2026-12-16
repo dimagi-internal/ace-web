@@ -14,7 +14,7 @@ to that opp.
 The opp's Drive root is not stored here: an opp lives under its workspace's
 `drive_root_folder_id`, so the read API reports that value alongside.
 
-Spec: docs/specs/2026-09-28-clone-and-release-design.md § Tenancy, § B.
+See docs/architecture/workspaces.md (per-opp tenancy).
 """
 from __future__ import annotations
 

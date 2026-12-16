@@ -1,7 +1,7 @@
 """ETag round-trip for v2 endpoints.
 
 Mirrors the policy from the existing opp Workbench cache
-(`docs/learnings/opp-cache-architecture.md`): ETag is sha256 of
+(`docs/architecture/opp-workbench.md` § Caching): ETag is sha256 of
 the serialized response body with stable key ordering. Returning
 `HttpResponseNotModified` short-circuits the response writer and
 avoids re-serializing the body.

@@ -225,7 +225,7 @@ Resources:
             # apps/auth/mfa_adapter.py): the relying-party ID a key is bound to for
             # good — the public host, never whatever Host header arrived. Password
             # reset and the mailbox code ride the SES mail above (allauth;
-            # docs/auth.md § Password sign-in and the second factor).
+            # docs/architecture/auth.md § The password door and its second factor).
             - Name: ACE_WEBAUTHN_RP_ID
               Value: "labs.connect.dimagi.com"
             - Name: ACE_SES_CONFIGURATION_SET
@@ -319,7 +319,7 @@ Resources:
             # partner's own Google account can sign in. Admission is still by
             # invite/membership (apps/auth/identity.py). The client must list
             # https://labs.connect.dimagi.com/ace/auth/google/callback/ as an
-            # authorized redirect URI. See docs/auth.md.
+            # authorized redirect URI. See docs/architecture/auth.md § Google sign-in.
             - Name: GOOGLE_OAUTH_CLIENT_ID
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:canopy-web/google-oauth-client-id-19kNtL"
             - Name: GOOGLE_OAUTH_CLIENT_SECRET

@@ -19,8 +19,7 @@ way; everything that follows is decided here, once:
 A method's view calls these; it never reimplements them. Adding a fourth
 method means writing its proof of identity and calling the same three.
 
-Spec: docs/specs/2026-10-08-normal-login-design.md (password + MFA:
-docs/auth.md § Password sign-in and the second factor).
+See docs/architecture/auth.md.
 """
 from __future__ import annotations
 

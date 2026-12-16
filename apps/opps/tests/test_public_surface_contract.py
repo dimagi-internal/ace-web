@@ -53,8 +53,7 @@ invariants that stop them recurring:
   link 404'd anonymously on every run for exactly that reason.
 * **A privately captured review must not leak through a derived view.**
 
-See ``docs/learnings/public-summary-link-access.md``,
-``public-summary-embed-key.md``, and ``public-summary-editing.md``.
+See ``docs/architecture/public-summary.md``.
 """
 from __future__ import annotations
 
@@ -1049,7 +1048,7 @@ def test_every_link_bearing_object_declares_its_access(anon_payload):
     component — the URLs change every run, the access model of the system
     behind them does not. An untagged link reads to an outsider as
     broken rather than deliberate, which is indistinguishable from the
-    run not existing (``docs/learnings/public-summary-link-access.md``).
+    run not existing (``docs/architecture/public-summary.md`` § Links).
 
     ``walkthroughs[]`` is the one exemption, and it is not a loophole:
     it uses ``availability`` because it has a third state (produced but
@@ -1117,7 +1116,7 @@ ACCEPTED_PUBLIC_SECRETS = frozenset({
     # upstream and OCS-side: a session-scoped token minted server-side,
     # or an ace-web proxy that starts the session and hands the widget a
     # short-lived token. Full rationale lives in `_read_assistant`'s
-    # docstring and `docs/learnings/public-summary-embed-key.md`.
+    # docstring and `docs/architecture/public-summary.md`.
     "assistant.embed_key",
 })
 

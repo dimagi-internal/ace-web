@@ -10,8 +10,8 @@ member of is a 404 (workspace existence is never leaked).
 on a background thread.** It is one Drive call per file — the first real clone
 (347 files) took ~14 min, and the in-request version 504'd at the load
 balancer at 10 min (ace-web#823). Callers poll ``GET …/clones`` until the
-record is ``done`` or ``error``. Spec:
-docs/specs/2026-09-28-clone-and-release-design.md § C.
+record is ``done`` or ``error``. See docs/architecture/opp-runs-replay.md
+§ Cloning a run into another workspace.
 """
 from __future__ import annotations
 
@@ -158,7 +158,7 @@ def clone_run_endpoint(
         copy()
         # The new opp folder is a new child of the target root — a listing the
         # Drive Changes feed does not reliably report (see
-        # drive-changes-api-parent-folder-blind-spot.md).
+        # docs/architecture/opp-workbench.md § The parent-folder blind spot).
         snapshot_cache.clear_workspace(target_pk)
 
     _run_in_background(_copy_then_refresh)
