@@ -9,7 +9,7 @@
 //
 // Usage:
 //   wsUrl(`ws/sessions/${slug}/`)
-//   wsUrl(`ws/opps/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/`)
+//   wsUrl(`ws/w/${encodeURIComponent(ws)}/opps/${encodeURIComponent(slug)}/`)
 export function wsUrl(path: string): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const base = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");

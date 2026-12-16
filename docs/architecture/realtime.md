@@ -13,8 +13,9 @@ reading at `config/asgi.py`, then `apps/common/channels_auth.py`,
   `docs/architecture/mcp-surface.md`); everything else goes to the Channels
   `ProtocolTypeRouter`. That router runs before Django, so it sees the raw path
   and must prepend the script name itself.
-- WebSocket routes are the union of `apps/opps/routing.py` (`ws/opps/<slug>/`
-  and `ws/opps/<slug>/runs/<run_id>/`, `OppConsumer`) and
+- WebSocket routes are the union of `apps/opps/routing.py`
+  (`ws/w/<workspace>/opps/<slug>/` and
+  `ws/w/<workspace>/opps/<slug>/runs/<run_id>/`, `OppConsumer`) and
   `apps/presence/routing.py` (`ws/presence/`, `PresenceConsumer`). Patterns have
   **no `/ace` prefix** (see below).
 - Order: `AllowedHostsOriginValidator(AceSessionAuthMiddleware(URLRouter(...)))`.
@@ -56,7 +57,7 @@ Django's `AuthenticationMiddleware` never runs on a WebSocket handshake, so
   treats as "sign in again". A handshake is a bad place for a 500.
 - Every consumer must check `scope["user"].is_authenticated` in `connect()` and
   close 4001 otherwise. Authentication is not authorization — each consumer
-  must do its own resource check (see the OppConsumer gap below).
+  must do its own resource check (see OppConsumer and presence below).
 - Tests: `apps/common/tests/test_channels_auth.py` (valid/missing/bad cookie,
   wrong cookie name, split headers, corrupted session).
 
@@ -84,23 +85,42 @@ socket URLs with `frontend/src/lib/wsUrl.ts`.
 
 ## OppConsumer (the Workbench socket)
 
-`apps/opps/consumers.py::OppConsumer` joins group `opp.<slug>.<run_id|default>`
-and relays group events to the page (`frontend/src/hooks/useOppSocket.ts`):
+`apps/opps/consumers.py::OppConsumer` serves
+`ws/w/<workspace>/opps/<slug>/[runs/<run_id>/]`, joins the group
+`consumers.group_name(workspace, slug, run_id)` and relays group events to the
+page (`frontend/src/hooks/useOppSocket.ts`, which takes the workspace slug from
+the route and opens no socket without one):
 
 - `decision.edit` / `decision.revert` frames from a client write the shared
   Redis edit buffer (`apps/opps/decisions_buffer.py`, key
-  `decisions:edits:<slug>:<run_id>`, 24h TTL) and broadcast
-  `decision.edited` / `decision.reverted` to the group. The buffer is what a
-  later decisions commit reads as the edit set (`apps/opps/decision_overrides.py`).
+  `decisions:edits:<workspace>:<slug>:<run_id>`, segments percent-encoded,
+  24h TTL) and broadcast `decision.edited` / `decision.reverted` to the
+  group. The buffer is what a later decisions commit reads as the edit set
+  (`apps/opps/decision_overrides.py::save_decision_overrides`, called with the
+  workspace of the `POST .../decision-overrides` request); a fork clears it.
 - It also forwards `opp.updated` (refetch the snapshot), but nothing sends that
   event to the group. Opp freshness comes from the Drive-backed opp cache
   (`docs/architecture/opp-workbench.md`).
-- **It checks only that the user is signed in.** Neither the group name nor the
-  buffer key carries a workspace, and `connect()` does no membership or role
-  check, so it is not workspace-isolated and does not enforce
-  `decisions.write`. Do not build anything on this socket that assumes it is
-  gated; adding a workspace to the URL and a live membership/role check (as
-  presence does) is the fix.
+
+Authorization (module docstring of `apps/opps/consumers.py`), all through
+`apps/workspaces/permissions.can` by capability:
+
+1. **Joining needs `read`** in the URL's workspace. A non-member and an unknown
+   workspace are both closed with **4003** (`CLOSE_FORBIDDEN`) before accept —
+   the same code either way, so the socket never confirms a workspace exists.
+   The client does not retry a 4003.
+2. **Every write frame needs `decisions.write`**, checked live on the frame,
+   never cached at connect. A viewer (or an editor demoted mid-session) gets a
+   `decision.rejected` frame and nothing reaches the buffer or the group.
+3. **Membership is re-checked live before each relayed event**, as presence
+   does on every enter: a member removed mid-session is dropped from the group
+   and closed 4003 at the next broadcast instead of listening until the tab
+   closes.
+4. **Group and buffer key both carry the workspace**, so two workspaces with
+   the same opp slug share neither. The group name is a hash of
+   `(workspace, slug, run)` and the key segments are percent-encoded, so no
+   slug containing `.` or `:` can collide two triples onto one group or key;
+   `decisions_buffer` refuses an empty workspace.
 
 ## Cross-app viewer presence
 

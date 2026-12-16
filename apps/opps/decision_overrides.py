@@ -417,17 +417,22 @@ def save_decision_overrides(
     *,
     drive,
     ace_root_folder_id: str,
+    workspace_slug: str,
     opp_slug: str,
     source_run_id: str,
 ) -> dict:
     """Persist the run's buffered edits to ``<opp>/inputs/decision-overrides.yaml``.
+
+    Reads the buffer of ``workspace_slug``'s opp only — the buffer key is
+    workspace-scoped, so a same-slug opp in another workspace never feeds
+    this commit.
 
     Returns ``{"file_id", "override_count", "overrides"}``. An empty
     buffer is a no-op — no folder creation, no file write, nothing
     cleared. On success the Redis buffer is cleared; the read-side
     overlay (``fetch_saved_overrides``) keeps the UI honest afterward.
     """
-    edits = get_edits(opp_slug, source_run_id)
+    edits = get_edits(workspace_slug, opp_slug, source_run_id)
     if not edits:
         return {"file_id": None, "override_count": 0, "overrides": []}
 
@@ -441,7 +446,7 @@ def save_decision_overrides(
     result = write_override_rows(
         drive, opp_folder_id=opp_folder.id, opp_slug=opp_slug, new_rows=new_rows,
     )
-    clear_edits(opp_slug, source_run_id)
+    clear_edits(workspace_slug, opp_slug, source_run_id)
     return result
 
 

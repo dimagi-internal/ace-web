@@ -242,8 +242,10 @@ Overlay rules (the module docstring has the recipe):
 ## Editing decisions in the Workbench
 
 - Picking an option stages it at once: WebSocket `decision.edit` (`apps/opps/consumers.py`) →
-  `apps/opps/decisions_buffer.py` (Redis, `decisions:edits:{slug}:{run_id}`, 24h TTL), broadcast
-  to every viewer. Nothing is durable until **Save to Drive**.
+  `apps/opps/decisions_buffer.py` (Redis, `decisions:edits:{workspace}:{slug}:{run_id}`, 24h TTL), broadcast
+  to every member viewing it. The socket is `ws/w/<workspace>/opps/...`: joining needs `read`,
+  each edit frame needs `decisions.write` (`docs/architecture/realtime.md` § OppConsumer).
+  Nothing is durable until **Save to Drive**.
 - **Save to Drive** (`apps/opps/decision_overrides.py::save_decision_overrides`) reads the buffer
   as the authoritative set (a stale tab can't clobber a concurrent edit), joins each row against
   the run's `decisions.yaml` for `phase` / `question` / `ai_default`, merges into
