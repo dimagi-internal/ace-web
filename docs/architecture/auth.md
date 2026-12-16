@@ -287,8 +287,18 @@ Minting:
   [--create-user]` (`apps/auth/management/commands/mint_personal_token.py`); store the
   printed token in the secret manager.
 
-A token session outlives the token it was traded from: revoking a leaked token does
-not sign out a session made from it. Revoke the token and end that user's sessions.
+**A token session lives only as long as its token.** `pat-to-session` accepts only a
+Bearer caller (a cookie alone gets 401) and records the token's id in the session
+(`mfa_enforcement.PAT_SESSION_TOKEN_KEY`). On every request such a session serves,
+`mfa_enforcement.PatSessionRevocationMiddleware` (right after
+`AuthenticationMiddleware`, before the bearer middleware) checks that token by primary
+key — not revoked, not expired, still the session's user's — and otherwise flushes the
+session: the request continues anonymous (API → 401 problem+json, page → sign-in), or
+as the Bearer header's user if it carries a working one. The WebSocket handshake
+applies the same check (`channels_auth._resolve_user_sync`, `pat_session_is_dead`)
+and gets no user. A token session with no recorded token is ended the same way.
+Revoking a leaked token is therefore enough; browser sign-ins are unaffected. Tests:
+`apps/auth/tests/test_token_limits.py`, `apps/common/tests/test_channels_auth.py`.
 
 **Agents (hal@, ada@ on @dimagi-ai.com)** are on an allowlisted domain, so they never
 use a password. Create the user in Django admin with no password, then either sign in

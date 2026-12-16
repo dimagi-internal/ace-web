@@ -70,6 +70,8 @@ class DjangoSessionAuth(SessionAuth):
             # The same stamp BearerTokenAuthMiddleware sets, for the case it skips (a
             # session cookie beside the header): `mfa_enforcement.acts_by_token` reads it.
             request.auth_method = "bearer"  # type: ignore[attr-defined]
+            # Which token: pat-to-session ties the session it opens to it.
+            request.personal_token = token  # type: ignore[attr-defined]
             return token.user
 
         # 2. Session-cookie path — standard Django session.
