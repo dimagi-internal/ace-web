@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const getLibraryProgram = vi.fn();
 const setLibraryProgram = vi.fn();
 const startLibraryRun = vi.fn();
-vi.mock("@/api/libraryRun", () => ({
+vi.mock("@/api/libraryRun", async (orig) => ({
+  LibraryRunRefused: (await orig<typeof import("@/api/libraryRun")>()).LibraryRunRefused,
   getLibraryProgram: (...a: unknown[]) => getLibraryProgram(...a),
   setLibraryProgram: (...a: unknown[]) => setLibraryProgram(...a),
   startLibraryRun: (...a: unknown[]) => startLibraryRun(...a),
@@ -26,9 +27,15 @@ vi.mock("@/canopy/embedApp", () => ({
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
+const toastWarning = vi.fn();
 vi.mock("sonner", () => ({
-  toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) },
+  toast: {
+    success: (...a: unknown[]) => toastSuccess(...a),
+    error: (...a: unknown[]) => toastError(...a),
+    warning: (...a: unknown[]) => toastWarning(...a),
+  },
 }));
+const { LibraryRunRefused } = await import("@/api/libraryRun");
 
 const { ProgramDesignTab, canopyTokenUrl } = await import("../ProgramDesignTab");
 
@@ -164,6 +171,58 @@ describe("ProgramDesignTab", () => {
     };
     await onEvent({ name: "start-run", payload: {} });
     expect(toastError).toHaveBeenCalledWith("This opp is linked to library program other.");
+  });
+
+  it("shows that the build is starting while the request is in flight", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "rec-7" });
+    const mountApp = vi.fn(() => ({ setParams: vi.fn(), destroy: vi.fn() }));
+    loadCanopyEmbed.mockResolvedValue({ mountApp });
+    let finish: (v: unknown) => void = () => {};
+    startLibraryRun.mockReturnValue(new Promise((r) => { finish = r; }));
+    renderTab();
+    await waitFor(() => expect(mountApp).toHaveBeenCalled());
+    const { onEvent } = (mountApp.mock.calls[0] as unknown[])[0] as {
+      onEvent: (e: { name: string; payload: unknown }) => Promise<void>;
+    };
+    const pending = onEvent({
+      name: "start-run",
+      payload: { program_id: "rec-7", program_name: "Smallholder Seasonal", program_version: "v0.7" },
+    });
+    expect(await screen.findByTestId("run-starting")).toHaveTextContent(
+      "Starting the build run for Smallholder Seasonal v0.7",
+    );
+    // a second delivery while the first is in flight starts nothing
+    await onEvent({ name: "start-run", payload: { program_id: "rec-7" } });
+    expect(startLibraryRun).toHaveBeenCalledTimes(1);
+    finish({ session_id: "s1", run_url: "/w/ws1/opps/opp-1?view=runs", documents: [], superseded_count: 0 });
+    await pending;
+    await waitFor(() => expect(screen.queryByTestId("run-starting")).toBeNull());
+  });
+
+  it("asks before starting a second run, and resends with force when confirmed", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "rec-7" });
+    const mountApp = vi.fn(() => ({ setParams: vi.fn(), destroy: vi.fn() }));
+    loadCanopyEmbed.mockResolvedValue({ mountApp });
+    const sentence = "A build run for this opp started 3 minutes ago. Starting another replaces its inputs. Start another anyway?";
+    startLibraryRun
+      .mockRejectedValueOnce(new LibraryRunRefused(sentence, 409, "run_recently_started"))
+      .mockResolvedValueOnce({ session_id: "s2", run_url: "/w/ws1/opps/opp-1?view=runs", documents: [], superseded_count: 6 });
+    renderTab();
+    await waitFor(() => expect(mountApp).toHaveBeenCalled());
+    const { onEvent } = (mountApp.mock.calls[0] as unknown[])[0] as {
+      onEvent: (e: { name: string; payload: unknown }) => Promise<void>;
+    };
+    await onEvent({ name: "start-run", payload: { program_id: "rec-7" } });
+    expect(toastError).not.toHaveBeenCalled();
+    expect(toastWarning).toHaveBeenCalledTimes(1);
+    const [msg, opts] = toastWarning.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
+    expect(msg).toBe(sentence);
+    expect(startLibraryRun.mock.calls[0][4]).toBe(false);
+    expect(opts.action.label).toBe("Start another");
+    opts.action.onClick();
+    await waitFor(() => expect(startLibraryRun).toHaveBeenCalledTimes(2));
+    expect(startLibraryRun.mock.calls[1][4]).toBe(true);
+    await waitFor(() => expect(location).toBe("/w/ws1/opps/opp-1?view=runs"));
   });
 
   it("explains and links to canopy when the loader cannot load", async () => {

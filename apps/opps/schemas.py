@@ -501,6 +501,9 @@ class LibraryRunIn(_LibraryPayloadModel):
     library_version: str = Field(min_length=1, max_length=64)
     documents: list[LibraryDocumentIn] = Field(min_length=1)
     idempotency_key: str = Field(default="", max_length=128)
+    #: Start even though a run for this opp started in the last 30 minutes
+    #: (the person confirmed it after a ``run_recently_started`` refusal).
+    force: bool = False
 
     @model_validator(mode="after")
     def _limits(self) -> LibraryRunIn:
