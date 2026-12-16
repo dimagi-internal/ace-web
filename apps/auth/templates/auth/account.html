@@ -5,7 +5,16 @@
     <p class="small">Ways to sign in to this account. They are all the same account, matched by email.</p>
 
     <p><strong>Password:</strong> {% if has_password %}set{% else %}not set{% endif %}</p>
-    <a class="btn btn-secondary" href="{% url 'auth:password_change' %}">{% if has_password %}Change password{% else %}Set a password{% endif %}</a>
+    {% if has_password %}
+    <a class="btn btn-secondary" href="{% url 'account_change_password' %}">Change password</a>
+    {% else %}
+    <a class="btn btn-secondary" href="{% url 'account_set_password' %}">Set a password</a>
+    <p class="small">A password always has a second factor behind it: you will set up two-step sign-in first.</p>
+    {% endif %}
+
+    <p><strong>Two-step sign-in:</strong>
+      {% if has_totp or has_webauthn %}{% if has_totp %}authenticator app{% endif %}{% if has_totp and has_webauthn %}, {% endif %}{% if has_webauthn %}security key{% endif %}{% else %}not set up{% endif %}</p>
+    <a class="btn btn-secondary" href="{% url 'mfa_index' %}">Manage two-step sign-in</a>
 
     {% if google_enabled %}
     <p><strong>Google:</strong> {% if google_linked %}linked{% else %}not linked{% endif %}</p>
@@ -15,5 +24,5 @@
     {% endif %}
     {% endif %}
 
-    <p class="small center"><a href="{{ request.META.SCRIPT_NAME }}/">Back to ace-web</a> · <a href="{% url 'auth:logout' %}">Sign out</a></p>
+    <p class="small center"><a href="{{ home_url }}">Back to ace-web</a> · <a href="{% url 'auth:logout' %}">Sign out</a></p>
 {% endblock %}

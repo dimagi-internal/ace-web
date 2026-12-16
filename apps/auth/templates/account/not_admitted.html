@@ -1,0 +1,8 @@
+{% extends "account/base_entrance.html" %}
+{% block head_title %}Not admitted{% endblock head_title %}
+{% block content %}
+    {% comment %}A password sign-in refused by the admission gate (identity.admit) —
+    the same words Google and Connect show.{% endcomment %}
+    <ul class="messages"><li>{{ message }}</li></ul>
+    <a class="btn btn-secondary" href="{% url 'account_login' %}">Back to sign in</a>
+{% endblock content %}

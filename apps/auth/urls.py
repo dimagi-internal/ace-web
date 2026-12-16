@@ -5,32 +5,43 @@ from . import (
     cli_authorize_views,
     google_views,
     invite_views,
+    mfa_adapter,
     oauth_views,
     password_views,
 )
 
 app_name = "auth"
 
+# Mounted at /auth/ AHEAD of allauth's own URLconf (config/urls.py), which is mounted
+# at /auth/ too: /auth/login/, /auth/password/reset/, /auth/2fa/, … are allauth's.
+# A path here that allauth also has wins resolution; allauth's NAME still reverses
+# to the same address.
 urlpatterns = [
-    path("login/", password_views.PasswordLoginView.as_view(), name="login"),
+    # allauth's LoginView, plus the Connect and Google buttons (and allauth's
+    # "account_login" reverses to this same path).
+    path("login/", password_views.login, name="login"),
+    # A GET sign-out (the SPA's user menu navigates here). allauth's "account_logout"
+    # reverses to this same path, so its templates' POST lands here too.
+    path("logout/", oauth_views.oauth_logout, name="logout"),
+    # allauth's "set a password", behind a second factor enrolled first.
+    path("password/set/", password_views.set_password, name="password_set"),
+    # allauth.mfa's WebAuthn remove, refusing the last factor of a password account
+    # (allauth's own view never asks the adapter).
+    path("2fa/webauthn/keys/<int:pk>/remove/", mfa_adapter.remove_webauthn,
+         name="remove_webauthn"),
     # Google sign-in (OIDC code + PKCE); 404 until GOOGLE_OAUTH_CLIENT_ID/SECRET are set.
+    # The callback URL is registered in Google Cloud: never move it.
     path("google/initiate/", google_views.google_initiate, name="google_initiate"),
     path("google/callback/", google_views.google_callback, name="google_callback"),
-    # Password lifecycle. Reset is behind ACE_PASSWORD_RESET_ENABLED.
-    path("password/reset/", password_views.ResetRequestView.as_view(), name="password_reset"),
-    path("password/reset/done/", password_views.ResetDoneView.as_view(),
-         name="password_reset_done"),
-    path("password/reset/<uidb64>/<token>/", password_views.ResetConfirmView.as_view(),
-         name="password_reset_confirm"),
-    path("password/reset/complete/", password_views.ResetCompleteView.as_view(),
-         name="password_reset_complete"),
-    path("password/", password_views.PasswordSetOrChangeView.as_view(), name="password_change"),
+    # The old address /auth/password/: change the password, or set the first one.
+    path("password/", password_views.password_change, name="password_change"),
     path("account/", password_views.account, name="account"),
-    # Public invite page: set a password, or use Google / CommCare.
+    # Public invite page: Connect, Google, or a new password account (allauth signup).
     path("invite/<str:token>/", invite_views.invite_page, name="invite"),
+    path("invite/<str:token>/password/", password_views.invite_signup, name="invite_signup"),
+    # Connect (CommCare) OAuth. The callback URL is registered with Connect: never move it.
     path("initiate/", oauth_views.oauth_initiate, name="initiate"),
     path("callback/", oauth_views.oauth_callback, name="callback"),
-    path("logout/", oauth_views.oauth_logout, name="logout"),
     path("me/", oauth_views.me, name="me"),
     path("cli/authorize/", cli_authorize_views.cli_authorize, name="cli_authorize"),
 ]

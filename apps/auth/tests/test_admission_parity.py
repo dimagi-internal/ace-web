@@ -30,11 +30,18 @@ def sign_in(client, google_signin, settings):
         if method == "password":
             # A password account may already exist for this email (it is the
             # refusal-after-correct-password case); create one if it doesn't.
+            # Its address is verified, as the allauth migration leaves every account.
+            from allauth.account.models import EmailAddress
+
             user = User.objects.filter(email__iexact=email).first() or \
                 User.objects.create_user(email=email.lower())
             user.set_password(PW)
             user.save()
-            client.post("/auth/login/", {"username": email, "password": PW})
+            EmailAddress.objects.get_or_create(
+                user=user, email=user.email, defaults={"verified": True, "primary": True})
+            # allauth's sign-in. Admitted = signed in (the session then still needs
+            # its second factor: test_password_login.py).
+            client.post("/auth/login/", {"login": email, "password": PW})
         elif method == "google":
             google_signin(client, email=email)
         else:
