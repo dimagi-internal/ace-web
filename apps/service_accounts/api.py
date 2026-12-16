@@ -7,7 +7,7 @@ from django.http import HttpRequest, HttpResponse
 from ninja import Path, Router
 
 from apps.api.auth import session_auth
-from apps.api.errors import TYPE_NOT_FOUND, ProblemError
+from apps.api.errors import TYPE_FORBIDDEN, TYPE_NOT_FOUND, ProblemError
 
 from .schemas import PersonalTokenCreatedOut, PersonalTokenCreateIn, PersonalTokenOut
 
@@ -87,8 +87,22 @@ def create_personal_token(user, name: str) -> dict:
     summary="Create a personal token",
 )
 def create_token(request: HttpRequest, body: PersonalTokenCreateIn) -> HttpResponse:
+    """Mint a token for the caller. Needs a complete browser sign-in: a bearer token,
+    or a session traded for one at pat-to-session, cannot mint another (403) — one
+    leaked token must not be able to make itself permanent. Listing and revoking stay
+    open to a token: neither widens what it can do."""
     from django.http import JsonResponse
 
+    from apps.auth.mfa_enforcement import acts_by_token
+
+    if acts_by_token(request):
+        raise ProblemError(
+            403,
+            "A token cannot mint a token",
+            type_=TYPE_FORBIDDEN,
+            detail="Create personal tokens from a browser signed in to ace-web "
+                   "(Settings, or /ace:ace-web-pat-mint), not with a bearer token.",
+        )
     result = create_personal_token(request.user, body.name)
     payload = PersonalTokenCreatedOut.model_validate(result).model_dump(mode="json")
     return JsonResponse(payload, status=201)

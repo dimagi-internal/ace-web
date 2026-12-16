@@ -4,7 +4,8 @@ The admin's own login form checks a stored password — a way in that skips the
 admission gate and the second factor. So the form is gone: `/admin/login/` sends a
 visitor to the sign-in page and back, and the admin lets in only a COMPLETE browser
 session — Google, Connect, or a password with its second factor
-(`mfa_enforcement.request_needs_second_factor`), never a bearer token — of an active
+(`mfa_enforcement.request_needs_second_factor`), never a bearer token or a session
+traded for one (`mfa_enforcement.acts_by_token`) — of an active
 staff user. (canopy-web: apps/common/admin_access.py.)
 """
 from __future__ import annotations
@@ -16,13 +17,13 @@ from django.http import HttpRequest, HttpResponse, HttpResponseForbidden, HttpRe
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from apps.auth.mfa_enforcement import is_bearer, request_needs_second_factor
+from apps.auth.mfa_enforcement import acts_by_token, request_needs_second_factor
 
 
 def has_permission(request: HttpRequest) -> bool:
     user = getattr(request, "user", None)
     return (bool(user is not None and user.is_active and user.is_staff)
-            and not is_bearer(request) and not request_needs_second_factor(request))
+            and not acts_by_token(request) and not request_needs_second_factor(request))
 
 
 def login(request: HttpRequest, extra_context=None) -> HttpResponse:

@@ -86,10 +86,21 @@ def pat_to_session(request: HttpRequest) -> HttpResponse:
 
     The Bearer-token side of ``DjangoSessionAuth`` resolves the user
     before this view runs, so any valid PAT-bearer caller succeeds.
+
+    The session it opens carries the token's authority, not a sign-in's: it
+    is marked (``mfa_enforcement.mark_pat_session``), so like a bearer request
+    it cannot mint a token, authorize a CLI or open the admin
+    (``mfa_enforcement.acts_by_token``). Any session data the caller already
+    had is dropped first, so no earlier sign-in record carries over.
     """
     from django.contrib.auth import login
 
-    # PersonalToken records have a single backend in ``AUTHENTICATION_BACKENDS``
-    # for ace-web, so we don't need to specify which backend authenticated.
-    login(request, request.user)
+    from .identity import SESSION_BACKEND
+    from .mfa_enforcement import mark_pat_session
+
+    request.session.flush()
+    # Name the backend: there are two (Django's and allauth's), and login() without
+    # one raises.
+    login(request, request.user, backend=SESSION_BACKEND)
+    mark_pat_session(request)
     return HttpResponse(status=204)
