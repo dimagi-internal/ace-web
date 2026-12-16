@@ -73,6 +73,25 @@ def test_publish_uploads_new_audio_pair(workspace, fake_drive, videos_root):
     assert row.text == "Hello."
 
 
+def test_publish_renderer_shaped_sidecar_imports_ok(workspace, fake_drive, videos_root):
+    """A sidecar exactly as connect-videos' ``synthesize()`` writes it —
+    legacy fields plus the ElevenLabs ``alignment`` timings — publishes
+    and imports as an ``ok`` row, not ``malformed-sidecar``."""
+    _seed_local_audio(videos_root, "fresh01", {
+        "voice_id": "v1", "model": "eleven_multilingual_v2", "text": "Hi.",
+        "duration_sec": 0.42, "generated_at": "2026-12-16T10:00:00.000Z",
+        "alignment": {
+            "characters": ["H", "i", "."],
+            "character_start_times_seconds": [0.0, 0.09, 0.19],
+            "character_end_times_seconds": [0.09, 0.19, 0.42],
+        },
+    })
+    service.publish_audio_library_from_local(workspace)
+    row = AudioLibraryEntry.objects.get(workspace=workspace, hash="fresh01")
+    assert row.status == "ok"
+    assert row.text == "Hi."
+
+
 def test_publish_skips_when_drive_already_has_pair(workspace, fake_drive, videos_root):
     _seed_local_audio(videos_root, "abc123", {
         "voice_id": "v", "model": "m", "text": "x",
