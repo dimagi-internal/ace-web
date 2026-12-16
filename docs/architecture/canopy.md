@@ -163,7 +163,10 @@ mis-comparison. Don't hand-map canopy responses with casts.
   canopy operations ace-web calls; the script prunes the schema to them. Calling
   a new canopy endpoint means adding a line there, which is the moment to notice
   the coupling widening. Its paths must match the deployed schema's path keys
-  exactly.
+  exactly: base-relative `/api/...`, the same suffix `api.ts` appends to
+  `CanopyStatus.base_url` (any deploy prefix lives in `base_url`, never in a
+  path key). `frontend/src/api/__tests__/canopy-contract.test.ts` pins that the
+  committed file is keyed on exactly these paths.
 - **A listed operation canopy no longer serves is fatal**, on purpose: a silent
   skip would regenerate smaller, pass `tsc`, and 404 at runtime.
 - The one unverified field: `EmdashSessionOut.recent_messages` is
