@@ -11,7 +11,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from apps.auth import google_oauth, identity
+from apps.auth import google_oauth, identity, login_gate
 from apps.auth.google_oauth import GoogleAuthError
 from apps.auth.models import User
 
@@ -68,6 +68,17 @@ def google_callback(request: HttpRequest) -> HttpResponse:
         who = google_oauth.verify_id_token(id_token, flow["nonce"])
     except GoogleAuthError as exc:
         messages.error(request, str(exc))
+        return failure
+
+    if not login_gate.google_account_vouches_for(who.email, who.hd):
+        # An allowlisted address from a Google account its domain's Workspace did not
+        # issue (a consumer account registered on the address): not proof of anything.
+        # Refused before linking or signing in, and before any row is created.
+        logger.warning("Google sign-in refused: %s is not a Workspace account (hd=%r)",
+                       who.email, who.hd)
+        messages.error(request, (
+            f"{who.email} must sign in with the Google Workspace account "
+            f"@{login_gate.email_domain(who.email)} issued, not a personal Google account."))
         return failure
 
     next_url = flow["next"]

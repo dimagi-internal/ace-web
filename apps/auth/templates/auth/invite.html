@@ -15,7 +15,9 @@
     <a class="btn btn-secondary" href="{% url 'auth:google_initiate' %}?next={{ next|urlencode }}">Sign in with Google</a>
     {% endif %}
 
-    {% if existing_account %}
+    {% if use_google %}
+      <p class="small center">{{ use_google_message }}</p>
+    {% elif existing_account %}
       <p class="small center">You already have an account. Sign in the way you did before.</p>
       <a class="btn btn-secondary" href="{% url 'auth:login' %}?next={{ next|urlencode }}">Sign in with email</a>
     {% else %}

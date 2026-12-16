@@ -3,7 +3,8 @@
 `/invite/<token>` (the SPA route) sends anonymous visitors here, because the
 invitee may have no CommCare account and the SPA shell is login-gated. A password
 account is made by allauth's signup, for the invite's address only
-(`password_views.invite_signup`) — never on an address that already has an account.
+(`password_views.invite_signup`) — never on an address that already has an account,
+and never on an allowlisted address (it signs in with its organisation's Google).
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.generic import TemplateView
 
-from apps.auth import google_oauth, identity
+from apps.auth import google_oauth, identity, login_gate
 from apps.auth.password_views import spa_invite_path
 from apps.workspaces.models import WorkspaceInvite
 
@@ -44,6 +45,10 @@ def invite_page(request: HttpRequest, token: str) -> HttpResponse:
         # let anyone holding the link take it over, so the existing owner signs in
         # (any method) and adds a password from their account page.
         "existing_account": identity.account_exists(invite.email),
+        # An allowlisted address signs in with its organisation's Google account (or
+        # Connect): no password account, nor "sign in with email" (login_gate).
+        "use_google": login_gate.must_sign_in_with_google(invite.email),
+        "use_google_message": login_gate.use_google_message(invite.email),
         "next": spa_invite_path(token),
         "google_enabled": google_oauth.is_configured(),
     })

@@ -22,6 +22,9 @@ THIS browser session signed in, as allauth recorded it
 - A password session from BEFORE this (ace-web's own password login, which recorded
   ``ace_login_method = "password"`` and no allauth records) had no second factor and
   cannot be finished, so it is signed out once (`is_legacy_password_session`).
+- A password session of an account on an allowlisted domain (which signs in with its
+  organisation's Google account, `login_gate.must_sign_in_with_google`) is signed out
+  the same way (`is_refused_password_session`): it predates that rule.
 
 Re-authentication inside a session (``reauthenticated`` records) never changes how
 the session signed in: a Google session that confirms with its password is still
@@ -98,9 +101,26 @@ def is_legacy_password_session(session: Mapping[str, Any], user) -> bool:
     return method in LEGACY_PASSWORD_METHODS and not _records(session, user)
 
 
+def is_refused_password_session(session: Mapping[str, Any], user) -> bool:
+    """A password session of an account whose address must sign in with Google
+    (`login_gate.must_sign_in_with_google`) — one opened before that rule shipped, since
+    `allauth_adapter.pre_login` refuses any new one. It cannot be finished: signed out."""
+    from apps.auth.login_gate import must_sign_in_with_google
+
+    last = _last_sign_in(_records(session, user))
+    password_session = (last is not None and last.get("method") != IDP) or \
+        is_legacy_password_session(session, user)
+    return password_session and must_sign_in_with_google(getattr(user, "email", "") or "")
+
+
+def session_must_end(session: Mapping[str, Any], user) -> bool:
+    """A password session that can never be completed, so the middleware signs it out."""
+    return is_legacy_password_session(session, user) or is_refused_password_session(session, user)
+
+
 def session_is_unfinished(session: Mapping[str, Any], user) -> bool:
-    """Either kind of password session that must not act yet (the socket's question)."""
-    return session_needs_second_factor(session, user) or is_legacy_password_session(session, user)
+    """Any password session that must not act yet (the socket's question)."""
+    return session_needs_second_factor(session, user) or session_must_end(session, user)
 
 
 def is_bearer(request) -> bool:
@@ -171,8 +191,9 @@ class SecondFactorRequiredMiddleware:
     def __call__(self, request):
         user = getattr(request, "user", None)
         if (user is not None and user.is_authenticated and not is_bearer(request)
-                and is_legacy_password_session(request.session, user)):
-            # No factor can be added to it: end it. The request continues anonymous,
+                and session_must_end(request.session, user)):
+            # No factor can be added to it (or its account may no longer use a
+            # password at all): end it. The request continues anonymous,
             # so a page bounces to sign-in and the API answers 401, as for anyone.
             logout(request)
         if _allowed(request.path_info) or not request_needs_second_factor(request):
