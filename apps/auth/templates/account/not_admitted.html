@@ -3,6 +3,8 @@
 {% block content %}
     {% comment %}A password sign-in refused by the admission gate (identity.admit) —
     the same words Google and Connect show.{% endcomment %}
-    <ul class="messages"><li>{{ message }}</li></ul>
+    <h1>You can't sign in yet</h1>
+    <div class="alert alert-error" role="alert">{{ message }}</div>
+    <p class="lede small">Need access? Ask a workspace admin for an invite.</p>
     <a class="btn btn-secondary" href="{% url 'account_login' %}">Back to sign in</a>
 {% endblock content %}

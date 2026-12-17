@@ -1,0 +1,6 @@
+{% extends "account/base_confirm_code.html" %}
+{% block head_title %}Check your email{% endblock head_title %}
+{% block title %}Check your email{% endblock %}
+{% block recipient %}<strong>{{ email }}</strong>{% endblock %}
+{% block action_url %}{% url 'account_email_verification_sent' %}{% endblock %}
+{% block change_title %}Use a different email address{% endblock %}

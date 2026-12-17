@@ -1,16 +1,14 @@
 {% extends "auth/base.html" %}
-{% block title %}Sign in with Google{% endblock %}
+{% block title %}Use Google or Connect{% endblock %}
 {% block content %}
   {% comment %}An address on an allowlisted domain gets no password (login_gate.must_sign_in_with_google):
   the password sign-in and "set a password" land here.{% endcomment %}
-  <p class="center">{{ message }}</p>
+  <h1>Use Google or Connect</h1>
+  <p class="lede">{{ message }}</p>
   {% if user.is_authenticated %}
-    <p class="small center">You are already signed in: there is nothing to set up.</p>
+    <p class="lede small">You are already signed in: there is nothing to set up.</p>
   {% else %}
-    <a class="btn btn-secondary" href="{% url 'auth:google_initiate' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Sign in with Google</a>
-    <a class="btn btn-connect" href="{% url 'auth:initiate' %}{% if next %}?next={{ next|urlencode }}{% endif %}">
-      {% include "auth/_connect_mark.svg" %}Sign in with Connect
-    </a>
+    <div class="sso">{% include "auth/_sso_buttons.html" with google_enabled=True %}</div>
   {% endif %}
-  {% if back_url %}<p class="small center"><a href="{{ back_url }}">Back</a></p>{% endif %}
+  {% if back_url %}<p class="links"><a href="{{ back_url }}">Back</a></p>{% endif %}
 {% endblock %}

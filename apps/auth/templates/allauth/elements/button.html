@@ -1,0 +1,9 @@
+{% load allauth %}{% comment %}
+  allauth's buttons in ace-web's look. allauth marks each with `tags`: a plain one is
+  the page's main action (filled); outline/secondary/cancel are secondary; link is a
+  text link; danger is red (filled when it submits, outlined as a link); panel/tool are
+  the small buttons beside a factor on the two-step pages.
+{% endcomment %}{% with t=attrs.tags|default:"" %}{% spaceless %}
+<{% if attrs.href %}a href="{{ attrs.href }}"{% else %}button{% endif %}
+ class="btn{% if 'panel' in t or 'tool' in t %} btn-sm{% endif %}{% if 'link' in t %} btn-link{% elif 'danger' in t %}{% if attrs.href %} btn-danger-outline{% else %} btn-danger{% endif %}{% elif 'outline' in t or 'secondary' in t or 'cancel' in t or 'edit' in t or 'resend' in t %} btn-secondary{% endif %}"
+{% if attrs.form %} form="{{ attrs.form }}"{% endif %}{% if attrs.id %} id="{{ attrs.id }}"{% endif %}{% if attrs.name %} name="{{ attrs.name }}"{% endif %}{% if attrs.value %} value="{{ attrs.value }}"{% endif %}{% if attrs.type %} type="{{ attrs.type }}"{% endif %}>{% endspaceless %}{% slot %}{% endslot %}</{% if attrs.href %}a{% else %}button{% endif %}>{% endwith %}

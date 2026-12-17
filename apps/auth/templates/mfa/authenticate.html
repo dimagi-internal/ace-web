@@ -1,0 +1,42 @@
+{% extends "mfa/base_entrance.html" %}
+{% load allauth i18n %}
+{% comment %}
+  The second step of a password sign-in (allauth.mfa's AuthenticateView), in ace-web's
+  words: the authenticator code (or a recovery code — letters too, so no numeric-only
+  keypad), or a security key / passkey. Same forms, ids and scripts as allauth's own.
+{% endcomment %}
+{% block head_title %}Two-step sign-in{% endblock head_title %}
+{% block content %}
+    <h1>Two-step sign-in</h1>
+    <p class="lede">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+    {% url 'mfa_authenticate' as action_url %}
+    <form method="post" action="{{ action_url }}" novalidate>
+      {% csrf_token %}
+      {% include "auth/_form_errors.html" %}
+      {% include "auth/_field.html" with field=form.code extra="class=code-input" %}
+      <button type="submit" class="btn" data-busy-label="Verifying…">Verify</button>
+    </form>
+    {% if "webauthn" in MFA_SUPPORTED_TYPES %}
+      <div class="divider"><span>or</span></div>
+      <button class="btn btn-secondary" form="webauthn_form" id="mfa_webauthn_authenticate" type="button">Use a security key or passkey</button>
+      <form id="webauthn_form" method="post" action="{{ action_url }}">
+        {% csrf_token %}
+        {% for field in webauthn_form %}{{ field }}{% endfor %}
+      </form>
+      {{ js_data|json_script:"js_data" }}
+      {% include "mfa/webauthn/snippets/scripts.html" %}
+      <script data-allauth-onload="allauth.webauthn.forms.authenticateForm" type="application/json">{
+    "ids": {
+        "authenticate": "mfa_webauthn_authenticate",
+        "credential": "{{ webauthn_form.credential.auto_id }}",
+        "data": "js_data"
+    }
+}
+      </script>
+    {% endif %}
+    <button type="submit" form="logout-from-stage" class="btn btn-link">Cancel and go back to sign in</button>
+    <form id="logout-from-stage" method="post" action="{% url 'account_logout' %}" data-no-busy>
+      <input type="hidden" name="next" value="{% url 'account_login' %}">
+      {% csrf_token %}
+    </form>
+{% endblock content %}

@@ -1,0 +1,27 @@
+{% extends "mfa/webauthn/base.html" %}
+{% load i18n humanize %}
+{% comment %}Security keys and passkeys (allauth.mfa's ListWebAuthnView): the same edit / remove URLs as allauth's own list.{% endcomment %}
+{% block head_title %}Security keys{% endblock head_title %}
+{% block shell_class %} shell--wide{% endblock %}
+{% block content %}
+    <h1>Security keys and passkeys</h1>
+    {% if authenticators|length == 0 %}
+      <p class="lede">None added yet.</p>
+    {% else %}
+      <dl class="rows">
+        {% for authenticator in authenticators %}
+        <div class="row">
+          <div>
+            <dt>{{ authenticator }}{% if authenticator.wrap.is_passwordless is True %}<span class="badge">Passkey</span>{% elif authenticator.wrap.is_passwordless is False %}<span class="badge">Security key</span>{% endif %}</dt>
+            <dd>Added {{ authenticator.created_at|date:"j M Y" }} · {% if authenticator.last_used_at %}last used {{ authenticator.last_used_at|naturaltime }}{% else %}not used yet{% endif %}</dd>
+          </div>
+          <div>
+            <a class="btn btn-sm btn-secondary" href="{% url 'mfa_edit_webauthn' pk=authenticator.pk %}">Rename</a>
+            <a class="btn btn-sm btn-danger-outline" href="{% url 'mfa_remove_webauthn' pk=authenticator.pk %}">Remove</a>
+          </div>
+        </div>
+        {% endfor %}
+      </dl>
+    {% endif %}
+    <a class="btn" style="margin-top:1.25rem" href="{% url 'mfa_add_webauthn' %}">Add a key</a>
+{% endblock %}

@@ -1,34 +1,50 @@
 {% extends "auth/base.html" %}
 {% block title %}Account{% endblock %}
+{% block shell_class %} shell--wide{% endblock %}
 {% block content %}
-    <p class="center"><strong>{{ user.email }}</strong></p>
-    <p class="small">Ways to sign in to this account. They are all the same account, matched by email.</p>
+    <h1>Your account</h1>
+    <p class="lede"><strong>{{ user.email }}</strong></p>
+    <p class="lede small">Ways to sign in to this account. They are all the same account, matched by email.</p>
 
-    {% if use_google %}
-    <p><strong>Password:</strong> not used</p>
-    <p class="small">{{ use_google_message }}</p>
-    {% else %}
-    <p><strong>Password:</strong> {% if has_password %}set{% else %}not set{% endif %}</p>
-    {% endif %}
-    {% if use_google %}
-    {% elif has_password %}
-    <a class="btn btn-secondary" href="{% url 'account_change_password' %}">Change password</a>
-    {% else %}
-    <a class="btn btn-secondary" href="{% url 'account_set_password' %}">Set a password</a>
-    <p class="small">A password always has a second factor behind it: you will set up two-step sign-in first.</p>
-    {% endif %}
-
-    <p><strong>Two-step sign-in:</strong>
-      {% if has_totp or has_webauthn %}{% if has_totp %}authenticator app{% endif %}{% if has_totp and has_webauthn %}, {% endif %}{% if has_webauthn %}security key{% endif %}{% else %}not set up{% endif %}</p>
-    <a class="btn btn-secondary" href="{% url 'mfa_index' %}">Manage two-step sign-in</a>
-
-    {% if google_enabled %}
-    <p><strong>Google:</strong> {% if google_linked %}linked{% else %}not linked{% endif %}</p>
-    {% if not google_linked %}
-    <a class="btn btn-secondary" href="{% url 'auth:google_initiate' %}?mode=link">Link Google</a>
-    <p class="small">Choose the Google account whose email is {{ user.email }}; it must be a verified address.</p>
-    {% endif %}
-    {% endif %}
-
-    <p class="small center"><a href="{{ home_url }}">Back to ace-web</a> · <a href="{% url 'auth:logout' %}">Sign out</a></p>
+    <dl class="rows">
+      <div class="row">
+        <div>
+          <dt>Password</dt>
+          {% if use_google %}
+          <dd>Not used. {{ use_google_message }}</dd>
+          {% elif has_password %}
+          <dd>Set</dd>
+          {% else %}
+          <dd>Not set. A password always has a second factor behind it: you will set up two-step sign-in first.</dd>
+          {% endif %}
+        </div>
+        {% if use_google %}
+        {% elif has_password %}
+        <a class="btn btn-secondary btn-sm" href="{% url 'account_change_password' %}">Change password</a>
+        {% else %}
+        <a class="btn btn-secondary btn-sm" href="{% url 'account_set_password' %}">Set a password</a>
+        {% endif %}
+      </div>
+      <div class="row">
+        <div>
+          <dt>Two-step sign-in</dt>
+          <dd>{% if has_totp or has_webauthn %}{% if has_totp %}Authenticator app{% endif %}{% if has_totp and has_webauthn %}, {% endif %}{% if has_webauthn %}{% if has_totp %}security key{% else %}Security key{% endif %}{% endif %}{% else %}Not set up{% endif %}</dd>
+        </div>
+        <a class="btn btn-secondary btn-sm" href="{% url 'mfa_index' %}" aria-label="Manage two-step sign-in">Manage</a>
+      </div>
+      {% if google_enabled %}
+      <div class="row">
+        <div>
+          <dt>Google</dt>
+          <dd>{% if google_linked %}Linked{% else %}Not linked. Choose the Google account whose email is {{ user.email }}; it must be a verified address.{% endif %}</dd>
+        </div>
+        {% if not google_linked %}
+        <a class="btn btn-google btn-sm" href="{% url 'auth:google_initiate' %}?mode=link">{% include "auth/_google_mark.svg" %}Link Google</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    </dl>
+{% endblock %}
+{% block below_card %}
+    <nav class="footer" aria-label="Account"><a href="{{ home_url }}">Back to ACE</a><a href="{% url 'auth:logout' %}">Sign out</a></nav>
 {% endblock %}

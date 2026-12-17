@@ -1,0 +1,27 @@
+{% extends "mfa/totp/base.html" %}
+{% load allauth i18n ace_auth %}
+{% comment %}Enrol an authenticator app (allauth.mfa's ActivateTOTPView): scan the QR code or type the key, then prove it with a code.{% endcomment %}
+{% block head_title %}Set up an authenticator app{% endblock head_title %}
+{% block content %}
+    <h1>Set up an authenticator app</h1>
+    <ol class="steps">
+      <li>Open an authenticator app (Google Authenticator, 1Password, Authy…) and scan this QR code.</li>
+      <li>Enter the 6-digit code it shows.</li>
+    </ol>
+    {% url 'mfa_activate_totp' as action_url %}
+    <form method="post" action="{{ action_url }}" novalidate>
+      {% csrf_token %}
+      <img class="qr" src="{{ totp_svg_data_uri }}" alt="QR code for your authenticator app">
+      <div class="field">
+        <span class="label">Can't scan it? Enter this key instead</span>
+        <div class="secret-row">
+          <code class="secret" id="authenticator_secret">{{ form.secret|in_groups:4 }}</code>
+          <button type="button" class="btn btn-secondary btn-sm" data-copy-value="{{ form.secret }}" aria-live="polite">Copy</button>
+        </div>
+        <span class="help" id="authenticator_secret_helptext">Keep it somewhere safe: it sets the app up again on a new phone.</span>
+      </div>
+      {% include "auth/_form_errors.html" %}
+      {% include "auth/_field.html" with field=form.code extra="class=code-input inputmode=numeric pattern=[0-9]* maxlength=6" %}
+      <button type="submit" class="btn" data-busy-label="Activating…">Activate</button>
+    </form>
+{% endblock content %}

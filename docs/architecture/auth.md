@@ -42,9 +42,14 @@ through the `/ace` script prefix, and a bare path would land on another tenant's
 Google's and Connect's callback URLs are registered in Google Cloud and Connect —
 **never move them**.
 
-The login and invite pages are deliberately bare: a "Sign in with Connect" button with
-the Connect mark, Google when configured, and the email + password form, no
-explanatory copy (`apps/auth/templates/`).
+Every auth page shares one shell, `apps/auth/templates/auth/base.html` (the SPA's
+neutral tokens; Connect's blue for its button; no card under 480px). allauth's pages reach
+it through `allauth/layouts/base.html` and render forms and buttons through the
+`allauth/elements/` overrides; fields go through `auth/_field.html` + the `ace_input`
+filter (`apps/auth/templatetags/ace_auth.py`), and `auth/_enhance.html` adds the password
+show/hide toggle, the busy submit button and Copy buttons. The sign-in page: Connect
+(the main action), Google per Google's branding (white, full-colour G), one line telling
+staff to use them, then the email form with a dark submit and "you'll need an invite".
 
 ## Admission: who may sign in
 

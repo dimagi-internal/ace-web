@@ -1,0 +1,1 @@
+{% comment %}A form's fields: its own errors first (role=alert), then each field (auth/_field.html).{% endcomment %}{% include "auth/_form_errors.html" with form=attrs.form %}{% for field in attrs.form %}{% include "auth/_field.html" with field=field %}{% endfor %}

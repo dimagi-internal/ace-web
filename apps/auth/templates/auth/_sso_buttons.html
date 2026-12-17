@@ -1,0 +1,10 @@
+{% comment %}Connect (the main action) and Google, carrying `next`. Used by the sign-in,
+invite and "use Google or Connect" pages so the two doors look the same everywhere.{% endcomment %}
+<a class="btn btn-connect" href="{% url 'auth:initiate' %}{% if next %}?next={{ next|urlencode }}{% endif %}">
+  {% include "auth/_connect_mark.svg" %}Sign in with Connect
+</a>
+{% if google_enabled %}
+<a class="btn btn-google" href="{% url 'auth:google_initiate' %}{% if next %}?next={{ next|urlencode }}{% endif %}">
+  {% include "auth/_google_mark.svg" %}Sign in with Google
+</a>
+{% endif %}
