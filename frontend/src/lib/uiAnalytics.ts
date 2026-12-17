@@ -174,6 +174,8 @@ function send(beacon: Beacon): void {
       mode: "cors",
       // Umami shares the labs origin: without this the browser would send ace-web's cookies.
       credentials: "omit",
+      // ...and without this, the full page URL (workspace/opp slugs, run ids) in `Referer`.
+      referrerPolicy: "no-referrer",
       keepalive: true,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: "event", payload }),

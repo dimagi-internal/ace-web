@@ -120,6 +120,8 @@ describe("beacons", () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://labs.example.org/umami/api/send");
     expect(init.credentials).toBe("omit");
+    // Same origin as ace-web: the default policy would put the full page URL in `Referer`.
+    expect(init.referrerPolicy).toBe("no-referrer");
     expect(new Headers(init.headers).has("Authorization")).toBe(false);
   });
 

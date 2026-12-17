@@ -7,8 +7,10 @@ no Umami script runs on ace-web's pages, and no code is shared with other produc
 
 ## What is sent
 
-Each beacon is one `POST <UMAMI_HOST_URL>/api/send` with `credentials: "omit"`, so it carries no
-cookies and no `Authorization` header. It holds only:
+Each beacon is one `POST <UMAMI_HOST_URL>/api/send` with `credentials: "omit"` and
+`referrerPolicy: "no-referrer"`, so it carries no cookies, no `Authorization` header and no
+`Referer` (the analytics host shares ace-web's origin, so the default policy would send the full
+page URL). It holds only:
 
 | field | value |
 |---|---|
