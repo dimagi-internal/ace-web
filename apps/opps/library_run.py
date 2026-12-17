@@ -9,7 +9,9 @@ that endpoint's work:
 
 1. write each document into ``ACE/<opp>/inputs/`` as a Google Doc, tagged
    with Drive ``appProperties`` (``source=povgrad-library``) so the next start
-   can find it again;
+   can find it again, and copy each instrument source file the payload names
+   (``source_files``: the published workbook a ``[FIXED]`` instrument is
+   digitised from) from the library's Drive folder, tagged the same way;
 2. move the docs an EARLIER start wrote into ``inputs/superseded/``, so the
    run reads exactly one generation of library output;
 3. create the run Session with ``/ace:run {ws}/{slug}`` (a fresh run, which
@@ -60,6 +62,44 @@ class WrittenInputs:
     superseded_count: int = 0
 
 
+#: ``appProperties.kind`` of a copied instrument source file.
+SOURCE_FILE_KIND = "instrument-source"
+
+
+def check_library_sources(drive, sources: list[dict]) -> None:
+    """Refuse a start-run whose ``source_files`` name a Drive file outside the
+    library's folders (``settings.LIBRARY_SOURCE_FOLDER_IDS``), or one Drive
+    cannot find. Called BEFORE any write, so a refusal leaves ``inputs/`` as it
+    was. ace-drive can read far more than the person pressing Start; copying
+    only from the library's folders keeps it from becoming a way to read any
+    file it can see."""
+    from django.conf import settings
+
+    if not sources:
+        return
+    allowed = {f for f in (settings.LIBRARY_SOURCE_FOLDER_IDS or []) if f}
+    for src in sources:
+        try:
+            parents = set(drive.get_parents(src["drive_file_id"]))
+        except Exception as exc:  # Drive's 404 or permission error
+            raise LibraryRunError(
+                409,
+                f"The library names {src['name']!r} as the source of "
+                f"{src.get('title') or src['block']}, but Drive could not find it. Ask a "
+                "library editor to check the instrument's source file.",
+                "source_file_missing",
+                extras={"block": src["block"], "drive_file_id": src["drive_file_id"]},
+            ) from exc
+        if not parents & allowed:
+            raise LibraryRunError(
+                409,
+                f"The source file {src['name']!r} is not in the library's Drive folder, so ace-web "
+                "will not copy it into this opp.",
+                "source_file_not_in_library",
+                extras={"block": src["block"], "drive_file_id": src["drive_file_id"]},
+            )
+
+
 def doc_title(title: str, library_version: str, today: dt.date) -> str:
     """``<title> (library <library_version>, <YYYY-MM-DD>)``."""
     return f"{title} (library {library_version}, {today.isoformat()})"
@@ -81,6 +121,7 @@ def write_library_inputs(
     library_version: str,
     documents: list[dict],
     today: dt.date,
+    source_files: list[dict] | None = None,
 ) -> WrittenInputs:
     """Write ``documents`` into ``ACE/<opp>/inputs/`` and supersede the last set.
 
@@ -116,6 +157,22 @@ def write_library_inputs(
                 inputs_id, name, doc["markdown"], app_properties=props,
             )
         written.documents.append({"kind": doc["kind"], "title": name, "file_id": file_id})
+
+    for src in source_files or []:
+        # The published file keeps its own name: ACE matches a [FIXED]
+        # instrument to it by name in the inputs manifest.
+        props = {
+            "source": LIBRARY_SOURCE,
+            "kind": SOURCE_FILE_KIND,
+            "block": src["block"],
+            "program_id": program_id,
+            "library_version": library_version,
+        }
+        file_id = drive.copy_file(
+            src["drive_file_id"], inputs_id, src["name"], app_properties=props,
+        )
+        written.documents.append(
+            {"kind": SOURCE_FILE_KIND, "title": src["name"], "file_id": file_id})
 
     if previous:
         superseded_id = _find_or_create_folder(drive, inputs_id, SUPERSEDED_FOLDER)

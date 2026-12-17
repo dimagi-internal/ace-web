@@ -7382,6 +7382,30 @@
               }
             ],
             "title": "Library Program Id"
+          },
+          "library_program_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Program Name"
+          },
+          "library_program_version": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Program Version"
           }
         },
         "title": "LibraryProgramIn",
@@ -7456,6 +7480,14 @@
             "title": "Documents",
             "type": "array"
           },
+          "source_files": {
+            "items": {
+              "$ref": "#/components/schemas/LibrarySourceFileIn"
+            },
+            "maxItems": 10,
+            "title": "Source Files",
+            "type": "array"
+          },
           "idempotency_key": {
             "default": "",
             "maxLength": 128,
@@ -7474,6 +7506,43 @@
           "documents"
         ],
         "title": "LibraryRunIn",
+        "type": "object"
+      },
+      "LibrarySourceFileIn": {
+        "description": "A published file behind an instrument the program uses (library 2.5.0):\na Drive file the endpoint copies into the opp's ``inputs/``, where ACE's\nbuild checks a ``[FIXED]`` instrument against it (pdd-to-deliver-app\nStep 4k halts without it).",
+        "properties": {
+          "block": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Block",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Title",
+            "type": "string"
+          },
+          "drive_file_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Drive File Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 250,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block",
+          "drive_file_id",
+          "name"
+        ],
+        "title": "LibrarySourceFileIn",
         "type": "object"
       },
       "LibraryBuildComponentOut": {

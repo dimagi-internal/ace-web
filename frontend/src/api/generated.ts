@@ -2785,6 +2785,10 @@ export interface components {
         readonly LibraryProgramIn: {
             /** Library Program Id */
             readonly library_program_id?: string | null;
+            /** Library Program Name */
+            readonly library_program_name?: string | null;
+            /** Library Program Version */
+            readonly library_program_version?: string | null;
         };
         /** LibraryDocumentIn */
         readonly LibraryDocumentIn: {
@@ -2821,6 +2825,8 @@ export interface components {
             readonly library_version: string;
             /** Documents */
             readonly documents: readonly components["schemas"]["LibraryDocumentIn"][];
+            /** Source Files */
+            readonly source_files?: readonly components["schemas"]["LibrarySourceFileIn"][];
             /**
              * Idempotency Key
              * @default
@@ -2831,6 +2837,26 @@ export interface components {
              * @default false
              */
             readonly force: boolean;
+        };
+        /**
+         * LibrarySourceFileIn
+         * @description A published file behind an instrument the program uses (library 2.5.0):
+         *     a Drive file the endpoint copies into the opp's ``inputs/``, where ACE's
+         *     build checks a ``[FIXED]`` instrument against it (pdd-to-deliver-app
+         *     Step 4k halts without it).
+         */
+        readonly LibrarySourceFileIn: {
+            /** Block */
+            readonly block: string;
+            /**
+             * Title
+             * @default
+             */
+            readonly title: string;
+            /** Drive File Id */
+            readonly drive_file_id: string;
+            /** Name */
+            readonly name: string;
         };
         /** LibraryBuildComponentOut */
         readonly LibraryBuildComponentOut: {

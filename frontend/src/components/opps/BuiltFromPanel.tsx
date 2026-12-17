@@ -313,13 +313,18 @@ export function BuiltFromView({
 export function BuiltFromStrip({
   workspaceSlug,
   oppSlug,
+  programId,
 }: {
   workspaceSlug: string;
   oppSlug: string;
+  /** The opp's linked program: the strip shows only a build input made
+   *  from it (after Change program, the old program's input would mislead). */
+  programId?: string | null;
 }) {
   const { build } = useLibraryBuild(workspaceSlug, oppSlug, null);
   const [open, setOpen] = useState(false);
   if (!build?.found || !build.program) return null;
+  if (programId !== undefined && build.program.key !== programId) return null;
   const p = build.program;
   const parts = [
     [p.name || p.key, p.version].filter(Boolean).join(" "),
@@ -340,7 +345,7 @@ export function BuiltFromStrip({
         ) : (
           <ChevronRight className="h-3.5 w-3.5 shrink-0" />
         )}
-        <span className="font-medium text-foreground">Latest build input:</span>
+        <span className="font-medium text-foreground">Last build started from:</span>
         <span className="truncate">{parts.join(" · ")}</span>
       </button>
       {open && (
