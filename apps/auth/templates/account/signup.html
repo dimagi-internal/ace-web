@@ -1,0 +1,16 @@
+{% extends "account/base_entrance.html" %}
+{% load allauth %}
+{% comment %}A password account, made only from an invite (password_views.invite_signup; the email is the invite's, fixed).{% endcomment %}
+{% block head_title %}Create your account{% endblock head_title %}
+{% block content %}
+    <h1>Create your account</h1>
+    <p class="lede">Choose a password. Next, we'll email you a code to confirm the address.</p>
+    {% url 'account_signup' as action_url %}
+    <form method="post" action="{{ action_url }}" novalidate>
+      {% csrf_token %}
+      {% element fields form=form %}{% endelement %}
+      {{ redirect_field }}
+      <button type="submit" class="btn" data-busy-label="Creating account…">Create account</button>
+    </form>
+    <p class="hint">Already have an account? <a href="{{ login_url }}">Sign in</a></p>
+{% endblock content %}

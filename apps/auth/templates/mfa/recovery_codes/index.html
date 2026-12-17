@@ -1,0 +1,34 @@
+{% extends "mfa/recovery_codes/base.html" %}
+{% load i18n allauth static %}
+{% comment %}Recovery codes (allauth.mfa's ViewRecoveryCodesView): same ids and scripts as allauth's own.{% endcomment %}
+{% block content %}
+    <h1>Recovery codes</h1>
+    <p class="lede">{% blocktranslate count unused_count=unused_codes|length %}{{ unused_count }} of {{ total_count }} code left.{% plural %}{{ unused_count }} of {{ total_count }} codes left.{% endblocktranslate %} Each one signs you in once if you lose your authenticator. Keep them somewhere safe.</p>
+    {% if can_view_codes %}
+      <ul class="codes" id="recovery_codes_list" aria-label="Unused recovery codes">{% for code in unused_codes %}<li>{{ code }}</li>{% endfor %}</ul>
+      <textarea id="recovery_codes" hidden readonly>{% for code in unused_codes %}{{ code }}
+{% endfor %}</textarea>
+      <button type="button" class="btn btn-secondary" data-copy-target="recovery_codes" aria-live="polite">Copy codes</button>
+    {% endif %}
+    {% if can_download_codes %}
+      <a class="btn btn-secondary" href="{% url 'mfa_download_recovery_codes' %}">Download codes</a>
+    {% endif %}
+    {% if can_generate_codes %}
+      <a class="btn btn-link" style="display:block" href="{% url 'mfa_generate_recovery_codes' %}">Generate new codes</a>
+    {% endif %}
+    {% if MFA_RECOVERY_CODES_SHOW_ONCE and can_view_codes %}
+      <div class="field field-check" style="margin-top:1rem"><input type="checkbox" id="codes_saved"> <label for="codes_saved">I have saved my recovery codes</label></div>
+    {% endif %}
+{% endblock content %}
+{% block extra_body %}
+    {{ block.super }}
+    <script src="{% static 'mfa/js/recovery_codes.js' %}"></script>
+    <script src="{% static 'account/js/onload.js' %}"></script>
+    <script data-allauth-onload="allauth.recoveryCodes.forms.viewForm" type="application/json">{
+    "ids": {
+        "saveConfirmation": "codes_saved",
+        "recoveryCodes": "recovery_codes"
+    }
+}
+    </script>
+{% endblock extra_body %}

@@ -1,0 +1,52 @@
+{% extends "account/base_entrance.html" %}
+{% load i18n allauth account %}
+{% comment %}
+  allauth's "enter the code we emailed you" pages (the mailbox check when an invite makes
+  a password account) in ace-web's look. Same forms, actions and blocks as allauth's own
+  base_confirm_code.html; the code input is autocomplete="one-time-code".
+{% endcomment %}
+{% block content %}
+    {% setvar title_ %}{% block title %}{% endblock %}{% endsetvar %}
+    {% setvar action_url %}{% block action_url %}{% endblock %}{% endsetvar %}
+    {% setvar recipient %}{% block recipient %}{% endblock %}{% endsetvar %}
+    <h1>{{ title_ }}</h1>
+    <p class="lede">We sent a code to {{ recipient }}. It expires soon, so enter it now.</p>
+    <form method="post" action="{{ action_url }}" novalidate>
+      {% csrf_token %}
+      {% include "auth/_form_errors.html" with form=verify_form %}
+      {% for field in verify_form %}{% include "auth/_field.html" with field=field extra="class=code-input autocapitalize=characters" %}{% endfor %}
+      {{ redirect_field }}
+      <button type="submit" class="btn" data-busy-label="Confirming…">Confirm</button>
+      {% if can_resend %}
+      <button type="submit" class="btn btn-secondary" form="resend">Send a new code</button>
+      {% endif %}
+    </form>
+    {% if cancel_url %}
+      <p class="links"><a href="{{ cancel_url }}">Cancel</a></p>
+    {% else %}
+      <button type="submit" form="logout-from-stage" class="btn btn-link">Cancel</button>
+    {% endif %}
+    <form id="resend" method="post" action="{{ action_url }}">
+      <input type="hidden" name="action" value="resend">
+      {{ redirect_field }}
+      {% csrf_token %}
+    </form>
+    {% if not cancel_url %}
+      <form id="logout-from-stage" method="post" action="{% url 'account_logout' %}" data-no-busy>
+        <input type="hidden" name="next" value="{% url 'account_login' %}">
+        {% csrf_token %}
+      </form>
+    {% endif %}
+    {% if can_change %}
+      {% setvar summary_ %}{% block change_title %}{% endblock %}{% endsetvar %}
+      <details{% if change_form.errors %} open{% endif %}>
+        <summary>{{ summary_ }}</summary>
+        <form method="post" action="{{ action_url }}" style="margin-top:.75rem" novalidate>
+          {% csrf_token %}
+          {% element fields form=change_form %}{% endelement %}
+          {{ redirect_field }}
+          <button type="submit" class="btn btn-secondary" name="action" value="change">Change</button>
+        </form>
+      </details>
+    {% endif %}
+{% endblock content %}

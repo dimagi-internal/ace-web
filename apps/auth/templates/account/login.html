@@ -6,32 +6,24 @@
 {% endcomment %}
 {% block head_title %}Sign in{% endblock head_title %}
 {% block content %}
-    <a class="btn btn-connect" href="{% url 'auth:initiate' %}?next={{ next|urlencode }}">
-      {% include "auth/_connect_mark.svg" %}Sign in with Connect
-    </a>
-    {% if google_enabled %}
-    <a class="btn btn-secondary" href="{% url 'auth:google_initiate' %}?next={{ next|urlencode }}">Sign in with Google</a>
-    {% endif %}
+    <h1>Sign in to ACE</h1>
+    <div class="sso">
+      {% include "auth/_sso_buttons.html" %}
+    </div>
+    <p class="hint"><strong>Dimagi staff:</strong> use Google or Connect.</p>
 
-    <div class="divider"><span>or</span></div>
+    <div class="divider"><span>or sign in with email</span></div>
 
-    <form method="post" action="{% url 'account_login' %}">
+    <form method="post" action="{% url 'account_login' %}" novalidate>
       {% csrf_token %}
-      {{ form.non_field_errors }}
-      <div class="field">
-        <label for="{{ form.login.id_for_label }}">Email</label>
-        {{ form.login }}
-        {{ form.login.errors }}
-      </div>
-      <div class="field">
-        <label for="{{ form.password.id_for_label }}">Password</label>
-        {{ form.password }}
-        {{ form.password.errors }}
-      </div>
+      {% include "auth/_form_errors.html" %}
+      {% include "auth/_field.html" with field=form.login %}
+      {% include "auth/_field.html" with field=form.password %}
       {{ redirect_field }}
-      <button type="submit" class="btn btn-secondary">Sign in with email</button>
-      <p class="small center"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
+      <button type="submit" class="btn" data-busy-label="Signing in…">Sign in with email</button>
     </form>
+    <p class="links"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
+    <p class="hint">No account? You'll need an invite.</p>
 
     {% if show_test_login %}
     <div class="dev-panel">

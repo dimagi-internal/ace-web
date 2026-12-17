@@ -1,0 +1,53 @@
+{% extends "mfa/base_manage.html" %}
+{% load allauth i18n %}
+{% comment %}Two-step sign-in (allauth.mfa's IndexView) in ace-web's words: each factor, its state and its actions — the same URLs and conditions as allauth's own page.{% endcomment %}
+{% block head_title %}Two-step sign-in{% endblock head_title %}
+{% block shell_class %} shell--wide{% endblock %}
+{% block continue_class %}btn{% endblock %}
+{% block content %}
+    <h1>Two-step sign-in</h1>
+    <p class="lede">{% if is_mfa_enabled %}A password sign-in also asks for one of these.{% else %}A password needs a second step: set one up to continue.{% endif %}</p>
+    {% if "totp" in MFA_SUPPORTED_TYPES %}
+    <section class="panel">
+      <h2>Authenticator app</h2>
+      <p>{% if authenticators.totp %}On. Codes from your authenticator app sign you in.{% else %}Not set up.{% endif %}</p>
+      <div class="panel-actions">
+        {% if authenticators.totp %}
+          <a class="btn btn-sm btn-danger-outline" href="{% url 'mfa_deactivate_totp' %}">Turn off</a>
+        {% else %}
+          <a class="btn btn-sm" href="{% url 'mfa_activate_totp' %}">Set up</a>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+    {% if "webauthn" in MFA_SUPPORTED_TYPES %}
+    <section class="panel">
+      <h2>Security keys and passkeys</h2>
+      <p>{% if authenticators.webauthn|length %}{% blocktranslate count count=authenticators.webauthn|length %}{{ count }} key added.{% plural %}{{ count }} keys added.{% endblocktranslate %}{% else %}None added.{% endif %}</p>
+      <div class="panel-actions">
+        {% if authenticators.webauthn|length %}
+          <a class="btn btn-sm btn-secondary" href="{% url 'mfa_list_webauthn' %}">Manage</a>
+        {% else %}
+          <a class="btn btn-sm btn-secondary" href="{% url 'mfa_add_webauthn' %}">Add a key</a>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+    {% if "recovery_codes" in MFA_SUPPORTED_TYPES %}
+    {% with total_count=authenticators.recovery_codes.generate_codes|length unused_count=authenticators.recovery_codes.get_unused_codes|length %}
+    <section class="panel">
+      <h2>Recovery codes</h2>
+      <p>{% if authenticators.recovery_codes %}{% blocktranslate count unused_count=unused_count %}{{ unused_count }} of {{ total_count }} code left.{% plural %}{{ unused_count }} of {{ total_count }} codes left.{% endblocktranslate %}{% else %}None yet.{% endif %}</p>
+      {% if is_mfa_enabled %}
+      <div class="panel-actions">
+        {% if authenticators.recovery_codes and unused_count > 0 and not MFA_RECOVERY_CODES_SHOW_ONCE %}
+          <a class="btn btn-sm btn-secondary" href="{% url 'mfa_view_recovery_codes' %}">View</a>
+          <a class="btn btn-sm btn-secondary" href="{% url 'mfa_download_recovery_codes' %}">Download</a>
+        {% endif %}
+        <a class="btn btn-sm btn-secondary" href="{% url 'mfa_generate_recovery_codes' %}">Generate new</a>
+      </div>
+      {% endif %}
+    </section>
+    {% endwith %}
+    {% endif %}
+{% endblock content %}

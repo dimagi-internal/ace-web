@@ -1,0 +1,16 @@
+{% load ace_auth %}{% comment %}
+  One form field: a visible label, the input (`ace_input`), its help and its errors.
+  The help / error ids are the ones Django's own aria-describedby points at.
+  `extra` (optional) adds attributes to the input, e.g. extra="inputmode=numeric".
+{% endcomment %}{% if field.is_hidden %}{{ field }}{% else %}{% with input_extra=extra|default:"" %}
+<div class="field{% if field.widget_type == 'checkbox' %} field-check{% endif %}">
+  {% if field.widget_type == 'checkbox' %}
+    {{ field|ace_input:input_extra }} <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {% else %}
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field|ace_input:input_extra }}
+  {% endif %}
+  {% if field.help_text %}<span class="help" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</span>{% endif %}
+  {% if field.errors %}<div class="field-error" id="{{ field.auto_id }}_error" role="alert">{% for e in field.errors %}{{ e }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</div>{% endif %}
+</div>
+{% endwith %}{% endif %}

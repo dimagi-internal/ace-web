@@ -47,6 +47,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    # allauth.mfa's security-key list loads {% load humanize %} ("Last used 2 days ago").
+    "django.contrib.humanize",
     "channels",
     # Local apps
     "apps.common",

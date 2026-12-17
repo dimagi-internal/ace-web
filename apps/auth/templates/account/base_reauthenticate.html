@@ -1,0 +1,19 @@
+{% extends "account/base_entrance.html" %}
+{% load allauth i18n %}
+{% comment %}
+  "Confirm it's you" before a sensitive change (allauth's re-authentication: password,
+  authenticator code, or — ace-web's addition, AceAccountAdapter.get_reauthentication_methods
+  — signing in again with Google or Connect).
+{% endcomment %}
+{% block head_title %}Confirm it's you{% endblock head_title %}
+{% block content %}
+    <h1>Confirm it's you</h1>
+    <p class="lede">For your security, confirm your identity before changing how you sign in.</p>
+    {% block reauthenticate_content %}{% endblock %}
+    {% if reauthentication_alternatives %}
+      <div class="divider"><span>or</span></div>
+      {% for alt in reauthentication_alternatives %}
+        <a class="btn btn-secondary" href="{{ alt.url }}">{{ alt.description }}</a>
+      {% endfor %}
+    {% endif %}
+{% endblock content %}
