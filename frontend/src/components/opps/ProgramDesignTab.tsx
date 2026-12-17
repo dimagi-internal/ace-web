@@ -304,7 +304,10 @@ function ProgramDesign({
           appKey: link.app_key,
           page,
           params,
-          height: "auto",
+          // Fill the tab and scroll inside the frame: with "auto" the frame grew to the
+          // library's full height, so its sticky header (the Design | Documents switch),
+          // phase list and Review and Build rail scrolled out of view with everything else.
+          height: "100%",
           onEvent,
           csrfToken: getCsrfToken,
         });
