@@ -32,6 +32,11 @@ vi.mock("@/api/libraryBuild", async (orig) => ({
   getLibraryBuildCached: (...a: unknown[]) => getLibraryBuildCached(...a),
 }));
 
+vi.mock("@/api/libraryRun", async (orig) => ({
+  ...(await orig<typeof import("@/api/libraryRun")>()),
+  getLibraryProgram: () => Promise.reject(new Error("not needed here")),
+}));
+
 const { default: OppRunPage } = await import("../OppRunPage");
 
 const SNAPSHOT = {
@@ -73,7 +78,7 @@ describe("OppRunPage Built from tab", () => {
       phases: [], open_questions: [], counts: null,
     });
     renderAt("/w/ws/opps/opp?run_id=20260926-1413");
-    const tab = await screen.findByRole("button", { name: /built from/i });
+    const tab = await screen.findByRole("button", { name: "Built from (this run)" });
     expect(getLibraryBuildCached).toHaveBeenCalledWith("ws", "opp", "20260926-1413");
     fireEvent.click(tab);
     expect(await screen.findByTestId("built-from-panel")).toHaveTextContent(

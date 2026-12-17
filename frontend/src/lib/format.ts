@@ -37,3 +37,22 @@ export function totalTokens(t: CostTokenBreakdown): number {
     t.input_tokens + t.output_tokens + t.cache_creation_tokens + t.cache_read_tokens
   );
 }
+
+// The plugin uses YYYYMMDD-HHMM as the run id (e.g. "20260503-0835").
+// Render it as a friendly local datetime when we recognise the format,
+// fall back to the raw id otherwise.
+const RUN_ID_DATE_RE = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})$/;
+
+export function formatRunId(runId: string): string {
+  const m = RUN_ID_DATE_RE.exec(runId);
+  if (!m) return runId;
+  const [, y, mo, d, hh, mm] = m;
+  const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(hh), Number(mm));
+  if (Number.isNaN(date.getTime())) return runId;
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
