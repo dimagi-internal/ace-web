@@ -467,6 +467,15 @@ CANOPY_ACCEPTED_JWS_ALGORITHMS = env.list("CANOPY_ACCEPTED_JWS_ALGORITHMS", defa
 CANOPY_PUBLIC_BASE_URL = env("CANOPY_PUBLIC_BASE_URL", default="/canopy")
 CANOPY_WORKSPACE = env("CANOPY_WORKSPACE", default="connect")
 CANOPY_AGENT_SLUG = env("CANOPY_AGENT_SLUG", default="ace")
+# Drive folders a PovGrad library start-run may copy instrument source files
+# from (the payload's `source_files`, e.g. the published Nigeria 2018 PPI
+# workbook) into the opp's inputs/. The payload names a Drive file id and
+# carries no authority, so only a file whose parent is one of these folders is
+# copied: ace-drive must never copy an arbitrary file it can read into a folder
+# the person can read. Default: Sophie Feintuch's PovGrad library folder.
+LIBRARY_SOURCE_FOLDER_IDS = env.list(
+    "LIBRARY_SOURCE_FOLDER_IDS", default=["1Q0bCV8RjdS1YUTF-UGH3dg_pJYVHUqm3"],
+)
 
 # --- canopy host grant (host grant contract v1, canopy SDK) -----------------------
 # Lets a canopy agent call ace-web's MCP AS the signed-in visitor, limited to the

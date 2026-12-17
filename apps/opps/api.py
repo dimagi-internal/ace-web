@@ -2426,10 +2426,18 @@ def put_library_program(
     fields = ["library_program_id", "updated_at"]
     if new_id != row.library_program_id:
         # The stored name belongs to the old program; the next start-run (or
-        # build read) names the new one.
+        # build read) names the new one, unless the link names it now.
         row.library_program_name = None
         row.library_program_version = None
         fields += ["library_program_name", "library_program_version"]
+    name = (body.library_program_name or "").strip()
+    if new_id and name:
+        # The library page named the program it linked (``link-program``):
+        # display words only, like the name a start-run carries.
+        row.library_program_name = name
+        row.library_program_version = (body.library_program_version or "").strip() or None
+        named = ("library_program_name", "library_program_version")
+        fields += [f for f in named if f not in fields]
     row.library_program_id = new_id
     row.save(update_fields=fields)
     payload = LibraryProgramOut.model_validate(
@@ -2454,6 +2462,7 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
     from apps.opps.library_run import (
         RECENT_RUN_WINDOW_SECONDS,
         LibraryRunError,
+        check_library_sources,
         create_run_session,
         recent_run_session,
         write_library_inputs,
@@ -2507,6 +2516,11 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
             409, "Drive is not configured for this workspace.", "drive_not_configured",
         ) from exc
 
+    # Before any write: every instrument source file must come from a library
+    # folder (the payload names a Drive id and carries no authority).
+    sources = [s.model_dump() for s in body.source_files]
+    check_library_sources(drive, sources)
+
     written = write_library_inputs(
         drive,
         ace_root_folder_id=ace_folder_id,
@@ -2515,6 +2529,7 @@ def start_library_run(workspace, slug: str, user, body: LibraryRunIn) -> dict:
         library_version=body.library_version,
         documents=[d.model_dump() for d in body.documents],
         today=timezone.localdate(),
+        source_files=sources,
     )
 
     # The page names the program it runs: keep that name with the link so the

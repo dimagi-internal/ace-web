@@ -374,8 +374,12 @@ class FakeDriveClient(DriveClient):
             return node.body.encode("utf-8")
         raise ValueError(f"{node.name} has no content")
 
+    def get_parents(self, file_id: str) -> list[str]:
+        return [self._nodes_by_id[file_id].parent_id]
+
     def copy_file(
-        self, file_id: str, new_parent_id: str, new_name: str | None = None
+        self, file_id: str, new_parent_id: str, new_name: str | None = None,
+        *, app_properties: dict[str, str] | None = None,
     ) -> str:
         src = self._nodes_by_id[file_id]
         if src.mime_type == self.FOLDER_MIME:
@@ -387,10 +391,12 @@ class FakeDriveClient(DriveClient):
         name = new_name or src.name
         node = _Node(
             id=nid, name=name, parent_id=parent.id,
-            mime_type=src.mime_type, body=src.body,
+            mime_type=src.mime_type, body=src.body, binary_body=src.binary_body,
         )
         parent.children[name] = node
         self._nodes_by_id[nid] = node
+        if app_properties:
+            node.app_properties = dict(app_properties)
         if file_id in self._doc_links:
             self._doc_links[nid] = list(self._doc_links[file_id])
         self._record_mutation(nid)
