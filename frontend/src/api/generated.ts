@@ -4780,6 +4780,19 @@ export interface components {
              * @default []
              */
             readonly workspaces: readonly components["schemas"]["WorkspaceRefOut"][];
+            readonly ui_analytics?: components["schemas"]["UiAnalyticsOut"] | null;
+        };
+        /**
+         * UiAnalyticsOut
+         * @description Where the browser sends UI analytics: ace-web's own Umami website.
+         *
+         *     Absent (``null``) when analytics is off. docs/architecture/analytics.md.
+         */
+        readonly UiAnalyticsOut: {
+            /** Host Url */
+            readonly host_url: string;
+            /** Website Id */
+            readonly website_id: string;
         };
         /**
          * WorkspaceRefOut

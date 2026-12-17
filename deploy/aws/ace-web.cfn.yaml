@@ -291,6 +291,12 @@ Resources:
               Value: "/ace"
             - Name: SECURE_SSL_REDIRECT
               Value: "False"
+            # UI analytics (docs/architecture/analytics.md): ace-web's own website on
+            # the labs Umami. Not secrets. Either value empty = analytics off.
+            - Name: UMAMI_HOST_URL
+              Value: "https://labs.connect.dimagi.com/umami"
+            - Name: UMAMI_WEBSITE_ID
+              Value: "9fba02ee-3fb3-40a7-a7fc-658aa2a0dfbd"
           Secrets:
             - Name: ACE_DRIVE_SA_KEY_JSON
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-drive-sa-key-json-lIHSY8"

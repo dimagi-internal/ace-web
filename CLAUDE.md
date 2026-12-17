@@ -27,6 +27,7 @@ connect-labs ALB at `/ace/`.
 - transcript ingest, cost/timing, structure view → `docs/architecture/ingest.md`
 - the React frontend, generated types, canopy npm packages → `docs/architecture/frontend.md`
 - the Workspace Activity view → `docs/architecture/workspace-activity.md`
+- UI analytics (Umami page views/events, privacy rules, redirect routes need `handle: REDIRECT`) → `docs/architecture/analytics.md`
 - deploy, infra, local dev, observability, merging → `docs/deploy.md`
 - post-deploy UI probe → `docs/qa/e2e-probe.md`; scripted walkthroughs → `docs/walkthroughs/README.md`
 

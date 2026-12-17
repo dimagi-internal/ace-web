@@ -36,7 +36,17 @@ def get_me_data(user) -> dict:
         "workspaces": [
             {"slug": ws.slug, "name": ws.display_name} for ws in workspaces
         ],
+        "ui_analytics": ui_analytics(),
     }
+
+
+def ui_analytics() -> dict | None:
+    """ace-web's Umami website, or None when either setting is empty (analytics off)."""
+    from django.conf import settings
+
+    if not (settings.UMAMI_HOST_URL and settings.UMAMI_WEBSITE_ID):
+        return None
+    return {"host_url": settings.UMAMI_HOST_URL, "website_id": settings.UMAMI_WEBSITE_ID}
 
 
 @router.get("/me", auth=session_auth, response={200: MeOut}, summary="Current user info")
