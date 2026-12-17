@@ -352,11 +352,19 @@ class CachedDriveClient(DriveClient):
         return self._inner.list_files_with_app_property(folder_id, key, value)
 
     def copy_file(
-        self, file_id: str, new_parent_id: str, new_name: str | None = None
+        self, file_id: str, new_parent_id: str, new_name: str | None = None,
+        *, app_properties: dict[str, str] | None = None,
     ) -> str:
-        result = self._inner.copy_file(file_id, new_parent_id, new_name)
+        if app_properties:
+            result = self._inner.copy_file(
+                file_id, new_parent_id, new_name, app_properties=app_properties)
+        else:
+            result = self._inner.copy_file(file_id, new_parent_id, new_name)
         _invalidate_folder_listings(new_parent_id)
         return result
+
+    def get_parents(self, file_id: str) -> list[str]:
+        return self._inner.get_parents(file_id)
 
     def move_file(self, file_id: str, new_parent_id: str) -> None:
         self._inner.move_file(file_id, new_parent_id)

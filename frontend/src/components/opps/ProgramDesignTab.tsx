@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ExternalLink } from "lucide-react";
@@ -18,13 +18,20 @@ import { rememberLibraryRun } from "./pendingLibraryRun";
 import { loadCanopyEmbed, type CanopyAppEvent, type MountedApp } from "@/canopy/embedApp";
 
 /**
- * The opp's "Program design" tab: the PovGrad content library's `program`
- * page, framed from canopy (workspace `connect`, app `povgrad-library`).
- * Pressing **Start a build run** there emits a `start-run` host event, which
- * this tab forwards to `POST …/opps/<slug>/actions/run`.
+ * The opp's "Program design" tab: the PovGrad content library, framed from
+ * canopy (workspace `connect`, app `povgrad-library`).
  *
- * The first time, the opp has no library program: the tab asks for one (v1: a
- * record id, with a link to browse the library on canopy).
+ * - Linked: the library's `program` page for the opp's program. Pressing
+ *   **Start Build Run** there emits `start-run`, which this tab forwards to
+ *   `POST …/opps/<slug>/actions/run`.
+ * - Choosing (no program yet, or **Change program**): the library's
+ *   `programs` page. **Use This Program** on a card, or on a program just
+ *   created there, emits `link-program` with the program's key, name and
+ *   version; this tab saves the link (`PUT …/library-program`) and the frame,
+ *   which has already moved to that program's builder, stays as it is.
+ *
+ * The library page names the program it sends, so the header shows the
+ * program's name and version from the moment it is linked, never its key.
  *
  * Spec: ace docs/superpowers/specs/2026-12-10-povgrad-library-app-and-ace-web-embed.md § 4.
  */
@@ -77,35 +84,21 @@ export function ProgramDesignTab({ workspaceSlug, oppSlug }: Props) {
   if (state.kind === "error") {
     return <p className="p-6 text-sm text-destructive">{state.message}</p>;
   }
-  const { link } = state;
-  const onLinked = (next: LibraryProgram) => setState({ kind: "loaded", link: next });
-
-  if (!link.library_program_id) {
-    return (
-      <ProgramPicker
-        link={link}
-        workspaceSlug={workspaceSlug}
-        oppSlug={oppSlug}
-        onLinked={onLinked}
-      />
-    );
-  }
   return (
-    <FramedProgram
-      link={link}
-      programId={link.library_program_id}
+    <ProgramDesign
+      initial={state.link}
       workspaceSlug={workspaceSlug}
       oppSlug={oppSlug}
-      onLinked={onLinked}
     />
   );
 }
 
 /**
  * What a person reads for the linked program: its name and version
- * ("Smallholder Seasonal v0.7"), never the key. The server keeps the name from
- * the start-run payload; for an opp linked before that, the latest build's
- * program file names it when it is the same program. Null when neither does.
+ * ("Smallholder Seasonal v0.7"), never the key. The server keeps the name the
+ * library sent when the program was linked or run; for an opp linked before
+ * that, the latest build's program file names it when it is the same program.
+ * Null when neither does.
  */
 export function linkedProgramLabel(
   link: LibraryProgram,
@@ -119,7 +112,14 @@ export function linkedProgramLabel(
   return null;
 }
 
-function LibraryLink({ href }: { href: string }) {
+/** The program's name and version from a host event payload ("" when it names none). */
+function payloadLabel(payload: Record<string, unknown>): string {
+  return [payload.program_name, payload.program_version]
+    .filter((x) => typeof x === "string" && x)
+    .join(" ");
+}
+
+function LibraryLink({ href, children }: { href: string; children?: ReactNode }) {
   if (!href) return null;
   return (
     <a
@@ -128,93 +128,93 @@ function LibraryLink({ href }: { href: string }) {
       rel="noopener noreferrer"
       className="inline-flex items-center gap-1 underline hover:text-foreground"
     >
-      Open the program library on canopy
+      {children ?? "Open the library in a new tab"}
       <ExternalLink className="h-3 w-3" />
     </a>
   );
 }
 
-function ProgramPicker({
-  link,
-  workspaceSlug,
-  oppSlug,
-  onLinked,
-}: {
-  link: LibraryProgram;
-  workspaceSlug: string;
-  oppSlug: string;
-  onLinked: (l: LibraryProgram) => void;
-}) {
+/** A fallback for a library that cannot send `link-program`: link by the program's key. */
+function LinkByKey({ onLink }: { onLink: (key: string) => Promise<void> }) {
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      onLinked(await setLibraryProgram(workspaceSlug, oppSlug, value.trim()));
-    } catch (e) {
-      toast.error((e as Error).message);
-      setSaving(false);
-    }
-  };
-
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 p-6 text-sm" data-testid="program-picker">
-      <h2 className="text-base font-semibold">Choose this opp's program</h2>
-      <p className="text-muted-foreground">
-        This opp is not linked to a program in the PovGrad content library yet. Find the
-        program in the library, copy its record id, and paste it here.
-      </p>
-      <p className="text-muted-foreground">
-        <LibraryLink href={link.library_url} />
-      </p>
-      {link.can_edit ? (
-        <div className="flex gap-2">
-          <Input
-            aria-label="Library program id"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="Program record id"
-          />
-          <Button onClick={save} disabled={!value.trim() || saving}>
-            {saving ? "Saving…" : "Link program"}
-          </Button>
-        </div>
-      ) : (
-        <p className="text-muted-foreground">Your role in this workspace cannot link a program.</p>
-      )}
-    </div>
+    <details className="text-xs" data-testid="link-by-key">
+      <summary className="cursor-pointer underline hover:text-foreground">Link by program key</summary>
+      <div className="mt-2 flex max-w-md gap-2">
+        <Input
+          aria-label="Library program key"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="e.g. smallholder-seasonal-v07"
+        />
+        <Button
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await onLink(value.trim());
+            } finally {
+              setSaving(false);
+            }
+          }}
+          disabled={!value.trim() || saving}
+        >
+          {saving ? "Saving…" : "Link program"}
+        </Button>
+      </div>
+    </details>
   );
 }
 
-function FramedProgram({
-  link,
-  programId,
+function ProgramDesign({
+  initial,
   workspaceSlug,
   oppSlug,
-  onLinked,
 }: {
-  link: LibraryProgram;
-  programId: string;
+  initial: LibraryProgram;
   workspaceSlug: string;
   oppSlug: string;
-  onLinked: (l: LibraryProgram) => void;
 }) {
   const navigate = useNavigate();
+  const [link, setLink] = useState<LibraryProgram>(initial);
+  const programId = link.library_program_id;
+  // Choosing a program: the library's programs page. With no program linked
+  // there is nothing else to show.
+  const [choosing, setChoosing] = useState(!initial.library_program_id);
+  // Bumped to mount the frame afresh (Change program, Keep). A link made from
+  // inside the frame does NOT remount it: the library has already moved to
+  // that program's builder, and a remount would reload every record.
+  const [mountKey, setMountKey] = useState(0);
   const { build } = useLibraryBuild(workspaceSlug, oppSlug, null);
   const programLabel = linkedProgramLabel(link, build);
   const el = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const starting = useRef(false);
-  // What the "Starting the build run" banner names; null when idle. The POST
+  // What the "Starting the build run" notice names; null when idle. The POST
   // takes 30–40 s (it writes the documents to Drive), so the person sees
   // that it is under way (ace-web#991).
   const [startingLabel, setStartingLabel] = useState<string | null>(null);
   const setStartingRef = useRef(setStartingLabel);
   setStartingRef.current = setStartingLabel;
-  // The handler reads the latest props without remounting the frame.
-  const ctx = useRef({ workspaceSlug, oppSlug, canEdit: link.can_edit, navigate });
-  ctx.current = { workspaceSlug, oppSlug, canEdit: link.can_edit, navigate };
+  // The handler and the mount read the latest values without remounting the frame.
+  const ctx = useRef({ workspaceSlug, oppSlug, canEdit: link.can_edit, navigate, setLink, setChoosing, choosing, programId });
+  ctx.current = { workspaceSlug, oppSlug, canEdit: link.can_edit, navigate, setLink, setChoosing, choosing, programId };
+
+  const saveLink = async (
+    key: string | null,
+    name?: string,
+    version?: string,
+  ): Promise<LibraryProgram | null> => {
+    try {
+      const next = await setLibraryProgram(ctx.current.workspaceSlug, ctx.current.oppSlug, key, name, version);
+      ctx.current.setLink(next);
+      ctx.current.setChoosing(false);
+      return next;
+    } catch (e) {
+      toast.error((e as Error).message);
+      return null;
+    }
+  };
 
   useEffect(() => {
     const base = link.canopy_base_url;
@@ -225,22 +225,38 @@ function FramedProgram({
     let handle: MountedApp | null = null;
     let cancelled = false;
     setFailed(null);
+    const c0 = ctx.current;
+    const page = c0.choosing || !c0.programId ? "programs" : "program";
+    const params: Record<string, string> = c0.choosing || !c0.programId
+      ? { pick: "1", linked: c0.programId ?? "" }
+      : { program: c0.programId, linked: c0.programId };
 
     const onEvent = async (event: CanopyAppEvent) => {
-      if (event.name !== "start-run") return;
-      const c = ctx.current;
-      if (!c.canEdit) {
-        toast.error("Your role in this workspace cannot start runs.");
-        return;
-      }
-      if (starting.current) return;
       const payload =
         event.payload && typeof event.payload === "object"
           ? (event.payload as Record<string, unknown>)
           : {};
-      const label =
-        [payload.program_name, payload.program_version].filter((x) => typeof x === "string" && x).join(" ") ||
-        String(payload.program_id ?? "the library program");
+      if (event.name === "link-program") {
+        if (!ctx.current.canEdit) {
+          toast.error("Your role in this workspace cannot change the opp's program.");
+          return;
+        }
+        const key = typeof payload.program_id === "string" ? payload.program_id.trim() : "";
+        if (!key) return;
+        await saveLink(
+          key,
+          typeof payload.program_name === "string" ? payload.program_name : "",
+          typeof payload.program_version === "string" ? payload.program_version : "",
+        );
+        return;
+      }
+      if (event.name !== "start-run") return;
+      if (!ctx.current.canEdit) {
+        toast.error("Your role in this workspace cannot start runs.");
+        return;
+      }
+      if (starting.current) return;
+      const label = payloadLabel(payload) || String(payload.program_id ?? "the library program");
       await send(payload, label, false);
     };
 
@@ -286,8 +302,8 @@ function FramedProgram({
           tokenUrl: canopyTokenUrl(),
           workspace: link.canopy_workspace,
           appKey: link.app_key,
-          page: "program",
-          params: { program: programId },
+          page,
+          params,
           height: "auto",
           onEvent,
           csrfToken: getCsrfToken,
@@ -301,48 +317,69 @@ function FramedProgram({
       cancelled = true;
       handle?.destroy();
     };
-  }, [link.canopy_base_url, link.canopy_app, link.canopy_workspace, link.app_key, programId]);
+    // The frame is mounted once per mountKey: a link made inside it must not reload it.
+  }, [link.canopy_base_url, link.canopy_app, link.canopy_workspace, link.app_key, mountKey]);
 
-  const unlink = async () => {
-    try {
-      onLinked(await setLibraryProgram(workspaceSlug, oppSlug, null));
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
+  const changeProgram = () => {
+    setChoosing(true);
+    setMountKey((k) => k + 1);
+  };
+  const keepProgram = () => {
+    setChoosing(false);
+    setMountKey((k) => k + 1);
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="program-design">
-      <div className="flex items-center gap-4 border-b border-border px-6 py-2 text-xs text-muted-foreground">
-        {programLabel ? (
+    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="program-design">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-6 py-2 text-xs text-muted-foreground">
+        {choosing ? (
           <span data-testid="linked-program">
-            Library program{" "}
+            <span className="font-medium text-foreground">Choose this opportunity&apos;s program.</span>{" "}
+            Use one from the library below, or create a new one there.
+          </span>
+        ) : programLabel ? (
+          <span data-testid="linked-program">
+            Program{" "}
             <span className="font-medium text-foreground" title={`Library key: ${programId}`}>
               {programLabel}
             </span>
           </span>
         ) : (
-          <span data-testid="linked-program">
-            Library program <code className="font-mono">{programId}</code>
+          <span data-testid="linked-program" title={`Library key: ${programId}`}>
+            This opportunity&apos;s program is shown below
           </span>
         )}
         <LibraryLink href={link.library_url} />
-        {link.can_edit && (
-          <button type="button" className="ml-auto underline hover:text-foreground" onClick={unlink}>
+        {link.can_edit && !choosing && (
+          <button type="button" className="ml-auto underline hover:text-foreground" onClick={changeProgram}>
             Change program
           </button>
         )}
+        {choosing && programId && (
+          <button type="button" className="ml-auto underline hover:text-foreground" onClick={keepProgram}>
+            Keep {programLabel ?? "the current program"}
+          </button>
+        )}
+        {choosing && !link.can_edit && (
+          <span className="ml-auto">Your role in this workspace cannot link a program.</span>
+        )}
       </div>
-      <BuiltFromStrip workspaceSlug={workspaceSlug} oppSlug={oppSlug} />
+      {choosing && link.can_edit && (
+        <div className="border-b border-border px-6 py-2 text-muted-foreground" data-testid="program-picker">
+          <LinkByKey onLink={async (key) => { await saveLink(key); setMountKey((k) => k + 1); }} />
+        </div>
+      )}
+      {!choosing && <BuiltFromStrip workspaceSlug={workspaceSlug} oppSlug={oppSlug} programId={programId} />}
       {startingLabel && (
+        // Over the frame, not above it: the page must not jump while the run starts.
         <div
-          className="flex items-center gap-3 border-b border-border bg-primary/10 px-6 py-3 text-sm"
+          className="absolute inset-x-6 top-14 z-20 flex items-center gap-3 rounded-md border border-border bg-background/95 px-4 py-3 text-sm shadow-lg backdrop-blur"
           role="status"
           aria-live="polite"
           data-testid="run-starting"
         >
           <span
-            className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"
+            className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-primary border-t-transparent"
             aria-hidden="true"
           />
           <span>
@@ -358,8 +395,8 @@ function FramedProgram({
         <div className="m-6 rounded border border-border bg-muted/40 p-4 text-sm" role="alert">
           <p className="font-medium">The program library could not be shown here.</p>
           <p className="mt-1 text-muted-foreground">
-            canopy's app embed did not load ({failed}). You can still open the program on
-            canopy directly.
+            canopy&apos;s app embed did not load ({failed}). You can still open the library
+            directly.
           </p>
           <p className="mt-2">
             <LibraryLink href={link.library_url} />

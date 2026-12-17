@@ -490,6 +490,22 @@ class LibraryDocumentIn(_LibraryPayloadModel):
     markdown: str = Field(min_length=1)
 
 
+#: At most this many instrument source files on one start-run.
+LIBRARY_RUN_MAX_SOURCE_FILES = 10
+
+
+class LibrarySourceFileIn(_LibraryPayloadModel):
+    """A published file behind an instrument the program uses (library 2.5.0):
+    a Drive file the endpoint copies into the opp's ``inputs/``, where ACE's
+    build checks a ``[FIXED]`` instrument against it (pdd-to-deliver-app
+    Step 4k halts without it)."""
+
+    block: str = Field(min_length=1, max_length=128)
+    title: str = Field(default="", max_length=200)
+    drive_file_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=250)
+
+
 class LibraryRunIn(_LibraryPayloadModel):
     """Body for POST /w/{ws}/opps/{slug}/actions/run — the library page's
     ``start-run`` host event payload, forwarded as-is, plus an
@@ -500,6 +516,8 @@ class LibraryRunIn(_LibraryPayloadModel):
     program_version: str = Field(default="", max_length=64)
     library_version: str = Field(min_length=1, max_length=64)
     documents: list[LibraryDocumentIn] = Field(min_length=1)
+    source_files: list[LibrarySourceFileIn] = Field(
+        default_factory=list, max_length=LIBRARY_RUN_MAX_SOURCE_FILES)
     idempotency_key: str = Field(default="", max_length=128)
     #: Start even though a run for this opp started in the last 30 minutes
     #: (the person confirmed it after a ``run_recently_started`` refusal).
@@ -541,6 +559,10 @@ class LibraryProgramIn(StrictModel):
     """PUT body: link the opp to a library program (``null`` unlinks)."""
 
     library_program_id: str | None = Field(default=None, max_length=128)
+    #: The program's name and version as the library page names it (its
+    #: ``link-program`` host event), for display only. Omitted: kept as known.
+    library_program_name: str | None = Field(default=None, max_length=200)
+    library_program_version: str | None = Field(default=None, max_length=64)
 
 
 class LibraryProgramOut(StrictModel):

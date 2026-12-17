@@ -327,9 +327,15 @@ class DriveClient(ABC):
 
     @abstractmethod
     def copy_file(
-        self, file_id: str, new_parent_id: str, new_name: str | None = None
+        self, file_id: str, new_parent_id: str, new_name: str | None = None,
+        *, app_properties: dict[str, str] | None = None,
     ) -> str:
-        """Copy a file to a new parent. Returns new file ID."""
+        """Copy a file to a new parent. Returns new file ID. ``app_properties``
+        tags the copy (Drive ``appProperties``)."""
+
+    def get_parents(self, file_id: str) -> list[str]:
+        """The ids of the folders a file sits in."""
+        raise NotImplementedError
 
     @abstractmethod
     def move_file(self, file_id: str, new_parent_id: str) -> None:
@@ -855,16 +861,26 @@ class GoogleDriveClient(DriveClient):
 
     @_drive_write_retry
     def copy_file(
-        self, file_id: str, new_parent_id: str, new_name: str | None = None
+        self, file_id: str, new_parent_id: str, new_name: str | None = None,
+        *, app_properties: dict[str, str] | None = None,
     ) -> str:
         body: dict = {"parents": [new_parent_id]}
         if new_name:
             body["name"] = new_name
+        if app_properties:
+            body["appProperties"] = dict(app_properties)
         # Per-thread http: the clone copies on a worker pool (ace-web#864).
         resp = self._service.files().copy(
             fileId=file_id, body=body, fields="id", supportsAllDrives=True
         ).execute(http=self._thread_http())
         return resp["id"]
+
+    @_drive_retry
+    def get_parents(self, file_id: str) -> list[str]:
+        meta = self._service.files().get(
+            fileId=file_id, fields="parents", supportsAllDrives=True,
+        ).execute()
+        return list(meta.get("parents", []))
 
     @_drive_retry
     def move_file(self, file_id: str, new_parent_id: str) -> None:

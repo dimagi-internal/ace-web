@@ -76,21 +76,85 @@ describe("ProgramDesignTab", () => {
     getLibraryBuildCached.mockResolvedValue({ found: false, reason: "No build yet." });
   });
 
-  it("shows the picker and the library link when no program is linked", async () => {
+  it("with no program linked, frames the library's programs page to choose one from", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK });
+    const mountApp = vi.fn(() => ({ setParams: vi.fn(), destroy: vi.fn() }));
+    loadCanopyEmbed.mockResolvedValue({ mountApp });
+    renderTab();
+
+    await waitFor(() => expect(mountApp).toHaveBeenCalledTimes(1));
+    const opts = (mountApp.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+    expect(opts).toMatchObject({ page: "programs", params: { pick: "1", linked: "" } });
+    expect(screen.getByTestId("linked-program").textContent).toMatch(/Choose this opportunity's program/);
+    const libLink = screen.getByRole("link", { name: /open the library in a new tab/i });
+    expect(libLink.getAttribute("href")).toBe(LINK.library_url);
+  });
+
+  it("links the program the library names (link-program), by name, without reloading the frame", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK });
+    const destroy = vi.fn();
+    const mountApp = vi.fn(() => ({ setParams: vi.fn(), destroy }));
+    loadCanopyEmbed.mockResolvedValue({ mountApp });
+    setLibraryProgram.mockResolvedValue({
+      ...LINK, library_program_id: "smallholder-seasonal-from-scratch",
+      library_program_name: "Smallholder Seasonal (from scratch)", library_program_version: "v0.1",
+      library_program_label: "Smallholder Seasonal (from scratch) v0.1",
+    });
+    renderTab();
+    await waitFor(() => expect(mountApp).toHaveBeenCalledTimes(1));
+    const { onEvent } = (mountApp.mock.calls[0] as unknown[])[0] as {
+      onEvent: (e: { name: string; payload: unknown }) => Promise<void>;
+    };
+    await onEvent({
+      name: "link-program",
+      payload: {
+        program_id: "smallholder-seasonal-from-scratch",
+        program_name: "Smallholder Seasonal (from scratch)", program_version: "v0.1",
+      },
+    });
+    expect(setLibraryProgram).toHaveBeenCalledWith(
+      "ws1", "opp-1", "smallholder-seasonal-from-scratch", "Smallholder Seasonal (from scratch)", "v0.1",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("linked-program").textContent).toBe(
+        "Program Smallholder Seasonal (from scratch) v0.1",
+      ),
+    );
+    // the library has already moved to the program's builder: the frame stays
+    expect(mountApp).toHaveBeenCalledTimes(1);
+    expect(destroy).not.toHaveBeenCalled();
+  });
+
+  it("Change program frames the programs page without unlinking; Keep goes back", async () => {
+    getLibraryProgram.mockResolvedValue({
+      ...LINK, library_program_id: "rec-7", library_program_label: "Smallholder Seasonal v0.7",
+    });
+    const mountApp = vi.fn(() => ({ setParams: vi.fn(), destroy: vi.fn() }));
+    loadCanopyEmbed.mockResolvedValue({ mountApp });
+    renderTab();
+    await waitFor(() => expect(mountApp).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Change program" }));
+    await waitFor(() => expect(mountApp).toHaveBeenCalledTimes(2));
+    expect((mountApp.mock.calls[1] as unknown[])[0]).toMatchObject({
+      page: "programs", params: { pick: "1", linked: "rec-7" },
+    });
+    expect(setLibraryProgram).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Keep Smallholder Seasonal v0.7" }));
+    await waitFor(() => expect(mountApp).toHaveBeenCalledTimes(3));
+    expect((mountApp.mock.calls[2] as unknown[])[0]).toMatchObject({
+      page: "program", params: { program: "rec-7", linked: "rec-7" },
+    });
+  });
+
+  it("still links by key, for a library that cannot send link-program", async () => {
     getLibraryProgram.mockResolvedValue({ ...LINK });
     setLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "rec-7" });
     loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
     renderTab();
-
     await screen.findByTestId("program-picker");
-    const libLink = screen.getByRole("link", { name: /open the program library on canopy/i });
-    expect(libLink.getAttribute("href")).toBe(LINK.library_url);
-    expect(loadCanopyEmbed).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText("Library program id"), { target: { value: " rec-7 " } });
+    fireEvent.change(screen.getByLabelText("Library program key"), { target: { value: " rec-7 " } });
     fireEvent.click(screen.getByRole("button", { name: "Link program" }));
-    await waitFor(() => expect(setLibraryProgram).toHaveBeenCalledWith("ws1", "opp-1", "rec-7"));
-    await screen.findByTestId("program-design");
+    await waitFor(() => expect(setLibraryProgram).toHaveBeenCalledWith("ws1", "opp-1", "rec-7", undefined, undefined));
   });
 
   it("does not offer linking to a role that cannot edit", async () => {
@@ -98,6 +162,7 @@ describe("ProgramDesignTab", () => {
     renderTab();
     await screen.findByText(/cannot link a program/i);
     expect(screen.queryByRole("button", { name: "Link program" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change program" })).toBeNull();
   });
 
   it("mounts the library's program page with the contract's arguments", async () => {
@@ -116,7 +181,7 @@ describe("ProgramDesignTab", () => {
       workspace: "connect",
       appKey: "povgrad-library",
       page: "program",
-      params: { program: "rec-7" },
+      params: { program: "rec-7", linked: "rec-7" },
       height: "auto",
     });
     expect(opts.el).toBe(screen.getByTestId("program-frame"));
@@ -188,9 +253,10 @@ describe("ProgramDesignTab", () => {
       name: "start-run",
       payload: { program_id: "rec-7", program_name: "Smallholder Seasonal", program_version: "v0.7" },
     });
-    expect(await screen.findByTestId("run-starting")).toHaveTextContent(
-      "Starting the build run for Smallholder Seasonal v0.7",
-    );
+    const notice = await screen.findByTestId("run-starting");
+    expect(notice).toHaveTextContent("Starting the build run for Smallholder Seasonal v0.7");
+    // over the frame, so the page does not jump down when it appears
+    expect(notice.className).toMatch(/\babsolute\b/);
     // a second delivery while the first is in flight starts nothing
     await onEvent({ name: "start-run", payload: { program_id: "rec-7" } });
     expect(startLibraryRun).toHaveBeenCalledTimes(1);
@@ -234,19 +300,35 @@ describe("ProgramDesignTab", () => {
     expect(alert.querySelector("a")?.getAttribute("href")).toBe(LINK.library_url);
   });
 
-  it("shows the latest build input above the framed library", async () => {
+  it("shows the last build's input above the framed library", async () => {
     getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "rec-7" });
     loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
     getLibraryBuildCached.mockResolvedValue({
       found: true, superseded: false, generated_at: "2026-12-14T17:29:26Z",
       library_program_url: "", file: null, library_version: "2.2.1",
-      program: { key: "k", name: "Smallholder Seasonal", version: "v0.7", status: "draft" },
+      program: { key: "rec-7", name: "Smallholder Seasonal", version: "v0.7", status: "draft" },
       phases: [], open_questions: [], counts: null,
     });
     renderTab();
     const strip = await screen.findByTestId("built-from-strip");
     expect(strip.textContent).toMatch(/Smallholder Seasonal v0\.7 · library 2\.2\.1 · 14 Dec/);
     expect(getLibraryBuildCached).toHaveBeenCalledWith("ws1", "opp-1", null);
+  });
+
+  it("hides the last build's input when it was made from another program", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "new-prog" });
+    loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
+    getLibraryBuildCached.mockResolvedValue({
+      found: true, superseded: false, generated_at: "2026-12-14T17:29:26Z",
+      library_program_url: "", file: null, library_version: "2.2.1",
+      program: { key: "old-prog", name: "Smallholder Seasonal", version: "v0.7", status: "draft" },
+      phases: [], open_questions: [], counts: null,
+    });
+    renderTab();
+    await screen.findByTestId("linked-program");
+    await waitFor(() => expect(getLibraryBuildCached).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId("built-from-strip")).toBeNull();
   });
 
   it("names the linked program by its name and version, keeping the key as a detail", async () => {
@@ -258,7 +340,7 @@ describe("ProgramDesignTab", () => {
     loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
     renderTab();
     const linked = await screen.findByTestId("linked-program");
-    expect(linked.textContent).toBe("Library program Smallholder Seasonal v0.7");
+    expect(linked.textContent).toBe("Program Smallholder Seasonal v0.7");
     expect(linked.textContent).not.toMatch(/smallholder-seasonal-v07/);
     expect(screen.getByTitle("Library key: smallholder-seasonal-v07")).toBeTruthy();
   });
@@ -278,16 +360,17 @@ describe("ProgramDesignTab", () => {
     renderTab();
     await waitFor(() =>
       expect(screen.getByTestId("linked-program").textContent).toBe(
-        "Library program Smallholder Seasonal v0.7",
+        "Program Smallholder Seasonal v0.7",
       ),
     );
   });
 
-  it("shows the key only when no name is known", async () => {
-    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "rec-7" });
+  it("never shows the key, even when no name is known", async () => {
+    getLibraryProgram.mockResolvedValue({ ...LINK, library_program_id: "smallholder-seasonal-from-scratch" });
     loadCanopyEmbed.mockReturnValue(new Promise(() => {}));
     renderTab();
     const linked = await screen.findByTestId("linked-program");
-    expect(linked.textContent).toBe("Library program rec-7");
+    expect(linked.textContent).toBe("This opportunity's program is shown below");
+    expect(screen.queryByText(/smallholder-seasonal-from-scratch/)).toBeNull();
   });
 });

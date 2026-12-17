@@ -78,16 +78,29 @@ export async function getLibraryProgram(
   return data as LibraryProgram;
 }
 
+/**
+ * Link the opp to a library program (`null` unlinks). `name` and `version`
+ * are the program's as the library page names it (its `link-program` event),
+ * so the tab shows "Smallholder Seasonal v0.7" at once; omitted, the server
+ * keeps what it knows.
+ */
 export async function setLibraryProgram(
   workspaceSlug: string,
   slug: string,
   libraryProgramId: string | null,
+  name?: string,
+  version?: string,
 ): Promise<LibraryProgram> {
+  const body: Record<string, unknown> = { library_program_id: libraryProgramId };
+  if (name) {
+    body.library_program_name = name;
+    body.library_program_version = version ?? "";
+  }
   const { data, error, response } = await apiClient.PUT(
     "/api/w/{workspace_slug}/opps/{slug}/library-program",
     {
       params: { path: { workspace_slug: workspaceSlug, slug } },
-      body: { library_program_id: libraryProgramId },
+      body: body as never,
     },
   );
   if (!response.ok || !data) {

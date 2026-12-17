@@ -116,7 +116,7 @@ describe("BuiltFromStrip (Program design tab)", () => {
     const strip = await screen.findByTestId("built-from-strip");
     expect(getLibraryBuildCached).toHaveBeenCalledWith("ws", "opp", null);
     expect(strip.textContent).toBe(
-      "Latest build input:Smallholder Seasonal v0.7 · library 2.2.1 · 14 Dec",
+      "Last build started from:Smallholder Seasonal v0.7 · library 2.2.1 · 14 Dec",
     );
     expect(screen.queryByTestId("built-from-panel")).toBeNull();
     fireEvent.click(within(strip).getByRole("button", { expanded: false }));
