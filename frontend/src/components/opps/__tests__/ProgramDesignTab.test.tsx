@@ -182,7 +182,7 @@ describe("ProgramDesignTab", () => {
       appKey: "povgrad-library",
       page: "program",
       params: { program: "rec-7", linked: "rec-7" },
-      height: "auto",
+      height: "100%",
     });
     expect(opts.el).toBe(screen.getByTestId("program-frame"));
     expect(typeof opts.onEvent).toBe("function");
