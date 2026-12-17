@@ -31,6 +31,10 @@ import WelcomePage from "./pages/WelcomePage";
 import WorkspaceActivityPage from "./pages/WorkspaceActivityPage";
 import WorkspaceSettingsPage from "./pages/WorkspaceSettingsPage";
 
+// A route that only redirects is never a page view (lib/uiAnalytics.ts): the page it
+// lands on is. Mark every redirect stub with this handle.
+const REDIRECT = { analytics: "redirect" } as const;
+
 export const router = createBrowserRouter(
   [
     // Public, unauthenticated routes (no TopNav — those make authed API
@@ -57,7 +61,7 @@ export const router = createBrowserRouter(
           // if any) instead of each page's not-found copy — #911.
           element: <WorkspaceAccessGate />,
           children: [
-            { index: true, element: <Navigate to="opps" replace /> },
+            { index: true, handle: REDIRECT, element: <Navigate to="opps" replace /> },
             { path: "activity", element: <WorkspaceActivityPage /> },
             { path: "opps", element: <OppListPage /> },
             { path: "archive", element: <ArchivedRunsPage /> },
@@ -82,7 +86,7 @@ export const router = createBrowserRouter(
             { path: "simulations", element: <SimulationListPage /> },
             // The standalone viewer is retired: its address resolves the
             // simulation's opp and redirects into the opp's workbench.
-            { path: "simulations/:simId", element: <SimulationRedirectPage /> },
+            { path: "simulations/:simId", handle: REDIRECT, element: <SimulationRedirectPage /> },
             { path: "videos", element: <VideosListPage /> },
             { path: "videos/library", element: <MediaLibraryPage /> },
             { path: "videos/templates", element: <TemplatesPage /> },
@@ -92,7 +96,7 @@ export const router = createBrowserRouter(
               path: "videos/:programSlug/runs/:runId",
               element: <VideoExplorerPage />,
             },
-            { path: "chat", element: <ChatRedirectPage /> },
+            { path: "chat", handle: REDIRECT, element: <ChatRedirectPage /> },
             { path: "chat/c/:canopyId", element: <CanopyChatRoutePage /> },
             // The interactive ace-web-native chat page at this exact shape
             // (`/chat/:slug`, no further sub-path) is retired — canopy chat
@@ -104,7 +108,7 @@ export const router = createBrowserRouter(
             // but keeping the more specific route visually first avoids any
             // doubt.
             { path: "chat/:slug/structure", element: <SessionStructurePage /> },
-            { path: "chat/:slug", element: <LegacyChatSlugRedirect /> },
+            { path: "chat/:slug", handle: REDIRECT, element: <LegacyChatSlugRedirect /> },
             { path: "workspace-settings", element: <WorkspaceSettingsPage /> },
           ],
         },
@@ -120,13 +124,13 @@ export const router = createBrowserRouter(
         // a slug substitute the slug into the redirect. NOT /opps/:slug:
         // an opp's workspace can't be guessed (two workspaces can hold the
         // same slug), so that link says so instead of picking one.
-        { index: true, element: <NoWorkspaceRedirect subPath="opps" /> },
-        { path: "opps", element: <NoWorkspaceRedirect subPath="opps" /> },
+        { index: true, handle: REDIRECT, element: <NoWorkspaceRedirect subPath="opps" /> },
+        { path: "opps", handle: REDIRECT, element: <NoWorkspaceRedirect subPath="opps" /> },
         { path: "opps/:slug", element: <UnscopedOppLinkPage /> },
-        { path: "sessions", element: <NoWorkspaceRedirect subPath="sessions" /> },
-        { path: "chat", element: <NoWorkspaceRedirect subPath="chat" /> },
-        { path: "chat/c/:canopyId", element: <NoWorkspaceRedirect subPath="chat/c/:canopyId" /> },
-        { path: "chat/:slug", element: <NoWorkspaceRedirect subPath="chat/:slug" /> },
+        { path: "sessions", handle: REDIRECT, element: <NoWorkspaceRedirect subPath="sessions" /> },
+        { path: "chat", handle: REDIRECT, element: <NoWorkspaceRedirect subPath="chat" /> },
+        { path: "chat/c/:canopyId", handle: REDIRECT, element: <NoWorkspaceRedirect subPath="chat/c/:canopyId" /> },
+        { path: "chat/:slug", handle: REDIRECT, element: <NoWorkspaceRedirect subPath="chat/:slug" /> },
       ],
     },
   ],

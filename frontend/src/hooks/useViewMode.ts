@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { VIEW_KINDS, type ViewKind } from "../components/views/ViewSwitcher";
+import { trackEvent } from "../lib/uiAnalytics";
 
 /**
  * URL-state-driven tab selection, generic over the tab key.
@@ -44,5 +45,11 @@ export function useViewMode(defaultView: ViewKind = "hierarchy") {
     valid: VIEW_KINDS,
     defaultTab: defaultView,
   });
-  return { view: tab, setView: setTab };
+  // A tab lives in `?view=`, which page views never carry: the switch is its own event
+  // (the tab's fixed name only — docs/architecture/analytics.md).
+  const setView = (k: ViewKind) => {
+    if (k !== tab) trackEvent("view-switch", { view: k });
+    setTab(k);
+  };
+  return { view: tab, setView };
 }

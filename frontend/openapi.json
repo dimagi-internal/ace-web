@@ -11957,6 +11957,16 @@
             },
             "title": "Workspaces",
             "type": "array"
+          },
+          "ui_analytics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UiAnalyticsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -11965,6 +11975,26 @@
           "display_name"
         ],
         "title": "MeOut",
+        "type": "object"
+      },
+      "UiAnalyticsOut": {
+        "additionalProperties": false,
+        "description": "Where the browser sends UI analytics: ace-web's own Umami website.\n\nAbsent (``null``) when analytics is off. docs/architecture/analytics.md.",
+        "properties": {
+          "host_url": {
+            "title": "Host Url",
+            "type": "string"
+          },
+          "website_id": {
+            "title": "Website Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "host_url",
+          "website_id"
+        ],
+        "title": "UiAnalyticsOut",
         "type": "object"
       },
       "WorkspaceRefOut": {

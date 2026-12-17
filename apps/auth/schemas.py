@@ -17,6 +17,16 @@ from apps.common.schemas import StrictModel, WorkspaceRefOut
 # ── Current user (v2) ─────────────────────────────────────────────────────────
 
 
+class UiAnalyticsOut(StrictModel):
+    """Where the browser sends UI analytics: ace-web's own Umami website.
+
+    Absent (``null``) when analytics is off. docs/architecture/analytics.md.
+    """
+
+    host_url: str
+    website_id: str
+
+
 class MeOut(StrictModel):
     """GET /api/auth/me — minimal current-user info.
 
@@ -30,6 +40,7 @@ class MeOut(StrictModel):
     display_name: str
     is_staff: bool = False
     workspaces: list[WorkspaceRefOut] = []
+    ui_analytics: UiAnalyticsOut | None = None
 
 
 # ── Dev-only test login ───────────────────────────────────────────────────────

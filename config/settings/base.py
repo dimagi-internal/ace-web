@@ -354,6 +354,14 @@ DEFAULT_FROM_EMAIL = env(
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID", default="")
 GOOGLE_OAUTH_CLIENT_SECRET = env("GOOGLE_OAUTH_CLIENT_SECRET", default="")
 
+# --- UI analytics (Umami) ---
+# Page views and feature events go to ace-web's OWN website on the self-hosted Umami
+# (docs/architecture/analytics.md). Neither value is a secret: the website id is what
+# any tracker sends. Either one empty turns it off: /api/auth/me returns no
+# `ui_analytics`, so the browser sends nothing.
+UMAMI_HOST_URL = env("UMAMI_HOST_URL", default="").rstrip("/")
+UMAMI_WEBSITE_ID = env("UMAMI_WEBSITE_ID", default="")
+
 # ace-web does not run Claude: runs execute on canopy (CANOPY_RUN_EXECUTION
 # below), and ace-web stores no one's Claude login.
 
