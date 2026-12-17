@@ -7,6 +7,8 @@ import {
   type LibraryBuild,
   type LibraryBuildComponent,
 } from "@/api/libraryBuild";
+import { getLibraryProgram, type LibraryProgram } from "@/api/libraryRun";
+import { formatRunId } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -277,9 +279,37 @@ export function BuiltFromPanel({
   );
 }
 
+/** The opp's linked library program, or null while loading or on failure
+ *  (the note it feeds is optional, so a failed read just leaves it out). */
+function useLinkedProgram(workspaceSlug: string, oppSlug: string): LibraryProgram | null {
+  const [link, setLink] = useState<LibraryProgram | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!workspaceSlug || !oppSlug) return;
+    setLink(null);
+    getLibraryProgram(workspaceSlug, oppSlug)
+      .then((l) => live && setLink(l))
+      .catch(() => live && setLink(null));
+    return () => {
+      live = false;
+    };
+  }, [workspaceSlug, oppSlug]);
+  return link;
+}
+
+/** "20261217-0038 (Dec 17, 12:38 AM)": the id the URL carries, plus the
+ *  date the run dropdown shows. */
+export function runLabel(runId: string): string {
+  const friendly = formatRunId(runId);
+  return friendly === runId ? runId : `${runId} (${friendly})`;
+}
+
 /**
- * The run page's "Built from" tab body: the panel, or a plain sentence when
- * the run was not built from the library.
+ * The run page's "Built from (this run)" tab body: what the run picked in the
+ * run dropdown was given when Start was pressed, or a plain sentence when the
+ * run was not built from the library. When the opp has since been linked to a
+ * different program, a quiet note says the Program design tab shows that one
+ * and that it feeds the next run, not this one.
  */
 export function BuiltFromView({
   workspaceSlug,
@@ -291,8 +321,26 @@ export function BuiltFromView({
   runId: string;
 }) {
   const { build, error, loading } = useLibraryBuild(workspaceSlug, oppSlug, runId);
+  const link = useLinkedProgram(workspaceSlug, oppSlug);
+  const runKey = build?.found ? build.program?.key : null;
+  const linkedKey = link?.library_program_id;
+  const linkedDiffers = Boolean(runKey && linkedKey && linkedKey !== runKey);
   return (
     <div className="mx-auto w-full max-w-5xl px-6 py-8">
+      <p className="mb-6 text-sm text-foreground" data-testid="built-from-intro">
+        What run {runLabel(runId)} was built from: the program design as it was when Start was
+        pressed.
+      </p>
+      {linkedDiffers && (
+        <p
+          className="-mt-4 mb-6 text-xs text-muted-foreground"
+          data-testid="built-from-linked-differs"
+        >
+          The Program design tab now shows{" "}
+          {link?.library_program_label || "a different program"}; changes there affect the next
+          run, not this one.
+        </p>
+      )}
       {loading && <p className="text-sm text-muted-foreground">Loading what this run was built from…</p>}
       {error && <p className="text-sm text-destructive">{error}</p>}
       {build && !build.found && (

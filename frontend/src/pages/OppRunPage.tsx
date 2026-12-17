@@ -49,7 +49,10 @@ const VIEW_TABS: ViewTab[] = [
 
 // Shown only for a run that was built from a content-library program: the
 // program, components and settings it was given (apps/opps/library_build.py).
-const BUILT_FROM_TAB: ViewTab = { kind: "built", label: "Built from" };
+// "(this run)" sets it apart from Program design, which shows the opp's
+// program now (the input of the next run). The `built` view key stays, so
+// `?view=built` links keep working.
+const BUILT_FROM_TAB: ViewTab = { kind: "built", label: "Built from (this run)" };
 
 // Cheap human form for the initial loading label, before the API
 // returns the real display_name. "leep-paint-collection" → "Leep Paint

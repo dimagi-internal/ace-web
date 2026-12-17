@@ -10,7 +10,20 @@ vi.mock("@/api/libraryBuild", async (orig) => ({
   getLibraryBuildCached: (...a: unknown[]) => getLibraryBuildCached(...a),
 }));
 
+const getLibraryProgram = vi.fn();
+vi.mock("@/api/libraryRun", async (orig) => ({
+  ...(await orig<typeof import("@/api/libraryRun")>()),
+  getLibraryProgram: (...a: unknown[]) => getLibraryProgram(...a),
+}));
+
 const { BuiltFromPanel, BuiltFromStrip, BuiltFromView } = await import("../BuiltFromPanel");
+
+function linkTo(id: string | null, label: string | null = null) {
+  return {
+    library_program_id: id, library_program_label: label, canopy_base_url: "",
+    canopy_app: "", canopy_workspace: "", app_key: "", library_url: "", can_edit: false,
+  };
+}
 
 const build = BUILD as unknown as LibraryBuild;
 
@@ -88,7 +101,46 @@ describe("BuiltFromPanel", () => {
 });
 
 describe("BuiltFromView (run page tab)", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getLibraryProgram.mockResolvedValue(linkTo("smallholder-seasonal-v07"));
+  });
+
+  it("opens with one sentence naming the run and when its design was taken", async () => {
+    getLibraryBuildCached.mockResolvedValue(build);
+    render(<BuiltFromView workspaceSlug="ws" oppSlug="opp" runId="20261217-0038" />);
+    await screen.findByTestId("built-from-panel");
+    expect(screen.getByTestId("built-from-intro").textContent).toMatch(
+      /^What run 20261217-0038 \(.+\) was built from: the program design as it was when Start was pressed\.$/,
+    );
+  });
+
+  it("has no note when the opp is still linked to the run's program", async () => {
+    getLibraryBuildCached.mockResolvedValue(build);
+    render(<BuiltFromView workspaceSlug="ws" oppSlug="opp" runId="20261214-1730" />);
+    await screen.findByTestId("built-from-panel");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getLibraryProgram).toHaveBeenCalledWith("ws", "opp");
+    expect(screen.queryByTestId("built-from-linked-differs")).toBeNull();
+  });
+
+  it("notes when the Program design tab now shows a different program", async () => {
+    getLibraryBuildCached.mockResolvedValue(build);
+    getLibraryProgram.mockResolvedValue(linkTo("smallholder-demo", "Smallholder Seasonal (demo)"));
+    render(<BuiltFromView workspaceSlug="ws" oppSlug="opp" runId="20261214-1730" />);
+    expect((await screen.findByTestId("built-from-linked-differs")).textContent).toBe(
+      "The Program design tab now shows Smallholder Seasonal (demo); changes there affect the next run, not this one.",
+    );
+  });
+
+  it("has no note when the run was not built from the library", async () => {
+    getLibraryBuildCached.mockResolvedValue({ found: false, reason: "not from the library" });
+    getLibraryProgram.mockResolvedValue(linkTo("smallholder-demo", "Smallholder Seasonal (demo)"));
+    render(<BuiltFromView workspaceSlug="ws" oppSlug="opp" runId="20261001-1929" />);
+    await screen.findByTestId("built-from-none");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId("built-from-linked-differs")).toBeNull();
+  });
 
   it("asks for the run's build and shows it", async () => {
     getLibraryBuildCached.mockResolvedValue(build);
