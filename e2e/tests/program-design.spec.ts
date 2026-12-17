@@ -10,7 +10,7 @@ import { getCsrfToken, newAuthedContext } from "../helpers/auth";
  * (canopy's app embed, STUBBED here) emits `start-run`; ace-web writes the
  * library's documents into the opp's Drive inputs and starts `/ace:run`; the
  * new run shows on the Runs tab; and the run's "Built from" tab and the
- * Program design tab's "Latest build input" strip read the program back.
+ * Program design tab's "Last build started from" strip read the program back.
  *
  * Drive and the run dispatch are the e2e server's in-memory fakes
  * (apps/opps/e2e_fakes.py, installed by config/asgi_e2e.py): the fake
@@ -101,8 +101,8 @@ test.describe("Program design → start run → Built from", () => {
 
     await page.goto(`/ace/w/${WS}/opps/${OPP}?view=design`);
     await expect(page.getByTestId("program-design")).toBeVisible();
-    // Linked by key alone, before any build: the key is all ace-web knows.
-    await expect(page.getByTestId("linked-program")).toHaveText(`Library program ${PROGRAM_ID}`);
+    // Linked by key alone, before any build: ace-web knows no name, and never shows the key.
+    await expect(page.getByTestId("linked-program")).toHaveText("This opportunity's program is shown below");
     await expect(page.getByTestId("built-from-strip")).toHaveCount(0);
 
     // The library page was framed with the contract's arguments.
@@ -115,7 +115,7 @@ test.describe("Program design → start run → Built from", () => {
         workspace: "connect",
         appKey: "povgrad-library",
         page: "program",
-        params: { program: PROGRAM_ID },
+        params: { program: PROGRAM_ID, linked: PROGRAM_ID },
       },
     ]);
 
@@ -170,7 +170,7 @@ test.describe("Program design → start run → Built from", () => {
     await page.getByRole("button", { name: "Program design" }).click();
     // The start-run named the program: the tab shows its name, not the key.
     const linked = page.getByTestId("linked-program");
-    await expect(linked).toHaveText("Library program Smallholder Seasonal v0.7");
+    await expect(linked).toHaveText("Program Smallholder Seasonal v0.7");
     await expect(linked.getByTitle(`Library key: ${PROGRAM_ID}`)).toBeVisible();
     const link = await page.request.get(`/ace/api/w/${WS}/opps/${OPP}/library-program`);
     expect(await link.json()).toMatchObject({
@@ -178,7 +178,7 @@ test.describe("Program design → start run → Built from", () => {
       library_program_label: "Smallholder Seasonal v0.7",
     });
     const strip = page.getByTestId("built-from-strip");
-    await expect(strip).toContainText("Latest build input:");
+    await expect(strip).toContainText("Last build started from:");
     await expect(strip).toContainText("Smallholder Seasonal v0.7 · library 2.2.1");
     await strip.getByRole("button").first().click();
     await expect(strip.getByTestId("built-from-panel")).toBeVisible();
