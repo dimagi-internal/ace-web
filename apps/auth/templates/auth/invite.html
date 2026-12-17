@@ -2,28 +2,25 @@
 {% block title %}Invitation{% endblock %}
 {% block content %}
   {% if invalid %}
-    <p class="center">This invitation is no longer valid. Ask the person who invited you to send a new one.</p>
-    <a class="btn btn-secondary" href="{% url 'auth:login' %}">Sign in</a>
+    <h1>This invitation has expired</h1>
+    <p class="lede">It is no longer valid. Ask the person who invited you to send a new one.</p>
+    <a class="btn btn-secondary" href="{% url 'auth:login' %}">Go to sign in</a>
   {% else %}
-    <p class="center">Join <strong>{{ invite.workspace.display_name }}</strong> as {{ invite.role }}.<br>
-      <span class="small">Sign in as <strong>{{ invite.email }}</strong>.</span></p>
+    <h1>Join {{ invite.workspace.display_name }}</h1>
+    <p class="lede">You're invited as <strong>{{ invite.role }}</strong>. Sign in as <strong>{{ invite.email }}</strong> to accept.</p>
 
-    <a class="btn btn-connect" href="{% url 'auth:initiate' %}?next={{ next|urlencode }}">
-      {% include "auth/_connect_mark.svg" %}Sign in with Connect
-    </a>
-    {% if google_enabled %}
-    <a class="btn btn-secondary" href="{% url 'auth:google_initiate' %}?next={{ next|urlencode }}">Sign in with Google</a>
-    {% endif %}
+    <div class="sso">{% include "auth/_sso_buttons.html" %}</div>
 
     {% if use_google %}
-      <p class="small center">{{ use_google_message }}</p>
+      <p class="hint">{{ use_google_message }}</p>
     {% elif existing_account %}
-      <p class="small center">You already have an account. Sign in the way you did before.</p>
+      <div class="divider"><span>or</span></div>
+      <p class="hint" style="margin:0 0 .75rem">You already have an account. Sign in the way you did before.</p>
       <a class="btn btn-secondary" href="{% url 'auth:login' %}?next={{ next|urlencode }}">Sign in with email</a>
     {% else %}
       <div class="divider"><span>or</span></div>
       <a class="btn btn-secondary" href="{% url 'auth:invite_signup' token=invite.token %}">Create a password account</a>
-      <p class="small center">We will email a code to {{ invite.email }} to confirm it is yours, then you set up two-step sign-in.</p>
+      <p class="hint">We'll email a code to {{ invite.email }} to confirm it's yours, then you'll set up two-step sign-in.</p>
     {% endif %}
   {% endif %}
 {% endblock %}

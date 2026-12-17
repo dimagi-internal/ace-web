@@ -56,6 +56,17 @@ def home_url() -> str:
 class AceLoginView(LoginView):
     """The one sign-in page: Connect, Google, and allauth's email + password form."""
 
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        # The address is the account's username to a password manager; never
+        # auto-capitalised or spell-checked on a phone.
+        form.fields["login"].widget.attrs.update(
+            autocomplete="username", autocapitalize="off", spellcheck="false")
+        # allauth's "Forgot your password?" help text: the page has its own link, and
+        # Django would otherwise point aria-describedby at a help element never rendered.
+        form.fields["password"].help_text = ""
+        return form
+
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx.update(

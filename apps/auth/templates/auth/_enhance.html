@@ -1,0 +1,85 @@
+{% comment %}
+  Progressive enhancement shared by every auth page (works without it):
+  - a Show/Hide toggle on each password input;
+  - a submit button that shows it is working and cannot be pressed twice;
+  - a Copy button: [data-copy-value] copies that text, [data-copy-target] an element's.
+{% endcomment %}
+<script>
+(function () {
+  document.querySelectorAll('input[type="password"]').forEach(function (input) {
+    if (input.closest(".password-wrap")) return;
+    var wrap = document.createElement("div");
+    wrap.className = "password-wrap";
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "password-toggle";
+    btn.textContent = "Show";
+    btn.setAttribute("aria-label", "Show password");
+    btn.setAttribute("aria-pressed", "false");
+    if (input.id) btn.setAttribute("aria-controls", input.id);
+    btn.addEventListener("click", function () {
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "Hide" : "Show";
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      btn.setAttribute("aria-pressed", show ? "true" : "false");
+      input.focus();
+    });
+    wrap.appendChild(btn);
+  });
+
+  // The form's data is gathered when "submit" fires, so the button is disabled just
+  // after — a named submit button (name="action") still sends its value.
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (e.defaultPrevented || form.hasAttribute("data-no-busy")) return;
+    var btn = e.submitter || form.querySelector('button[type="submit"], button:not([type])');
+    if (!btn || btn.classList.contains("btn-link")) return;
+    setTimeout(function () {
+      btn.disabled = true;
+      btn.setAttribute("aria-busy", "true");
+      btn.dataset.label = btn.innerHTML;
+      var spinner = document.createElement("span");
+      spinner.className = "spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      var text = document.createElement("span");
+      text.textContent = btn.getAttribute("data-busy-label") || btn.textContent.trim();
+      btn.replaceChildren(spinner, text);
+    }, 0);
+  });
+  // Coming back with the browser's Back button restores the page as it was left.
+  window.addEventListener("pageshow", function (e) {
+    if (!e.persisted) return;
+    document.querySelectorAll('button[aria-busy="true"]').forEach(function (btn) {
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
+      if (btn.dataset.label) btn.innerHTML = btn.dataset.label;
+    });
+  });
+
+  document.querySelectorAll("[data-copy-value], [data-copy-target]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy-value");
+      if (text === null) {
+        var el = document.getElementById(btn.getAttribute("data-copy-target"));
+        if (!el) return;
+        text = (el.value !== undefined ? el.value : el.textContent).trim();
+      }
+      var done = function () {
+        var was = btn.textContent;
+        btn.textContent = "Copied";
+        setTimeout(function () { btn.textContent = was; }, 2000);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(done);
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); done(); } finally { ta.remove(); }
+      }
+    });
+  });
+})();
+</script>

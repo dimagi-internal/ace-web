@@ -1,0 +1,25 @@
+{% extends "mfa/webauthn/base.html" %}
+{% load allauth %}
+{% comment %}Add a security key or passkey (allauth.mfa's AddWebAuthnView): same form ids and script as allauth's own.{% endcomment %}
+{% block head_title %}Add a security key{% endblock head_title %}
+{% block content %}
+    <h1>Add a security key or passkey</h1>
+    <p class="lede">Give it a name you'll recognise, then follow your browser's prompt.</p>
+    {% url 'mfa_add_webauthn' as action_url %}
+    <form method="post" action="{{ action_url }}" novalidate>
+      {% csrf_token %}
+      {% element fields form=form %}{% endelement %}
+      <button type="button" class="btn" id="mfa_webauthn_add">Add key</button>
+    </form>
+    {% include "mfa/webauthn/snippets/scripts.html" %}
+    {{ js_data|json_script:"js_data" }}
+    <script data-allauth-onload="allauth.webauthn.forms.addForm" type="application/json">{
+    "ids": {
+        "add": "mfa_webauthn_add",
+        "passwordless": "{{ form.passwordless.auto_id }}",
+        "credential": "{{ form.credential.auto_id }}",
+        "data": "js_data"
+    }
+}
+    </script>
+{% endblock %}

@@ -87,7 +87,7 @@ def test_settings_refuses_a_password_to_an_allowlisted_account(client, allowlist
     user.refresh_from_db()
     assert not user.has_usable_password()
     account = client.get("/auth/account/").content.decode()
-    assert "Set a password" not in account and "not used" in account
+    assert "Set a password" not in account and "not used" in account.lower()
 
 
 def test_settings_still_offers_a_password_to_an_outside_member(client, allowlist):
