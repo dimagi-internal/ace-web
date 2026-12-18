@@ -101,6 +101,7 @@ channel layer, presence and caches. Versions: `pyproject.toml`, `frontend/packag
 - Read step status from `run_state.yaml` content, not artifact presence; a fork writes `run_state.yaml` before its bulk copy. `docs/architecture/opp-runs-replay.md`.
 - Bump `apps/opps/snapshot_cache.py::_KEY_VERSION` in the same commit as any cached snapshot shape change. Never add a TTL to the snapshot cache; never scope the Drive changes feed with `driveId=` (`apps/opps/drive_changes.py`). Listing-derived cached fields need a freshness overlay (`apps/opps/freshness_overlays.py`).
 - Read `*.md` prose from Drive via `apps/opps/drive_export.py::read_prose`; the markdown export is name-gated and never applied to YAML (ACE writes everything as Google Docs).
+- Every Drive `q` string interpolates values only through `apps/opps/drive_client.py::q_literal`; a stored folder id must match `[A-Za-z0-9_-]+` (`apps/workspaces/api.py::_parse_folder_id`).
 - Retry Drive writes on 429 only — a 5xx may have written and a retry duplicates (`apps/opps/drive_client.py`).
 - In tests, patch the function on its home module (`apps/opps/access.py`, `apps/opps/drive_client.py::get_drive_client`), not a per-view import.
 - Opps list, snapshot and runs return `response={200: dict}` deliberately; run `scripts/qa/labs_probe.py` before tightening them to Pydantic schemas.
