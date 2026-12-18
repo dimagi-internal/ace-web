@@ -28,6 +28,15 @@ from apps.service_accounts import registry
 log = logging.getLogger(__name__)
 
 
+def q_literal(value: str) -> str:
+    """``value`` escaped for use inside a single-quoted Drive ``q`` string.
+
+    Every ``q`` that interpolates a value goes through this: backslash first,
+    then the quote, so an id or name can't close the literal and add clauses.
+    """
+    return str(value).replace("\\", "\\\\").replace("'", "\\'")
+
+
 # Drive 5xx + 429 are common-enough that letting them surface as Django 500s
 # was a real source of perceived flakiness on the opp list and Workbench. Read
 # operations are idempotent so retrying is safe; writes are intentionally not
@@ -433,11 +442,11 @@ class GoogleDriveClient(DriveClient):
         out: dict[str, DriveFile | None] = {pid: None for pid in parent_ids}
         if not parent_ids:
             return out
-        escaped = name.replace("'", "\\'")
+        escaped = q_literal(name)
         CHUNK = 25
         for i in range(0, len(parent_ids), CHUNK):
             chunk = parent_ids[i:i + CHUNK]
-            parents = " or ".join(f"'{pid}' in parents" for pid in chunk)
+            parents = " or ".join(f"'{q_literal(pid)}' in parents" for pid in chunk)
             page_token = None
             while True:
                 resp = self._service.files().list(
@@ -585,7 +594,7 @@ class GoogleDriveClient(DriveClient):
         page_token = None
         while True:
             response = self._service.files().list(
-                q=f"'{folder_id}' in parents and trashed = false",
+                q=f"'{q_literal(folder_id)}' in parents and trashed = false",
                 fields=(
                     "nextPageToken, "
                     "files(id, name, mimeType, webViewLink, size, modifiedTime, driveId)"
@@ -788,16 +797,13 @@ class GoogleDriveClient(DriveClient):
     def list_files_with_app_property(
         self, folder_id: str, key: str, value: str,
     ) -> list[DriveFile]:
-        def _q(v: str) -> str:
-            return v.replace("\\", "\\\\").replace("'", "\\'")
-
         results: list[DriveFile] = []
         page_token = None
         while True:
             response = self._service.files().list(
                 q=(
-                    f"'{_q(folder_id)}' in parents and trashed = false and "
-                    f"appProperties has {{ key='{_q(key)}' and value='{_q(value)}' }}"
+                    f"'{q_literal(folder_id)}' in parents and trashed = false and "
+                    f"appProperties has {{ key='{q_literal(key)}' and value='{q_literal(value)}' }}"
                 ),
                 fields=(
                     "nextPageToken, "
