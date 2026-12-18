@@ -189,9 +189,9 @@ def test_uninvited_outsider_with_a_password_is_refused(client, restricted):
 
 
 def test_invited_and_member_outsiders_are_admitted(client, restricted, workspace):
-    password_user(email="anne@sparkmicrogrants.org")
-    invite(workspace, "anne@sparkmicrogrants.org")
-    pw_login(client, email="anne@sparkmicrogrants.org")
+    password_user(email="anne@partner.example.org")
+    invite(workspace, "anne@partner.example.org")
+    pw_login(client, email="anne@partner.example.org")
     assert signed_in(client)
     client.logout()
     bob = password_user(email="bob@partner.org")
@@ -250,7 +250,8 @@ def test_a_password_session_without_a_second_factor_reaches_only_enrolment(clien
     assert client.get("/auth/2fa/").status_code == 200
     assert client.get("/auth/2fa/totp/activate/").status_code == 200
     assert client.get("/auth/2fa/webauthn/add/").status_code == 200
-    client.get("/auth/logout/")
+    assert client.get("/auth/logout/").status_code == 200
+    client.post("/auth/logout/")
     assert not signed_in(client)
 
 

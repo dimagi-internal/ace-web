@@ -28,7 +28,7 @@ User = get_user_model()
 pytestmark = pytest.mark.django_db
 
 AGENT = "ace@dimagi-ai.com"
-OWNER = "jjackson@dimagi.com"
+OWNER = "owner.one@dimagi.com"
 MEMBER = "reviewer@partner.org"
 
 CANOPY_ON = dict(

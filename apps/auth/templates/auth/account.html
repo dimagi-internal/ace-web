@@ -46,5 +46,5 @@
     </dl>
 {% endblock %}
 {% block below_card %}
-    <nav class="footer" aria-label="Account"><a href="{{ home_url }}">Back to ACE</a><a href="{% url 'auth:logout' %}">Sign out</a></nav>
+    <nav class="footer" aria-label="Account"><a href="{{ home_url }}">Back to ACE</a>{% include "auth/_signout_form.html" %}</nav>
 {% endblock %}

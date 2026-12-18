@@ -18,14 +18,14 @@ PW = "invitee-chosen-passphrase-8"
 
 
 def test_anonymous_invite_link_lands_on_the_choice_page(client, workspace):
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
     resp = client.get(f"/invite/{inv.token}")
     assert resp.status_code == 302 and resp.url == f"/auth/invite/{inv.token}/"
 
 
 def test_signed_in_invitee_gets_the_spa_accept_page(client, workspace):
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
-    client.force_login(User.objects.create_user(email="anne@sparkmicrogrants.org"))
+    inv = invite(workspace, "anne@partner.example.org")
+    client.force_login(User.objects.create_user(email="anne@partner.example.org"))
     resp = client.get(f"/invite/{inv.token}")
     assert resp.status_code == 200
     assert client.get(f"/auth/invite/{inv.token}/").url == f"/invite/{inv.token}"
@@ -45,27 +45,27 @@ def confirm_code(client):
 
 
 def test_page_offers_password_google_and_connect(client, workspace, google_cfg):
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
     body = client.get(f"/auth/invite/{inv.token}/").content.decode()
     assert "Create a password account" in body
     assert f"/auth/invite/{inv.token}/password/" in body
     assert "Sign in with Google" in body and "Sign in with Connect" in body
     assert "CommCare" not in body
-    assert "anne@sparkmicrogrants.org" in body
+    assert "anne@partner.example.org" in body
 
 
 def test_google_option_hidden_until_configured(client, workspace):
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
     body = client.get(f"/auth/invite/{inv.token}/").content.decode()
     assert "auth/google/initiate" not in body
 
 
 def test_a_password_account_is_made_then_proved_then_held_to_a_second_factor(
         client, workspace, restricted):
-    inv = invite(workspace, "Anne@SparkMicrogrants.org", role="editor")
+    inv = invite(workspace, "Anne@Partner.Example.org", role="editor")
     resp = signup(client, inv.token)
     assert resp.status_code == 302
-    user = User.objects.get(email="anne@sparkmicrogrants.org")
+    user = User.objects.get(email="anne@partner.example.org")
     assert user.check_password(PW)
     assert not signed_in(client)                  # the mailbox is not proved yet
     done = confirm_code(client)
@@ -77,13 +77,13 @@ def test_a_password_account_is_made_then_proved_then_held_to_a_second_factor(
 
 
 def test_the_invite_link_makes_one_account(client, workspace):
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
     signup(client, inv.token)
     again = Client()
     entry = again.get(f"/auth/invite/{inv.token}/password/")
     assert entry.url == f"/auth/invite/{inv.token}/"   # the address has an account now
     again.post("/auth/signup/", {"password1": "x" * 15, "password2": "x" * 15})
-    assert User.objects.get(email="anne@sparkmicrogrants.org").check_password(PW)
+    assert User.objects.get(email="anne@partner.example.org").check_password(PW)
 
 
 @pytest.mark.parametrize("make", [
@@ -107,24 +107,24 @@ def test_unknown_token_is_gone(client):
 @pytest.mark.parametrize("p1,p2", [
     ("short", "short"),
     ("1234567890123", "1234567890123"),
-    ("anne@sparkmicrogrants.org", "anne@sparkmicrogrants.org"),
+    ("anne@partner.example.org", "anne@partner.example.org"),
     (PW, PW + "x"),
 ], ids=["short", "numeric", "similar-to-email", "mismatch"])
 def test_bad_passwords_create_nothing(client, workspace, p1, p2):
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
     r = signup(client, inv.token, p1, p2)
     assert r.status_code == 200 and r.context["form"].errors
-    assert not User.objects.filter(email="anne@sparkmicrogrants.org").exists()
+    assert not User.objects.filter(email="anne@partner.example.org").exists()
     inv.refresh_from_db()
     assert inv.accepted_at is None
 
 
 def test_an_invite_link_cannot_reset_an_existing_accounts_password(client, workspace):
     """Whoever holds the link must not be able to take over a user that already exists."""
-    victim = User.objects.create_user(email="anne@sparkmicrogrants.org")
+    victim = User.objects.create_user(email="anne@partner.example.org")
     victim.set_password("victims-own-passphrase-1")
     victim.save()
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
     page = client.get(f"/auth/invite/{inv.token}/")
     assert page.context["existing_account"]
     assert "Create a password account" not in page.content.decode()
@@ -137,4 +137,4 @@ def test_an_invite_link_cannot_reset_an_existing_accounts_password(client, works
     victim.refresh_from_db()
     assert victim.check_password("victims-own-passphrase-1")
     assert not signed_in(client)
-    assert User.objects.filter(email__iexact="anne@sparkmicrogrants.org").count() == 1
+    assert User.objects.filter(email__iexact="anne@partner.example.org").count() == 1

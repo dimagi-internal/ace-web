@@ -269,7 +269,7 @@ def test_run_plugin_refresh_missing_script(monkeypatch, tmp_path):
 @pytest.fixture
 def outsider_client(db, client, settings):
     settings.ACE_ALLOWED_EMAIL_DOMAINS = ["dimagi.com", "dimagi-ai.com"]
-    user = User.objects.create_user(email="anne@sparkmicrogrants.org")
+    user = User.objects.create_user(email="anne@partner.example.org")
     client.force_login(user)
     return client
 

@@ -390,12 +390,17 @@ def test_a_clone_member_sees_the_source_as_a_label_not_a_link(client, lineage_wo
     assert body["viewer"] == {"is_member": True, "plain": False}
     head, source = body["chain"][0], body["chain"][1]
     assert head["workbench_url"] == f"/w/spark/opps/{OPP}/runs/{RUN}"
-    assert source["workspace"] == "dimagi-team" and source["run_id"] == RUN
+    # A label only: the workspace a run_state names is data in Drive, so
+    # nothing of it but its name reaches someone who isn't a member there.
+    assert source["workspace"] == "dimagi-team" and source["run_id"] is None
+    assert source["opp"] is None and source["decisions"] is None
     assert source["workbench_url"] is None and source["summary_url"] is None
     hist = body["histories"]["working-language"]
-    # Three runs, the last one this run (folded into the source it copies).
-    assert [e["linked"] for e in hist] == [False, False, False]
+    # Only this run (folded into the source it copies, whose value it holds):
+    # the source workspace's earlier runs keep their values to themselves.
+    assert [e["linked"] for e in hist] == [False]
     assert hist[-1]["current"] is True
+    assert all(e["workspace"] != "dimagi-team" or e.get("copied_to") for e in hist)
 
 
 @pytest.mark.django_db
@@ -433,6 +438,37 @@ def test_an_owner_gets_the_team_shape(client, lineage_workspaces):
     assert body["chain"][0]["run_id"] == RUN
     assert body["chain"][0]["workbench_url"] == f"/w/spark/opps/{OPP}/runs/{RUN}"
     assert body["histories"]["working-language"]
+
+
+@pytest.mark.django_db
+def test_a_clone_target_admin_gets_no_earlier_values_from_the_source_workspace(
+    client, lineage_workspaces,
+):
+    """The source workspace comes from ``clone.from`` in the run's own
+    run_state — data in Drive. An admin of the clone's workspace who is not a
+    member of the source gets no per-decision history, earlier values or
+    run ids from it; a member of both gets all of it."""
+    dt, spark = lineage_workspaces
+    target_only = User.objects.create_user(email="target-only@example.org")
+    WorkspaceMembership.objects.create(workspace=spark, user=target_only, role="admin")
+    both = User.objects.create_user(email="both@example.org")
+    for ws in (dt, spark):
+        WorkspaceMembership.objects.create(workspace=ws, user=both, role="admin")
+
+    client.force_login(both)
+    full = client.get(_URL).json()
+    client.force_login(target_only)
+    limited = client.get(_URL).json()
+
+    def source_entries(body):
+        return [e for hist in body["histories"].values() for e in hist
+                if e["workspace"] == "dimagi-team" and not e.get("copied_to")]
+
+    assert source_entries(full), "fixture should carry source-only history"
+    assert source_entries(limited) == []
+    for o in limited["origins"].values():
+        assert o["previous_value"] == "" or o["from_run"] is not None
+    assert all(s["run_id"] is None for s in limited["chain"] if s["workspace"] == "dimagi-team")
 
 
 @pytest.mark.django_db
@@ -644,10 +680,14 @@ def test_a_clone_and_its_source_are_one_history_entry(fresh_core):
 
 
 def test_shape_points_a_decided_origin_at_the_source_step(fresh_core):
-    out = shape_for_viewer(fresh_core, member=True, accessible={"spark"})
+    out = shape_for_viewer(fresh_core, member=True, accessible={"spark", "dimagi-team"})
     o = out["origins"][GPS]
     assert (o["kind"], o["from_position"], o["in_position"]) == ("decided", 1, 1)
     assert o["from_run"] == FRESH and o["in_date"] == "2026-10-04"
+    # A spark-only member: positions and dates, but not the source's run ids.
+    spark_only = shape_for_viewer(fresh_core, member=True, accessible={"spark"})
+    assert spark_only["origins"][GPS]["from_run"] is None
+    assert spark_only["origins"][GPS]["from_position"] == 1
     assert out["chain"][0]["copied_date"] == "2026-10-06"
     outsider = shape_for_viewer(fresh_core, member=False, accessible=set())
     assert outsider["origins"][GPS]["in_run"] is None

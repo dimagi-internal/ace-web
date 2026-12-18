@@ -1,0 +1,10 @@
+{% extends "auth/base.html" %}
+{% block title %}Sign out{% endblock %}
+{% block content %}
+  {% comment %}What a GET of /auth/logout/ shows: sign-out itself takes a POST.{% endcomment %}
+  <h1>Sign out of ACE?</h1>
+  <form method="post" action="{% url 'auth:logout' %}">{% csrf_token %}
+    <button type="submit" class="btn">Sign out</button>
+  </form>
+  <p class="links"><a href="{{ home_url }}">Back to ACE</a></p>
+{% endblock %}

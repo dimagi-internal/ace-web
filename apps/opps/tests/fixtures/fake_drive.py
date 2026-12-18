@@ -495,7 +495,7 @@ def malaria_pilot_tree() -> dict:
 current_step: app-test
 mode: review
 started_at: 2026-04-01T10:00:00Z
-created_by: neal@dimagi.com
+created_by: decider.one@dimagi.com
 display_name: Malaria Pilot — Northern Mozambique
 """,
                 "idea.md": "Seed idea for the malaria pilot.",
@@ -656,13 +656,13 @@ def opp_with_scorecard_tree() -> dict:
 current_step: llo-launch
 mode: review
 started_at: 2026-04-10T10:00:00Z
-initiated_by: neal@dimagi.com
+initiated_by: decider.one@dimagi.com
 last_actor: ace@dimagi-ai.com
 last_actor_at: 2026-04-15T15:30:00Z
 gates:
   idea-to-pdd:
     decision: approved
-    decided_by: neal@dimagi.com
+    decided_by: decider.one@dimagi.com
     decided_at: 2026-04-10T11:00:00Z
     note: PDD passes EM stress test
 """,
@@ -780,7 +780,7 @@ started_at: 2026-04-25T10:00:00Z
 gates:
   idea-to-pdd:
     decision: approved
-    decided_by: neal@dimagi.com
+    decided_by: decider.one@dimagi.com
     decided_at: 2026-04-25T11:00:00Z
     note: ""
   pdd-to-learn-app:

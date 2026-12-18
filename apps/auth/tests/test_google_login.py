@@ -220,7 +220,7 @@ def test_uninvited_outsider_is_refused_and_leaves_no_row(client, google_signin, 
 
 
 def test_invited_outsider_is_admitted(client, google_signin, restricted, workspace):
-    invite(workspace, "anne@sparkmicrogrants.org")
-    google_signin(client, email="Anne@SparkMicrogrants.org")
-    assert User.objects.get(email="anne@sparkmicrogrants.org")
+    invite(workspace, "anne@partner.example.org")
+    google_signin(client, email="Anne@Partner.Example.org")
+    assert User.objects.get(email="anne@partner.example.org")
     assert "_auth_user_id" in client.session

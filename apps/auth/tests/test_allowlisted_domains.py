@@ -65,12 +65,12 @@ def test_allauth_signup_stays_closed_to_an_allowlisted_invite(client, workspace,
 
 
 def test_an_outside_invitee_still_makes_a_password_account(client, workspace, allowlist):
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
     assert "Create a password account" in client.get(f"/auth/invite/{inv.token}/").content.decode()
     entry = client.get(f"/auth/invite/{inv.token}/password/")
     assert entry.url.startswith("/auth/signup/")
     client.post(entry.url, {"password1": PW, "password2": PW})
-    assert User.objects.get(email="anne@sparkmicrogrants.org").check_password(PW)
+    assert User.objects.get(email="anne@partner.example.org").check_password(PW)
 
 
 # --- nor does account settings add one ---------------------------------------------------
@@ -91,7 +91,7 @@ def test_settings_refuses_a_password_to_an_allowlisted_account(client, allowlist
 
 
 def test_settings_still_offers_a_password_to_an_outside_member(client, allowlist):
-    user = User.objects.create_user(email="anne@sparkmicrogrants.org")
+    user = User.objects.create_user(email="anne@partner.example.org")
     TOTP.activate(user, SECRET)
     idp_session(client, user)
     assert client.get("/auth/password/set/").status_code == 200
@@ -121,9 +121,9 @@ def test_an_agent_on_an_allowlisted_domain_is_refused_a_password_too(client, all
 def test_an_outside_member_still_signs_in_with_a_password(client, allowlist, workspace):
     from apps.workspaces.models import WorkspaceMembership
 
-    user = password_user("anne@sparkmicrogrants.org")
+    user = password_user("anne@partner.example.org")
     WorkspaceMembership.objects.create(workspace=workspace, user=user, role="viewer")
-    pw_login(client, "anne@sparkmicrogrants.org")
+    pw_login(client, "anne@partner.example.org")
     assert signed_in(client)
 
 
@@ -157,10 +157,10 @@ def test_a_google_session_of_an_allowlisted_account_is_untouched(client, allowli
 
 def test_no_reset_mail_for_an_allowlisted_account(client, allowlist):
     password_user("pat@dimagi.com")
-    password_user("anne@sparkmicrogrants.org")
-    for email in ("pat@dimagi.com", "anne@sparkmicrogrants.org"):
+    password_user("anne@partner.example.org")
+    for email in ("pat@dimagi.com", "anne@partner.example.org"):
         Client().post("/auth/password/reset/", {"email": email})
-    assert [m.to for m in mail.outbox] == [["anne@sparkmicrogrants.org"]]
+    assert [m.to for m in mail.outbox] == [["anne@partner.example.org"]]
 
 
 # --- bearer tokens (agents) are untouched --------------------------------------------------
@@ -205,8 +205,8 @@ def test_google_refuses_a_consumer_account_for_an_existing_allowlisted_user(
 
 def test_google_needs_no_workspace_for_an_invited_outsider(
         client, google_signin, allowlist, workspace):
-    invite(workspace, "anne@sparkmicrogrants.org")
-    google_signin(client, email="anne@sparkmicrogrants.org")  # a consumer account
+    invite(workspace, "anne@partner.example.org")
+    google_signin(client, email="anne@partner.example.org")  # a consumer account
     assert signed_in(client)
 
 

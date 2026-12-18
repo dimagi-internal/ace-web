@@ -31,7 +31,7 @@ from apps.workspaces.models import Workspace, WorkspaceMembership
 User = get_user_model()
 
 AGENT = "ace@dimagi-ai.com"
-HUMAN = "jjackson@dimagi.com"
+HUMAN = "owner.one@dimagi.com"
 
 CANOPY_ON = dict(
     CANOPY_BASE_URL="http://canopy.test",
@@ -119,7 +119,7 @@ def test_a_human_defaults_to_themselves():
 @pytest.mark.django_db
 def test_a_human_naming_themselves_is_fine_case_insensitively():
     u = User.objects.create_user(email=HUMAN)
-    assert attribution.resolve_requested_by(u, "JJackson@Dimagi.com") == HUMAN
+    assert attribution.resolve_requested_by(u, "Owner.One@Dimagi.com") == HUMAN
 
 
 @pytest.mark.django_db
