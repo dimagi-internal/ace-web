@@ -37,3 +37,23 @@ if (typeof window !== "undefined" && !("PointerEvent" in window)) {
   // @ts-expect-error attach polyfill
   globalThis.PointerEvent = PointerEventPolyfill
 }
+
+// Under jsdom, AbortController/AbortSignal are jsdom's but Request is Node's own,
+// and Node 24's Request throws "Expected signal to be an instance of AbortSignal"
+// on any of them (Node's real AbortSignal is unreachable from here: even
+// `new Request(url).signal` is built from jsdom's AbortController). React Router's
+// data routers build `new Request(url, { signal })` on every navigation, so any
+// test driving one fails. Keep the signal off Node's constructor and put it back
+// on the instance: the router reads `request.signal`, so cancellation still works
+// in tests. Production is unaffected: a browser has one AbortSignal.
+{
+  const NodeRequest = globalThis.Request
+  class JsdomSignalRequest extends NodeRequest {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      const signal = init?.signal
+      super(input, signal ? { ...init, signal: undefined } : init)
+      if (signal) Object.defineProperty(this, "signal", { value: signal })
+    }
+  }
+  globalThis.Request = JsdomSignalRequest
+}
