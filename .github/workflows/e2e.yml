@@ -91,8 +91,9 @@ jobs:
 
       - name: Build the frontend
         working-directory: frontend
+        # --ignore-scripts: dependencies' install scripts don't run in CI.
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npx vite build
 
       - name: Install Playwright

@@ -56,6 +56,11 @@ jobs:
       - name: Checkout
         if: steps.scope.outputs.ok == 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # The job holds contents: write; nothing below pushes, and the merge
+          # step gets its token explicitly. Keep it out of .git/config, where
+          # code run by the build could read it.
+          persist-credentials: false
 
       - name: Set up Node
         if: steps.scope.outputs.ok == 'true'
@@ -68,8 +73,11 @@ jobs:
       - name: Frontend gate — install, type check, test, build
         if: steps.scope.outputs.ok == 'true'
         working-directory: frontend
+        # --ignore-scripts: no dependency's install script runs while this job
+        # holds a write token. Nothing in the tree needs one (esbuild finds its
+        # binary through its optional platform package).
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npx tsc -b
           npx vitest run
           npx vite build

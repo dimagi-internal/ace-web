@@ -52,9 +52,9 @@ RUN mkdir -p /app/vendor/plugins/ace \
 # System libraries headless Chromium needs (libnss3, libgbm, fonts, …). The
 # video renderer's Remotion downloads its own Chromium into node_modules but
 # relies on these being present. Only the libraries: no browser is installed.
-ARG PLAYWRIGHT_REF=2026-12-15-deps-only
-RUN echo "chromium deps cache key: ${PLAYWRIGHT_REF}" \
-    && cd /tmp && npx --yes playwright install-deps chromium \
+# Pinned: `npx --yes` would otherwise fetch and run whatever version is latest.
+ARG PLAYWRIGHT_VERSION=1.66.1
+RUN cd /tmp && npx --yes "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium \
     && rm -rf /var/lib/apt/lists/* /root/.npm
 
 # Install uv for fast, reproducible dep installs.
@@ -65,9 +65,10 @@ WORKDIR /app
 # Copy dep manifests first so Docker layer caching works.
 COPY pyproject.toml uv.lock* ./
 
-# Install deps from the lock file only (no source yet, no dev extras).
-RUN uv export --frozen --no-dev --no-emit-project 2>/dev/null > /tmp/requirements.txt || \
-    uv pip compile pyproject.toml -o /tmp/requirements.txt && \
+# Install deps from the lock file only (no source yet, no dev extras). No
+# fallback to resolving pyproject.toml: a lock problem must fail the build,
+# not quietly install unlocked versions.
+RUN uv export --frozen --no-dev --no-emit-project > /tmp/requirements.txt && \
     uv pip install --system -r /tmp/requirements.txt
 
 # Copy the rest of the project.
@@ -85,7 +86,7 @@ RUN uv pip install --system --no-deps -e .
 # but it's a one-time cost cached by Docker layer caching on
 # package.json + package-lock.json changes.
 RUN cd /app/video-production/connect-videos \
-    && npm install --no-audit --no-fund
+    && npm ci --no-audit --no-fund
 
 # Run collectstatic at build time so the image ships with the static
 # manifest. Use placeholders for env vars that settings.base would otherwise
