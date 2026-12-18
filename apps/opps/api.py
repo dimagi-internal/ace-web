@@ -1517,7 +1517,9 @@ def download_artifact(
         raise ProblemError(
             404, "Artifact not found", type_=TYPE_NOT_FOUND, detail=str(exc),
         ) from exc
-    return HttpResponse(data, content_type=mime_type)
+    from apps.common.served_files import harden
+
+    return harden(HttpResponse(data, content_type=mime_type))
 
 
 # ---------------------------------------------------------------------------
@@ -1601,7 +1603,9 @@ def view_artifact(
     if view.web_link:
         response["X-Drive-Link"] = view.web_link
     response["Cache-Control"] = "private, max-age=300"
-    return response
+    from apps.common.served_files import harden
+
+    return harden(response, filename=view.name)
 
 
 # ---------------------------------------------------------------------------

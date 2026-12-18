@@ -177,6 +177,11 @@ MIME: Slides → PDF (drawn with pdf.js; nginx serves its `.mjs` worker through 
 because stock `mime.types` doesn't map `.mjs`), Sheets → CSV, prose Docs → markdown with Drive's
 escapes undone, YAML/JSON Docs → text, media → bytes (size-capped), anything else → 415.
 
+Every route that serves file bytes with a Drive-supplied type (download, view, simulation files and
+assets) goes through `apps/common/served_files.py::harden`: `nosniff`, `CSP: sandbox` (not on PDFs,
+which Chrome won't draw sandboxed), and HTML/XHTML/SVG/XML as `attachment`. The SPA reads them with
+`fetch`, so neither header changes the viewer.
+
 ## QA shows the plugin's decision, not "missing"
 
 The plugin's `skills/_qa-decisions.md` records every producer as `has QA`, `inline QA` (checks
