@@ -208,3 +208,30 @@ def test_pat_to_session_needs_a_bearer(user):
     c.force_login(user)
     _assert_anonymous_api(c.post("/api/auth/pat-to-session"))
     assert PAT_SESSION_KEY not in c.session
+
+
+# --- a deactivated account ---------------------------------------------------
+#
+# Deactivating someone ends their browser sessions; their tokens must stop too.
+# The rule lives in `PersonalToken.lookup`, so every bearer reader gets it.
+
+def test_a_deactivated_users_token_is_refused(user, raw):
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+    assert PersonalToken.lookup(raw) is None
+    _assert_anonymous_api(Client().get("/api/auth/me", HTTP_AUTHORIZATION=f"Bearer {raw}"))
+
+
+def test_a_deactivated_user_cannot_trade_a_token_for_a_session(user, raw):
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+    c = Client()
+    resp = c.post("/api/auth/pat-to-session", HTTP_AUTHORIZATION=f"Bearer {raw}")
+    assert resp.status_code == 401
+    assert c.session.get(PAT_SESSION_KEY) is None
+
+
+def test_deactivating_a_user_ends_their_token_session(pat_session, user):
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+    _assert_anonymous_api(pat_session.get("/api/auth/me"))

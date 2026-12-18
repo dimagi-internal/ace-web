@@ -242,6 +242,9 @@ tenant-unique and path-scoped: `sessionid_ace` / `csrftoken_ace` on `/ace/`
 the email, case-insensitive (`UserManager.get_by_natural_key` — two rows differing
 only by case are ambiguous and refused).
 
+Sign-out (`/auth/logout/`) is POST-only with a CSRF token; a GET renders a confirm button.
+The SPA's menu submits a form (`frontend/src/api/auth.ts::signOut`).
+
 `apps/auth/test_login_views.py` is a dev-only Playwright login: its URL registers only
 when `ACE_ALLOW_TEST_LOGIN` **and** `DEBUG` are true, and the view re-checks both. Keep
 all three guards; production settings set `DEBUG=False`.
@@ -251,7 +254,8 @@ all three guards; production settings set `DEBUG=False`.
 Scripted callers and agents send `Authorization: Bearer $ACE_WEB_PAT_TOKEN`. A token
 belongs to the human (or agent account) that authorized it, not to `ace@dimagi-ai.com`.
 Only the sha256 hash is stored; the raw value is shown once; `PersonalToken.lookup`
-filters revoked and expired tokens **in the query**, so every caller gets the check
+filters revoked and expired tokens, and tokens of a deactivated user, **in the query**, so
+every caller gets the check
 (`apps/auth/models.py::PersonalToken`).
 
 Where a token authenticates:
