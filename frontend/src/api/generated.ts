@@ -2352,7 +2352,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Bulk-delete sessions (sweep)
-         * @description Delete every Session id in the body that the calling user has Editor-or-above access to. Sessions in workspaces the user can't write to are reported as 'forbidden' in `failed[]` rather than deleted. DELETE-with-body is awkward in some HTTP clients, so the atom is POST /sessions/sweep/delete.
+         * @description Delete every Session id in the body that the calling user has Editor-or-above access to. Sessions in a workspace the user is a member of but can't write to are reported as 'forbidden' in `failed[]`; any other session they can't write is 'not_found', so the reply never says which ids exist in a workspace they aren't in. DELETE-with-body is awkward in some HTTP clients, so the atom is POST /sessions/sweep/delete.
          */
         readonly post: operations["apps_sessions_sweep_api_bulk_delete_sweep_sessions"];
         readonly delete?: never;

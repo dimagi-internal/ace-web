@@ -858,6 +858,16 @@ def _person(value: str, *, member: bool) -> str:
     return value if member else "a reviewer"
 
 
+def _entry_visible(entry: dict, accessible: set[str]) -> bool:
+    """A history entry the team view may show: a run in a workspace the viewer
+    is in, or one copied into such a workspace (a clone folded into its
+    source carries the very value the viewer's own copy holds). A run only in
+    a workspace the viewer isn't a member of keeps its values to itself."""
+    if entry.get("workspace") in accessible:
+        return True
+    return any(c.get("workspace") in accessible for c in entry.get("copied_to") or [])
+
+
 def shape_for_viewer(core: dict, *, member: bool, accessible: set[str],
                      script_name: str = "", plain: bool | None = None) -> dict:
     """Project the core for one viewer.
@@ -868,7 +878,10 @@ def shape_for_viewer(core: dict, *, member: bool, accessible: set[str],
       passes ``True`` for a ``viewer``-role member too (a partner reviewer).
     - ``accessible`` — workspace slugs the viewer is a member of. A chain step
       in one of them carries ``workbench_url`` + ``summary_url``; any other is
-      a label only (a clone's source in a workspace the viewer cannot open).
+      a label only (a clone's source in a workspace the viewer cannot open):
+      no opp, run id or count, and no decision values, history or people from
+      it. The workspace named in a run's ``clone.from`` is data in Drive, so
+      membership — not the run_state — decides what of it is shown.
     - the plain view gets the strip and the badges in plain words: no run ids,
       workspaces or opp slugs, no per-decision history, no links.
     """
@@ -893,12 +906,16 @@ def shape_for_viewer(core: dict, *, member: bool, accessible: set[str],
             "workbench_url": base if (team and linked) else None,
             "summary_url": summary if (team and linked) else None,
         }
-        if team:
+        if team and step["workspace"] in accessible:
             shaped.update({
                 "workspace": step["workspace"],
                 "opp": step["opp"],
                 "run_id": step["run_id"],
                 "decisions": step.get("decisions", 0),
+            })
+        elif team:
+            shaped.update({
+                "workspace": step["workspace"], "opp": None, "run_id": None, "decisions": None,
             })
         else:
             shaped.update({"workspace": None, "opp": None, "run_id": None, "decisions": None})
@@ -912,19 +929,23 @@ def shape_for_viewer(core: dict, *, member: bool, accessible: set[str],
     for rid, o in (core.get("origins") or {}).items():
         pos = run_pos.get((o.get("from_workspace", ""), o.get("from_run", "")))
         in_pos = run_pos.get((o.get("in_workspace", ""), o.get("in_run", "")))
+        # What came from a run in a workspace the viewer isn't in stays there.
+        # ("" = no earlier run: nothing to hide.)
+        from_seen = team and o.get("from_workspace", "") in accessible | {""}
+        in_seen = team and o.get("in_workspace", "") in accessible | {""}
         origins[rid] = {
             "kind": o["kind"],
             "from_position": pos,
-            "from_run": o.get("from_run") if team else None,
+            "from_run": o.get("from_run") if from_seen else None,
             "from_date": chain_core[pos]["date"] if pos is not None else "",
             # Where the value was (re)decided: this run (0), or the run a
             # clone was copied from.
             "in_position": in_pos,
-            "in_run": o.get("in_run") if team else None,
+            "in_run": o.get("in_run") if in_seen else None,
             "in_date": chain_core[in_pos]["date"] if in_pos is not None else "",
             "on_copy": bool(o.get("on_copy")),
-            "previous_value": o.get("previous_value", "") if team else "",
-            "by": _person(o.get("by", ""), member=team),
+            "previous_value": o.get("previous_value", "") if from_seen else "",
+            "by": _person(o.get("by", ""), member=in_seen),
             "at": o.get("at", ""),
         }
 
@@ -938,6 +959,7 @@ def shape_for_viewer(core: dict, *, member: bool, accessible: set[str],
                     "linked": e.get("workspace") in accessible,
                 }
                 for e in hist
+                if _entry_visible(e, accessible)
             ]
 
     return {

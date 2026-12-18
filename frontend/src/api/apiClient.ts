@@ -7,7 +7,7 @@ const baseUrl = import.meta.env.BASE_URL || "/";
 // Helpers shared with legacy client.ts
 // ---------------------------------------------------------------------------
 
-function getCsrfToken(): string {
+export function getCsrfToken(): string {
   if (typeof document === "undefined") return "";
   const cookies = document.cookie.split(";");
   for (const raw of cookies) {

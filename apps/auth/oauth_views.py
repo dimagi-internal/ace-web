@@ -241,9 +241,17 @@ def oauth_callback(request: HttpRequest) -> HttpResponse:
 
 
 def oauth_logout(request: HttpRequest) -> HttpResponse:
+    """POST: log out the current user, clearing the session, and redirect to login.
+
+    GET only shows a confirm button: a sign-out on GET could be fired by any page
+    that embeds the URL (an image tag is enough).
     """
-    Log out the current user, clearing the session, and redirect to login.
-    """
+    if request.method != "POST":
+        from django.shortcuts import render
+
+        from apps.auth.password_views import home_url
+
+        return render(request, "auth/signout.html", {"home_url": home_url()})
     logout(request)
     logger.info("User logged out")
     return redirect("auth:login")

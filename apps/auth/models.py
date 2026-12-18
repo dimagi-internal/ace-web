@@ -78,9 +78,10 @@ class PersonalToken(models.Model):
         try:
             # An expiry nothing checks is a comment. Filtered in the QUERY so
             # every caller of `lookup` gets it, rather than each remembering.
+            # Same for a deactivated account: its tokens stop with its sessions.
             return cls.objects.select_related("user").get(
                 Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
-                token_hash=token_hash, revoked_at__isnull=True,
+                token_hash=token_hash, revoked_at__isnull=True, user__is_active=True,
             )
         except cls.DoesNotExist:
             return None

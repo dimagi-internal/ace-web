@@ -20,8 +20,8 @@ urlpatterns = [
     # allauth's LoginView, plus the Connect and Google buttons (and allauth's
     # "account_login" reverses to this same path).
     path("login/", password_views.login, name="login"),
-    # A GET sign-out (the SPA's user menu navigates here). allauth's "account_logout"
-    # reverses to this same path, so its templates' POST lands here too.
+    # Sign-out is a POST (the SPA's user menu and the account pages submit a form);
+    # a GET shows a confirm button. allauth's "account_logout" reverses here too.
     path("logout/", oauth_views.oauth_logout, name="logout"),
     # allauth's "set a password", behind a second factor enrolled first.
     path("password/set/", password_views.set_password, name="password_set"),

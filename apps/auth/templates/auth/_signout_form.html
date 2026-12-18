@@ -1,0 +1,2 @@
+{% comment %}Sign-out is a POST (a GET could be fired by any page that embeds a link). Drawn like the footer links beside it.{% endcomment %}
+<form method="post" action="{% url 'auth:logout' %}" class="signout-form">{% csrf_token %}<button type="submit" class="signout-link">Sign out</button></form>

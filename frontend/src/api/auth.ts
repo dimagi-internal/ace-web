@@ -1,4 +1,4 @@
-import { apiClient } from "./apiClient";
+import { apiClient, getCsrfToken } from "./apiClient";
 import type { components } from "./generated";
 
 type MeOut = components["schemas"]["MeOut"];
@@ -21,3 +21,26 @@ export const getCurrentUser = async (): Promise<CurrentUser> => {
   // what went wrong. If `data` was empty, that IS the failure.
   throw new Error(`me: API client parsed no body (status ${response.status})`);
 };
+
+/** Sign out: a real form POST to the Django view, so the browser follows its
+ *  redirect to the sign-in page. Sign-out is POST-only (a GET could be fired by
+ *  any page that embeds the URL); with no CSRF cookie to send, open the GET
+ *  confirm page instead, which carries its own token. */
+export function signOut(): void {
+  const action = "/ace/auth/logout/";
+  const token = getCsrfToken();
+  if (!token) {
+    window.location.href = action;
+    return;
+  }
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = action;
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.name = "csrfmiddlewaretoken";
+  input.value = token;
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+}
