@@ -44,7 +44,7 @@ function renderAs(role: WorkspaceRole) {
   const invites = vi.spyOn(wsApi, "listPendingInvites").mockResolvedValue([
     {
       id: 7,
-      email: "anne@sparkmicrogrants.org",
+      email: "anne@partner.example.org",
       role: "editor",
       invited_by_email: "ace@dimagi-ai.com",
       created_at: "2026-10-01T00:00:00Z",
@@ -89,7 +89,7 @@ describe("WorkspaceSettingsPage roles", () => {
     expect(screen.queryByLabelText("Role for admin@x.org")).toBeNull();
     const editorRow = screen.getByLabelText("Role for editor@x.org");
     expect(optionLabels(editorRow)).toEqual(["Editor", "Viewer"]);
-    expect(await screen.findByText("anne@sparkmicrogrants.org")).toBeTruthy();
+    expect(await screen.findByText("anne@partner.example.org")).toBeTruthy();
   });
 
   it("shows an editor the roles as labels, with no invite or member controls", async () => {
@@ -105,7 +105,7 @@ describe("WorkspaceSettingsPage roles", () => {
   it("resends a pending invite and says it was emailed", async () => {
     const resend = vi.spyOn(wsApi, "resendInvite").mockResolvedValue({
       token: "t",
-      email: "anne@sparkmicrogrants.org",
+      email: "anne@partner.example.org",
       role: "editor",
       expires_at: "2026-10-29T00:00:00Z",
       accept_url: "/invite/t",
@@ -122,7 +122,7 @@ describe("WorkspaceSettingsPage roles", () => {
   it("shows the link to copy when a resend could not be emailed", async () => {
     vi.spyOn(wsApi, "resendInvite").mockResolvedValue({
       token: "t",
-      email: "anne@sparkmicrogrants.org",
+      email: "anne@partner.example.org",
       role: "editor",
       expires_at: "2026-10-29T00:00:00Z",
       accept_url: "/invite/t",

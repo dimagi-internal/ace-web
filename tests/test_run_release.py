@@ -47,13 +47,13 @@ def _client(user):
 
 def test_release_records_reviewers_and_is_idempotent(spaces, owner):
     c = _client(owner)
-    r1 = c.post(URL, {"reviewers": ["Anne@SparkMicrogrants.org"]}, content_type="application/json")
+    r1 = c.post(URL, {"reviewers": ["Anne@Partner.Example.org"]}, content_type="application/json")
     assert r1.status_code == 200, r1.content
-    r2 = c.post(URL, {"reviewers": ["sasha@sparkmicrogrants.org"]},
+    r2 = c.post(URL, {"reviewers": ["sasha@partner.example.org"]},
                 content_type="application/json")
     assert r2.status_code == 200
     body = r2.json()
-    assert body["reviewers"] == ["anne@sparkmicrogrants.org", "sasha@sparkmicrogrants.org"]
+    assert body["reviewers"] == ["anne@partner.example.org", "sasha@partner.example.org"]
     assert body["forwards_from"] is None
     assert RunRelease.objects.count() == 1
     assert c.get(URL).json()["reviewers"] == body["reviewers"]

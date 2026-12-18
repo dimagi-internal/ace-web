@@ -189,9 +189,9 @@ def test_uninvited_outsider_with_a_password_is_refused(client, restricted):
 
 
 def test_invited_and_member_outsiders_are_admitted(client, restricted, workspace):
-    password_user(email="anne@sparkmicrogrants.org")
-    invite(workspace, "anne@sparkmicrogrants.org")
-    pw_login(client, email="anne@sparkmicrogrants.org")
+    password_user(email="anne@partner.example.org")
+    invite(workspace, "anne@partner.example.org")
+    pw_login(client, email="anne@partner.example.org")
     assert signed_in(client)
     client.logout()
     bob = password_user(email="bob@partner.org")

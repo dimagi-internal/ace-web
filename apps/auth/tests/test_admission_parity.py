@@ -85,30 +85,30 @@ def test_refusal_leaves_no_user_row(sign_in, restricted, method):
 
 @pytest.mark.parametrize("method", METHODS)
 def test_pending_invite_admits(sign_in, restricted, workspace, method):
-    invite(workspace, "anne@sparkmicrogrants.org")
-    assert sign_in(method, "Anne@SparkMicrogrants.org") is True
+    invite(workspace, "anne@partner.example.org")
+    assert sign_in(method, "Anne@Partner.Example.org") is True
 
 
 @pytest.mark.parametrize("method", METHODS)
 def test_membership_admits_after_the_invite_is_used_up(sign_in, restricted, workspace, method):
     owner = workspace.created_by
-    inv = invite(workspace, "anne@sparkmicrogrants.org")
-    anne = User.objects.create_user(email="anne@sparkmicrogrants.org")
+    inv = invite(workspace, "anne@partner.example.org")
+    anne = User.objects.create_user(email="anne@partner.example.org")
     WorkspaceMembership.objects.create(workspace=workspace, user=anne, role="viewer",
                                        invited_by=owner)
     from django.utils import timezone
     inv.accepted_at = timezone.now()
     inv.save()
-    assert sign_in(method, "anne@sparkmicrogrants.org") is True
+    assert sign_in(method, "anne@partner.example.org") is True
 
 
 @pytest.mark.parametrize("method", METHODS)
 def test_removing_the_last_membership_cuts_an_outsider_off(sign_in, restricted, workspace, method):
-    anne = User.objects.create_user(email="anne@sparkmicrogrants.org")
+    anne = User.objects.create_user(email="anne@partner.example.org")
     m = WorkspaceMembership.objects.create(workspace=workspace, user=anne, role="viewer")
-    assert sign_in(method, "anne@sparkmicrogrants.org") is True
+    assert sign_in(method, "anne@partner.example.org") is True
     m.delete()
-    assert sign_in(method, "anne@sparkmicrogrants.org") is False
+    assert sign_in(method, "anne@partner.example.org") is False
 
 
 # The one deliberate difference between the doors: an allowlisted address signs in with
@@ -144,10 +144,10 @@ def test_deactivated_user_is_refused(sign_in, restricted, method):
 
 def test_one_person_one_account_across_all_three_methods(client, sign_in, restricted, workspace):
     # An invited partner: the one kind of address all three doors admit.
-    invite(workspace, "pat@sparkmicrogrants.org")
-    assert sign_in("connect", "Pat@sparkmicrogrants.org") is True
+    invite(workspace, "pat@partner.example.org")
+    assert sign_in("connect", "Pat@partner.example.org") is True
     client.logout()
-    assert sign_in("google", "pat@sparkmicrogrants.org") is True
+    assert sign_in("google", "pat@partner.example.org") is True
     client.logout()
-    assert sign_in("password", "PAT@sparkmicrogrants.org") is True
-    assert User.objects.filter(email__iexact="pat@sparkmicrogrants.org").count() == 1
+    assert sign_in("password", "PAT@partner.example.org") is True
+    assert User.objects.filter(email__iexact="pat@partner.example.org").count() == 1

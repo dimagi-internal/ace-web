@@ -162,7 +162,7 @@ def test_callback_admits_invited_outsider(client, settings):
         slug="spark", display_name="Spark", drive_root_folder_id="f-spark", created_by=owner
     )
     WorkspaceInvite.objects.create(
-        workspace=ws, email="anne@sparkmicrogrants.org", role="viewer", invited_by=owner,
+        workspace=ws, email="anne@partner.example.org", role="viewer", invited_by=owner,
         expires_at=timezone.now() + timedelta(days=7),
     )
 
@@ -173,7 +173,7 @@ def test_callback_admits_invited_outsider(client, settings):
     session.save()
 
     token_json = {"access_token": "tok", "expires_in": 3600}
-    profile = {"id": 2, "username": "anne", "email": "Anne@SparkMicrogrants.org"}
+    profile = {"id": 2, "username": "anne", "email": "Anne@Partner.Example.org"}
 
     with patch("apps.auth.oauth_views.httpx.post") as mock_post, \
          patch("apps.auth.oauth_views.introspect_token", return_value=profile), \
@@ -184,7 +184,7 @@ def test_callback_admits_invited_outsider(client, settings):
 
     assert resp.status_code == 302
     assert "/auth/login/" not in resp.url
-    assert User.objects.filter(email="anne@sparkmicrogrants.org").exists()
+    assert User.objects.filter(email="anne@partner.example.org").exists()
     assert "_auth_user_id" in client.session
 
 

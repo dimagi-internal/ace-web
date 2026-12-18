@@ -925,7 +925,7 @@ def test_list_runs_enriches_phase_display_and_ordinal(member_client, monkeypatch
         current_phase=None,
         current_step=None,
         mode="default",
-        last_actor="jjackson@dimagi.com",
+        last_actor="owner.one@dimagi.com",
         last_actor_at="2026-05-14T20:07:00Z",
         lifecycle_status="in_progress",
         phases_total=10,

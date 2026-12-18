@@ -24,7 +24,7 @@ from apps.workspaces.models import Workspace, WorkspaceMembership
 User = get_user_model()
 pytestmark = pytest.mark.django_db
 
-RUN_OWNER = "jjackson@dimagi.com"
+RUN_OWNER = "owner.one@dimagi.com"
 
 
 @pytest.fixture
