@@ -53,7 +53,7 @@ def test_admits_everyone_when_domain_list_empty(settings):
 
 
 def test_rejects_outsider_without_invite():
-    assert admission_rule("anne@sparkmicrogrants.org") is None
+    assert admission_rule("anne@partner.example.org") is None
 
 
 def test_rejects_empty_email(workspace, owner):
@@ -62,30 +62,30 @@ def test_rejects_empty_email(workspace, owner):
 
 
 def test_admits_pending_invite_case_insensitively(workspace, owner):
-    _invite(workspace, owner, "Anne@SparkMicrogrants.org")
-    assert admission_rule("anne@sparkmicrogrants.org") == "invite"
+    _invite(workspace, owner, "Anne@Partner.Example.org")
+    assert admission_rule("anne@partner.example.org") == "invite"
 
 
 def test_rejects_expired_invite(workspace, owner):
-    _invite(workspace, owner, "anne@sparkmicrogrants.org",
+    _invite(workspace, owner, "anne@partner.example.org",
             expires_at=timezone.now() - timedelta(minutes=1))
-    assert admission_rule("anne@sparkmicrogrants.org") is None
+    assert admission_rule("anne@partner.example.org") is None
 
 
 def test_rejects_revoked_invite(workspace, owner):
-    _invite(workspace, owner, "anne@sparkmicrogrants.org", revoked_at=timezone.now())
-    assert admission_rule("anne@sparkmicrogrants.org") is None
+    _invite(workspace, owner, "anne@partner.example.org", revoked_at=timezone.now())
+    assert admission_rule("anne@partner.example.org") is None
 
 
 def test_admits_existing_member(workspace):
-    anne = User.objects.create(email="anne@sparkmicrogrants.org", display_name="Anne")
+    anne = User.objects.create(email="anne@partner.example.org", display_name="Anne")
     WorkspaceMembership.objects.create(workspace=workspace, user=anne, role="viewer")
-    assert admission_rule("ANNE@sparkmicrogrants.org") == "membership"
+    assert admission_rule("ANNE@partner.example.org") == "membership"
 
 
 def test_rejects_accepted_invite_after_membership_removed(workspace, owner):
     """Accepting uses the invite up; once the member is removed from every
     workspace, nothing admits them any more."""
-    User.objects.create(email="anne@sparkmicrogrants.org", display_name="Anne")
-    _invite(workspace, owner, "anne@sparkmicrogrants.org", accepted_at=timezone.now())
-    assert admission_rule("anne@sparkmicrogrants.org") is None
+    User.objects.create(email="anne@partner.example.org", display_name="Anne")
+    _invite(workspace, owner, "anne@partner.example.org", accepted_at=timezone.now())
+    assert admission_rule("anne@partner.example.org") is None

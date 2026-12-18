@@ -401,7 +401,7 @@ def test_drive_config_not_shadowed_by_slug_route(owner_client, monkeypatch):
 def test_create_workspace_outsider_403(client, settings, monkeypatch):
     # Invite-only login admits outside reviewers; they must not create workspaces.
     settings.ACE_ALLOWED_EMAIL_DOMAINS = ["dimagi.com", "dimagi-ai.com"]
-    client.force_login(User.objects.create_user(email="anne@sparkmicrogrants.org"))
+    client.force_login(User.objects.create_user(email="anne@partner.example.org"))
     monkeypatch.setattr("apps.workspaces.api.create_workspace", lambda u, b: pytest.fail("created"))
     resp = client.post(
         "/api/workspaces",
