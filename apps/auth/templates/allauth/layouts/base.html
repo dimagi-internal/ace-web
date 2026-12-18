@@ -18,7 +18,7 @@
   <nav class="footer" aria-label="Account">
     <a href="{% url 'auth:account' %}">Account</a>
     <a href="{% url 'mfa_index' %}">Two-step sign-in</a>
-    <a href="{% url 'auth:logout' %}">Sign out</a>
+    {% include "auth/_signout_form.html" %}
   </nav>
   {% endif %}
 {% endblock below_card %}
