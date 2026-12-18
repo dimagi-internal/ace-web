@@ -284,6 +284,10 @@ ACCOUNT_SESSION_REMEMBER = True
 # Mail the person when a password or a second factor of theirs changes.
 ACCOUNT_EMAIL_NOTIFICATIONS = True
 ACCOUNT_EMAIL_SUBJECT_PREFIX = "[ACE] "
+# Proxies in front of Django that append to X-Forwarded-For: the ALB, then nginx.
+# apps/common/rate_limit.client_ip trusts the entry this many from the right.
+TRUSTED_PROXY_HOPS = env.int("ACE_TRUSTED_PROXY_HOPS", default=2)
+
 # Failed attempts per client IP (apps/common/rate_limit.client_ip — the real
 # client behind the ALB, via AceAccountAdapter.get_client_ip) and per address.
 # allauth.mfa spends the same per-user limit on every wrong second-factor code.

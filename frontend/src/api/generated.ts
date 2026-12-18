@@ -1608,6 +1608,8 @@ export interface paths {
          *     another.
          *
          *     Cached 60 seconds in the Django cache to absorb refresh storms.
+         *     Anonymous reads are rate-limited per IP; ``?force=1`` (skip the Drive
+         *     cache) is honoured only for a signed-in caller.
          */
         readonly get: operations["apps_opps_api_public_opp_summary"];
         readonly put?: never;
@@ -1640,6 +1642,8 @@ export interface paths {
          *     member of. A clone's source run in another workspace is a label otherwise.
          *     "Member" there means an owner or editor: a ``viewer``-role member is a
          *     partner reviewer and gets the plain shape (``_summary_viewer``).
+         *     Anonymous reads are rate-limited per IP; ``?force=1`` (skip the caches)
+         *     is honoured only for a signed-in caller.
          */
         readonly get: operations["apps_opps_api_public_decision_lineage"];
         readonly put?: never;

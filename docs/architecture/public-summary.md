@@ -26,7 +26,12 @@ and `frontend/src/pages/OppSummaryPage.tsx`. The Workbench it summarises is in
   `_summary_cache_key`: `team` / `partner` / `partner-ro` / `public`). The variants differ in
   CONTENT, not just presentation, so `is_member` must stay in the key. Every write calls
   `_invalidate_summary_cache` (shared with the read path so they can't drift) — a change that takes
-  a minute to appear reads as a lost one. `?force=1` bypasses the Drive TTL cache.
+  a minute to appear reads as a lost one. `?force=1` bypasses the Drive TTL cache, for a
+  signed-in caller only.
+- **Anonymous reads are rate-limited** per IP (summary and lineage share
+  `PUBLIC_READ_LIMIT` / `PUBLIC_READ_WINDOW`, `api.py::_public_read_caller`), generous enough for a
+  room of reviewers behind one NAT; signed-in callers, PAT agents included, are never limited.
+  The URL scheme is unchanged, so shared links keep working.
 - **Forwarding to a released clone:** when a `RunRelease` forwards the source run
   (`clone_api.py::forwarded_summary_target`), the source summary answers **307 with
   `Cache-Control: no-store`** to the clone's summary, and the page moves its own address. Never a
@@ -187,5 +192,5 @@ Refusals and abuse controls on both write paths:
   (the schema before any Drive round-trip, then the writer) — `apps/opps/public_input.py`.
 - One shared per-IP budget across both endpoints (`api.py::_enforce_public_write_budget`), burst +
   daily, **fail-open** on a cache blip; plus per-record and per-run item ceilings on comments and
-  `MAX_HISTORY_PER_ROW` on edits, because `X-Forwarded-For` is spoofable.
+  `MAX_HISTORY_PER_ROW` on edits, so a rotated address still hits a ceiling.
 - Writes go through `CachedDriveClient(bypass=True)` and invalidate the summary cache.

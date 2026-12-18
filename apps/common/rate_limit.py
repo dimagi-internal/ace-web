@@ -29,20 +29,26 @@ _PREFIX = "ratelimit:v1:"
 
 
 def client_ip(request: HttpRequest) -> str:
-    """Best-effort client address.
+    """The client address as the edge proxy saw it.
 
-    ace-web sits behind the shared connect-labs ALB, which appends the
-    real client to ``X-Forwarded-For``; the FIRST entry is the client the
-    ALB saw. This is spoofable by a determined actor (it is a request
-    header), which is why it caps abuse rather than authenticating
-    anyone — the other ceilings (per-record and per-run item counts) are
-    what hold when someone rotates it.
+    On labs a request reaches Django through two proxies that each APPEND to
+    ``X-Forwarded-For``: the shared ALB appends the client it saw, then nginx
+    (in the task) appends the ALB. Everything to the left of the ALB's entry
+    is whatever the client sent, so the trusted address is the
+    ``TRUSTED_PROXY_HOPS``-th entry from the RIGHT (settings, default 2). A
+    shorter header (local dev, one proxy) falls back to its leftmost entry,
+    then to ``REMOTE_ADDR``.
+
+    Taking the first entry instead would let a client pick its own rate-limit
+    bucket by sending the header itself.
     """
+    from django.conf import settings
+
+    hops = max(1, int(getattr(settings, "TRUSTED_PROXY_HOPS", 2)))
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first[:64]
+    parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+    if parts:
+        return (parts[-hops] if len(parts) >= hops else parts[0])[:64]
     return str(request.META.get("REMOTE_ADDR") or "unknown")[:64]
 
 
