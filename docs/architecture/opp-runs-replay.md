@@ -225,6 +225,8 @@ from and, per live decision, an origin (`new` / `decided` / `carried` / `changed
   the retired `<id>-<run>` shape. Anything else is "no earlier match", never guessed.
 - **Shaped per viewer** (`shape_for_viewer`): outsiders get the strip and badges in plain words
   (no run ids, no history); members get ids, history and `scope=opp`, and links only into
-  workspaces they belong to.
+  workspaces they belong to. A workspace named by `clone.from` is data in Drive, so a run in a
+  workspace the viewer isn't a member of is a label only: no run id, opp, history entry, earlier
+  value or person from it (a clone's own entry, folded into its source, stays).
 - The viewer-independent core is cached (`LINEAGE_CACHE_SECONDS`). UI:
   `components/opps/decisions/lineage/` on the Workbench run page and the summary's Decisions tab.
