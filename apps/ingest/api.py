@@ -163,22 +163,22 @@ def upload(
     # Workspace resolution
     workspace = None
     if ace_root_folder_id:
-        from apps.workspaces.models import Workspace
+        from apps.api.deps import require_capability
+        from apps.workspaces import permissions as perms
+        from apps.workspaces.models import Workspace, WorkspaceMembership
 
-        try:
-            workspace = Workspace.objects.get(drive_root_folder_id=ace_root_folder_id)
-        except Workspace.DoesNotExist as exc:
-            raise ProblemError(
-                404,
-                "No workspace claims this drive_root_folder_id",
-                type_=TYPE_NOT_FOUND,
-            ) from exc
-        from apps.workspaces.models import WorkspaceMembership
-
-        if not WorkspaceMembership.objects.filter(
+        workspace = Workspace.objects.filter(drive_root_folder_id=ace_root_folder_id).first()
+        # An unknown folder and a workspace the caller isn't in answer alike
+        # (404), and a member needs the same capability as the slug branch.
+        if workspace is None or not WorkspaceMembership.objects.filter(
             workspace=workspace, user=request.user
         ).exists():
-            raise ProblemError(403, "Forbidden", type_="https://ace-web.dimagi.com/problems/forbidden")
+            raise ProblemError(
+                404,
+                "No workspace you belong to claims this drive_root_folder_id",
+                type_=TYPE_NOT_FOUND,
+            )
+        require_capability(request, workspace, perms.CONTENT_WRITE)
     elif workspace_slug:
         from apps.api.deps import resolve_workspace_for
         from apps.workspaces import permissions as perms

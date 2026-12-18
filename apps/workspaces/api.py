@@ -53,7 +53,15 @@ def _slugify(name: str) -> str:
     return s[:64] or "workspace"
 
 
+_FOLDER_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
+
+
 def _parse_folder_id(raw: str) -> str:
+    """A Drive folder id from a folder URL or a bare id; ``""`` for empty input.
+
+    Anything else is refused (400) rather than stored: the id is later placed
+    inside Drive ``q`` query strings, so it must be an id and nothing more.
+    """
     raw = (raw or "").strip()
     if not raw:
         return ""
@@ -63,7 +71,9 @@ def _parse_folder_id(raw: str) -> str:
     m = re.search(r"[?&]id=([A-Za-z0-9_-]+)", raw)
     if m:
         return m.group(1)
-    return raw
+    if _FOLDER_ID_RE.fullmatch(raw):
+        return raw
+    raise ProblemError(400, "Invalid drive_root_folder_id", type_=TYPE_VALIDATION)
 
 
 def _workspace_to_dict(ws, requesting_user) -> dict:

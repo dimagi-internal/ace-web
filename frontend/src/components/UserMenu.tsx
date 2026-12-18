@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, KeyRound, LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 
-import { getCurrentUser, type CurrentUser } from "@/api/auth";
+import { getCurrentUser, signOut, type CurrentUser } from "@/api/auth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   DropdownMenu,
@@ -98,11 +98,9 @@ export function UserMenu() {
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          // Plain navigation, not React Router — /auth/logout/ is a
-          // Django view that needs a real GET to clear the session.
-          onClick={() => {
-            window.location.href = "/ace/auth/logout/";
-          }}
+          // A real form POST, not React Router: /auth/logout/ is a Django
+          // view that clears the session and redirects to sign-in.
+          onClick={signOut}
           className="gap-2 text-rose-500 focus:text-rose-500"
         >
           <LogOut className="h-3.5 w-3.5" />

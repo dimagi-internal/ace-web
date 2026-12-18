@@ -216,11 +216,32 @@ def test_callback_allows_any_email_when_allowlist_empty(client, settings):
 
 
 def test_logout_clears_session(client):
-    user = User.objects.create_user(email="x@dimagi.com", display_name="x")
+    user = User.objects.create_user(email="x@example.org", display_name="x")
     client.force_login(user)
-    resp = client.get("/auth/logout/")
+    resp = client.post("/auth/logout/")
     assert resp.status_code == 302
     assert "/auth/login/" in resp.url
+    assert "_auth_user_id" not in client.session
+
+
+def test_logout_get_does_not_sign_out(client):
+    """A GET could be fired by any page embedding the URL; it only shows a confirm."""
+    user = User.objects.create_user(email="x@example.org", display_name="x")
+    client.force_login(user)
+    resp = client.get("/auth/logout/")
+    assert resp.status_code == 200
+    assert b'method="post"' in resp.content
+    assert client.session.get("_auth_user_id") == str(user.pk)
+
+
+def test_logout_post_needs_csrf():
+    from django.test import Client
+
+    c = Client(enforce_csrf_checks=True)
+    user = User.objects.create_user(email="x@example.org", display_name="x")
+    c.force_login(user)
+    assert c.post("/auth/logout/").status_code == 403
+    assert c.session.get("_auth_user_id") == str(user.pk)
 
 
 def test_spa_catch_all_requires_login(client):

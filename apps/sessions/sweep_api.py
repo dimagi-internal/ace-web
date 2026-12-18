@@ -108,16 +108,23 @@ def list_sweep_sessions(request: HttpRequest) -> SweepListOut:
     summary="Bulk-delete sessions (sweep)",
     description=(
         "Delete every Session id in the body that the calling user has "
-        "Editor-or-above access to. Sessions in workspaces the user can't "
-        "write to are reported as 'forbidden' in `failed[]` rather than "
-        "deleted. DELETE-with-body is awkward in some HTTP clients, so the "
-        "atom is POST /sessions/sweep/delete."
+        "Editor-or-above access to. Sessions in a workspace the user is a "
+        "member of but can't write to are reported as 'forbidden' in "
+        "`failed[]`; any other session they can't write is 'not_found', so "
+        "the reply never says which ids exist in a workspace they aren't in. "
+        "DELETE-with-body is awkward in some HTTP clients, so the atom is "
+        "POST /sessions/sweep/delete."
     ),
 )
 def bulk_delete_sweep_sessions(request: HttpRequest, body: SweepDeleteIn) -> HttpResponse:
     from apps.sessions.models import Session
+    from apps.workspaces.models import WorkspaceMembership
 
     writable_slugs = set(_writable_workspace_slugs(request.user))
+    member_slugs = set(
+        WorkspaceMembership.objects.filter(user=request.user)
+        .values_list("workspace__slug", flat=True)
+    )
     session_ids = list(dict.fromkeys(body.session_ids))  # dedupe, preserve order
 
     if not session_ids:
@@ -137,7 +144,10 @@ def bulk_delete_sweep_sessions(request: HttpRequest, body: SweepDeleteIn) -> Htt
             continue
         ws_slug = session.workspace.slug if session.workspace else ""
         if ws_slug not in writable_slugs:
-            failed.append(FailedDeleteOut(session_id=sid, reason="forbidden"))
+            # Non-members get not_found, as they would for an id that doesn't
+            # exist: existence isn't leaked across tenants.
+            reason = "forbidden" if ws_slug in member_slugs else "not_found"
+            failed.append(FailedDeleteOut(session_id=sid, reason=reason))
             continue
         try:
             session.delete()

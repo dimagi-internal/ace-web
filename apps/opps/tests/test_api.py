@@ -3120,3 +3120,31 @@ def test_patch_opp_names_an_opp_with_no_row_yet(member_client):
     row = OppWorkspace.objects.get(workspace=workspace, slug="drive-only")
     assert row.display_name == "Drive-only opp"
     assert row.created_by_id == workspace.created_by_id
+
+
+@pytest.mark.django_db
+def test_delete_opp_deletes_only_this_workspaces_sessions(monkeypatch):
+    """An opp's delete removes its sessions in THIS workspace — not another
+    tenant's, and not a workspace-less session that happens to share the slug."""
+    from apps.opps.api import delete_opp_by_slug
+    from apps.sessions.models import Session
+
+    creator = User.objects.create_user(email="creator9@example.com")
+    ws_a = Workspace.objects.create(slug="ws-a", display_name="A",
+                                    drive_root_folder_id="folder-a", created_by=creator)
+    ws_b = Workspace.objects.create(slug="ws-b", display_name="B",
+                                    drive_root_folder_id="folder-b", created_by=creator)
+    other = User.objects.create_user(email="other9@example.com")
+    mine = Session.objects.create(owner=creator, workspace=ws_a, opp_slug="shared-slug")
+    theirs = Session.objects.create(owner=other, workspace=ws_b, opp_slug="shared-slug")
+    personal = Session.objects.create(owner=other, workspace=None, opp_slug="shared-slug")
+
+    monkeypatch.setattr("apps.opps.access.resolve_ace_root_folder_id", lambda ws: "root")
+    monkeypatch.setattr("apps.opps.drive_client.get_drive_client", lambda workspace=None: object())
+    monkeypatch.setattr("apps.opps.sync.delete_opp_folder", lambda *a, **k: None)
+
+    delete_opp_by_slug(ws_a, "shared-slug")
+
+    remaining = set(Session.objects.values_list("pk", flat=True))
+    assert mine.pk not in remaining
+    assert {theirs.pk, personal.pk} <= remaining

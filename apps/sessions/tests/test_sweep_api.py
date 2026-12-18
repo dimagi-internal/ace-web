@@ -218,3 +218,26 @@ def test_sweep_delete_anon_401(client):
         content_type="application/json",
     )
     assert resp.status_code == 401
+
+
+@pytest.mark.django_db
+def test_sweep_delete_of_another_tenants_session_reads_as_not_found(two_workspaces, client):
+    """A session in a workspace the caller isn't in answers exactly like an id
+    that doesn't exist — the reply must not say which ids exist elsewhere."""
+    alice = two_workspaces["alice"]
+    ws2 = two_workspaces["ws2"]
+    outsider = User.objects.create_user(email="outsider@example.com")
+    session = _make_session(ws2, alice)
+
+    client.force_login(outsider)
+    resp = client.post(
+        "/api/sessions/sweep/delete",
+        {"session_ids": [session.id, 99_999_999]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["failed"] == [
+        {"session_id": session.id, "reason": "not_found"},
+        {"session_id": 99_999_999, "reason": "not_found"},
+    ]
+    assert Session.objects.filter(pk=session.pk).exists()

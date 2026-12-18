@@ -409,3 +409,39 @@ def test_create_workspace_outsider_403(client, settings, monkeypatch):
         content_type="application/json",
     )
     assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("raw", ["x' or 'y", "abc def", "a\\b"])
+def test_create_workspace_refuses_a_folder_id_that_is_not_an_id(owner_client, raw):
+    """The id is later placed inside Drive ``q`` strings: only an id is stored."""
+    client, _, _ = owner_client
+    resp = client.post(
+        "/api/workspaces",
+        {"slug": "bad-folder", "name": "Bad", "drive_root_folder_id": raw},
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_patch_workspace_refuses_a_folder_id_that_is_not_an_id(owner_client):
+    from apps.workspaces.models import Workspace
+
+    client, ws, _ = owner_client
+    before = Workspace.objects.get(pk=ws.pk).drive_root_folder_id
+    resp = client.patch(
+        f"/api/workspaces/{ws.slug}",
+        {"drive_root_folder_id": "x' or 'y"},
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+    assert Workspace.objects.get(pk=ws.pk).drive_root_folder_id == before
+
+
+@pytest.mark.django_db
+def test_a_folder_url_or_a_bare_id_still_parses():
+    from apps.workspaces.api import _parse_folder_id
+
+    assert _parse_folder_id("https://drive.google.com/drive/folders/1AbC_d-9?usp=x") == "1AbC_d-9"
+    assert _parse_folder_id("1AbC_d-9") == "1AbC_d-9"

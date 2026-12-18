@@ -31,9 +31,30 @@ def test_fails_open_when_the_cache_is_down():
         assert allow("c", limit=1, window_seconds=60) is True
 
 
-def test_client_ip_prefers_the_first_forwarded_entry():
+def test_client_ip_takes_the_address_the_alb_appended():
+    """client -> ALB (appends the client) -> nginx (appends the ALB) -> Django."""
     rf = RequestFactory()
-    req = rf.post("/", HTTP_X_FORWARDED_FOR="203.0.113.9, 10.0.0.1", REMOTE_ADDR="10.0.0.1")
+    req = rf.post("/", HTTP_X_FORWARDED_FOR="203.0.113.9, 10.0.0.1", REMOTE_ADDR="127.0.0.1")
+    assert client_ip(req) == "203.0.113.9"
+
+
+def test_client_ip_ignores_what_the_client_put_in_front():
+    """A client-sent X-Forwarded-For lands to the LEFT of the ALB's entry;
+    rotating it must not move the caller to a fresh rate-limit bucket."""
+    rf = RequestFactory()
+    for spoof in ("1.1.1.1", "2.2.2.2, 3.3.3.3"):
+        req = rf.post("/", HTTP_X_FORWARDED_FOR=f"{spoof}, 203.0.113.9, 10.0.0.1")
+        assert client_ip(req) == "203.0.113.9"
+
+
+def test_client_ip_honours_the_hop_setting(settings):
+    settings.TRUSTED_PROXY_HOPS = 1
+    req = RequestFactory().post("/", HTTP_X_FORWARDED_FOR="1.1.1.1, 203.0.113.9")
+    assert client_ip(req) == "203.0.113.9"
+
+
+def test_client_ip_short_header_falls_back_to_its_first_entry():
+    req = RequestFactory().post("/", HTTP_X_FORWARDED_FOR="203.0.113.9")
     assert client_ip(req) == "203.0.113.9"
 
 

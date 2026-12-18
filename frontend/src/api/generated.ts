@@ -1608,6 +1608,8 @@ export interface paths {
          *     another.
          *
          *     Cached 60 seconds in the Django cache to absorb refresh storms.
+         *     Anonymous reads are rate-limited per IP; ``?force=1`` (skip the Drive
+         *     cache) is honoured only for a signed-in caller.
          */
         readonly get: operations["apps_opps_api_public_opp_summary"];
         readonly put?: never;
@@ -1640,6 +1642,8 @@ export interface paths {
          *     member of. A clone's source run in another workspace is a label otherwise.
          *     "Member" there means an owner or editor: a ``viewer``-role member is a
          *     partner reviewer and gets the plain shape (``_summary_viewer``).
+         *     Anonymous reads are rate-limited per IP; ``?force=1`` (skip the caches)
+         *     is honoured only for a signed-in caller.
          */
         readonly get: operations["apps_opps_api_public_decision_lineage"];
         readonly put?: never;
@@ -2348,7 +2352,7 @@ export interface paths {
         readonly put?: never;
         /**
          * Bulk-delete sessions (sweep)
-         * @description Delete every Session id in the body that the calling user has Editor-or-above access to. Sessions in workspaces the user can't write to are reported as 'forbidden' in `failed[]` rather than deleted. DELETE-with-body is awkward in some HTTP clients, so the atom is POST /sessions/sweep/delete.
+         * @description Delete every Session id in the body that the calling user has Editor-or-above access to. Sessions in a workspace the user is a member of but can't write to are reported as 'forbidden' in `failed[]`; any other session they can't write is 'not_found', so the reply never says which ids exist in a workspace they aren't in. DELETE-with-body is awkward in some HTTP clients, so the atom is POST /sessions/sweep/delete.
          */
         readonly post: operations["apps_sessions_sweep_api_bulk_delete_sweep_sessions"];
         readonly delete?: never;

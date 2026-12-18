@@ -756,7 +756,7 @@ def delete_opp_by_slug(workspace, slug: str) -> None:
 
     The monkeypatch target in contract tests is this module-level function.
     """
-    from django.db import models, transaction
+    from django.db import transaction
 
     from apps.opps import access
     from apps.opps.drive_client import get_drive_client
@@ -777,9 +777,10 @@ def delete_opp_by_slug(workspace, slug: str) -> None:
     delete_opp_folder(drive, ace_folder_id=ace_folder_id, slug=slug)
 
     with transaction.atomic():
-        Session.objects.filter(opp_slug=slug).filter(
-            models.Q(workspace=workspace) | models.Q(workspace__isnull=True)
-        ).delete()
+        # This workspace's sessions only. A session with no workspace is its
+        # owner's alone (ingest without a workspace) and may share the slug
+        # with an opp in any tenant: it is not this opp's to delete.
+        Session.objects.filter(opp_slug=slug, workspace=workspace).delete()
         OppWorkspace.objects.filter(workspace=workspace, slug=slug).delete()
 
 
@@ -2972,6 +2973,33 @@ def _invalidate_summary_cache(workspace: str, slug: str, run_id: str) -> None:
         )
 
 
+#: Per-IP ceiling on ANONYMOUS reads of the public run pages (summary and
+#: lineage together). A page view costs two reads; this is far beyond what a
+#: room full of reviewers behind one NAT does, and stops a script walking
+#: guessable run ids. Signed-in callers — people and agents with a PAT — are
+#: never limited here.
+PUBLIC_READ_LIMIT = 600
+PUBLIC_READ_WINDOW = 10 * 60
+
+
+def _public_read_caller(request: HttpRequest) -> bool:
+    """True for a signed-in caller. An anonymous one spends the per-IP read
+    budget, and gets a 429 when it is gone (fail-open on cache trouble)."""
+    from apps.common.rate_limit import allow, client_ip
+
+    if getattr(request.user, "is_authenticated", False):
+        return True
+    if not allow(
+        f"public-read:{client_ip(request)}",
+        limit=PUBLIC_READ_LIMIT,
+        window_seconds=PUBLIC_READ_WINDOW,
+    ):
+        raise ProblemError(
+            429, "Too many requests", detail="Give it a few minutes and reload the page.",
+        )
+    return False
+
+
 @public_summary_router.get(
     "/public/{workspace}/{slug}/runs/{run_id}/summary",
     response={200: dict},
@@ -2996,8 +3024,12 @@ def public_opp_summary(
     another.
 
     Cached 60 seconds in the Django cache to absorb refresh storms.
+    Anonymous reads are rate-limited per IP; ``?force=1`` (skip the Drive
+    cache) is honoured only for a signed-in caller.
     """
     from django.core.cache import cache as _cache
+
+    signed_in = _public_read_caller(request)
 
     # A released clone can take over this run's public link (release step 3):
     # 307 to the clone's summary API. The page follows the redirect and moves
@@ -3047,7 +3079,7 @@ def public_opp_summary(
     try:
         client = CachedDriveClient(
             get_drive_client(workspace=ws),
-            bypass=request.GET.get("force") == "1",
+            bypass=signed_in and request.GET.get("force") == "1",
         )
     except ServiceAccountNotFound as exc:
         raise ProblemError(500, "Drive not configured", detail=str(exc)) from exc
@@ -3106,6 +3138,8 @@ def public_decision_lineage(
     member of. A clone's source run in another workspace is a label otherwise.
     "Member" there means an owner or editor: a ``viewer``-role member is a
     partner reviewer and gets the plain shape (``_summary_viewer``).
+    Anonymous reads are rate-limited per IP; ``?force=1`` (skip the caches)
+    is honoured only for a signed-in caller.
     """
     from django.core.cache import cache as _cache
 
@@ -3120,8 +3154,9 @@ def public_decision_lineage(
     from apps.service_accounts.exceptions import ServiceAccountNotFound
     from apps.workspaces.models import Workspace, WorkspaceMembership
 
+    signed_in = _public_read_caller(request)
     accessible: set[str] = set()
-    if getattr(request.user, "is_authenticated", False):
+    if signed_in:
         accessible = set(
             WorkspaceMembership.objects.filter(user=request.user)
             .values_list("workspace__slug", flat=True)
@@ -3140,7 +3175,7 @@ def public_decision_lineage(
     if not head_ws.drive_root_folder_id:
         raise ProblemError(404, "Not found", type_=TYPE_NOT_FOUND)
 
-    bypass = request.GET.get("force") == "1"
+    bypass = signed_in and request.GET.get("force") == "1"
     key = _lineage_cache_key(workspace, slug, run_id, scope)
     core = None if bypass else _cache.get(key)
     if core is None:
@@ -3199,8 +3234,8 @@ def _enforce_public_write_budget(request: HttpRequest) -> None:
 
     Fail-open (see ``apps.common.rate_limit.allow``) — a Redis blip must
     not lock a real reviewer out of a page whose entire purpose is being
-    easy to respond on. ``X-Forwarded-For``'s first entry is spoofable,
-    which is why the per-record and per-run ceilings exist too.
+    easy to respond on. Keyed on ``client_ip`` (the address the ALB saw);
+    the per-record and per-run ceilings hold regardless.
     """
     from apps.common.rate_limit import allow, client_ip
 
