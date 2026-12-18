@@ -172,3 +172,37 @@ def test_list_changes_reports_each_changed_files_parent_folder():
     page = client.list_changes("t1")
     assert page.changed_file_ids == {"png", "previews-folder", "gone"}
     assert "file(parents)" in changes.call_args.kwargs["fields"]
+
+
+# ── q-string escaping ────────────────────────────────────────────────────
+# A folder id or name placed in a Drive ``q`` must stay one literal: an
+# unescaped quote or a trailing backslash would let it add clauses.
+
+def test_q_literal_escapes_backslash_then_quote():
+    from apps.opps.drive_client import q_literal
+
+    assert q_literal("a'b") == "a\\'b"
+    assert q_literal("a\\") == "a\\\\"
+    assert q_literal("a\\'b") == "a\\\\\\'b"
+
+
+def _listing_client():
+    with patch("googleapiclient.discovery.build", return_value=MagicMock()):
+        client = GoogleDriveClient(MagicMock())
+    files = client._service.files.return_value.list
+    files.return_value.execute.return_value = {"files": []}
+    return client, files
+
+
+def test_list_files_escapes_the_folder_id_in_q():
+    client, files = _listing_client()
+    client.list_files("x' or 'y")
+    assert files.call_args.kwargs["q"] == "'x\\' or \\'y' in parents and trashed = false"
+
+
+def test_find_in_folders_escapes_parent_ids_and_backslashes_in_names():
+    client, files = _listing_client()
+    client.find_in_folders(["p'1"], "run\\")
+    q = files.call_args.kwargs["q"]
+    assert "'p\\'1' in parents" in q
+    assert "name = 'run\\\\'" in q
