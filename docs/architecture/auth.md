@@ -156,8 +156,8 @@ design. Settings and the reason for each: `config/settings/base.py` (the
   hour (`PASSWORD_RESET_TIMEOUT`).
 - **Rate limits** (`ACCOUNT_RATE_LIMITS`, in the default cache — Redis on labs) key on
   the real client behind the ALB via `AceAccountAdapter.get_client_ip` →
-  `apps/common/rate_limit.py::client_ip`, the **one** X-Forwarded-For reader, and on
-  the email; allauth's REMOTE_ADDR would make every per-IP limit one global limit.
+  `apps/common/rate_limit.py::client_ip`, the **one** X-Forwarded-For reader (it trusts the
+  entry `TRUSTED_PROXY_HOPS` from the right: the ALB's, before nginx's), and on the email; allauth's REMOTE_ADDR would make every per-IP limit one global limit.
   Wrong factor codes spend the same per-user limit.
 - Redirects stay on this host (`AceAccountAdapter.is_safe_url` trusts only the request's
   host, not every `ALLOWED_HOSTS` entry).
