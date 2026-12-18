@@ -12,6 +12,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # System dependencies: postgres client libs for psycopg, curl for healthchecks,
 # git for cloning the ACE plugin, ffmpeg + Node.js for the video renderer.
+# Node is pinned to an exact release, never just the setup_24.x channel: this RUN
+# line is cached in the build cache, so a bare `nodejs` stays at whatever version
+# the layer first saw, patched or not. Bump the version here to take a Node fix.
 # ace-web runs no Claude process (runs execute on canopy), so the image carries
 # no Claude CLI, no 1Password CLI and no MCP tooling.
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -26,8 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # → output.mp4). Without it the chain dies with "ffmpeg: not found"
     # after the heavy Remotion render — wasting 60+ seconds of work.
     ffmpeg \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
+    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs=24.24.0-1nodesource1 \
     && rm -rf /var/lib/apt/lists/*
 
 # The ACE plugin's files, read (never run) by the System Overview tab, the skill
