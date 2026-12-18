@@ -756,7 +756,7 @@ def delete_opp_by_slug(workspace, slug: str) -> None:
 
     The monkeypatch target in contract tests is this module-level function.
     """
-    from django.db import models, transaction
+    from django.db import transaction
 
     from apps.opps import access
     from apps.opps.drive_client import get_drive_client
@@ -777,9 +777,10 @@ def delete_opp_by_slug(workspace, slug: str) -> None:
     delete_opp_folder(drive, ace_folder_id=ace_folder_id, slug=slug)
 
     with transaction.atomic():
-        Session.objects.filter(opp_slug=slug).filter(
-            models.Q(workspace=workspace) | models.Q(workspace__isnull=True)
-        ).delete()
+        # This workspace's sessions only. A session with no workspace is its
+        # owner's alone (ingest without a workspace) and may share the slug
+        # with an opp in any tenant: it is not this opp's to delete.
+        Session.objects.filter(opp_slug=slug, workspace=workspace).delete()
         OppWorkspace.objects.filter(workspace=workspace, slug=slug).delete()
 
 
