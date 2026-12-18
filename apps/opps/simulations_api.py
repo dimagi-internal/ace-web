@@ -32,6 +32,7 @@ from apps.api.auth import session_auth
 from apps.api.deps import resolve_workspace_for_member
 from apps.api.errors import TYPE_NOT_FOUND, ProblemError
 from apps.api.etag import compute_etag, maybe_not_modified
+from apps.common.served_files import harden
 
 from . import simulation_store as store
 from . import simulations as sims
@@ -206,6 +207,7 @@ def get_simulation_file(
                            type_=TYPE_NOT_FOUND) from exc
     response = HttpResponse(body, content_type=ctype)
     response["X-Artifact-Name"] = quote(name)
+    harden(response, filename=name)
     # Captures are frozen once written; a re-capture gets a new file id.
     response["Cache-Control"] = "private, max-age=3600"
     return response
@@ -229,6 +231,7 @@ def get_simulation_asset(
     body, ctype, fname = store.asset_bytes(row, asset.key)
     response = HttpResponse(body, content_type=ctype)
     response["X-Artifact-Name"] = quote(fname)
+    harden(response, filename=fname)
     response["Cache-Control"] = "private, max-age=31536000, immutable"
     return response
 
@@ -420,6 +423,7 @@ def public_simulation_asset(
     body, ctype, fname = store.asset_bytes(row, asset.key)
     response = HttpResponse(body, content_type=ctype)
     response["X-Artifact-Name"] = quote(fname)
+    harden(response, filename=fname)
     # Private: a turned-off link must not live on in a shared cache.
     response["Cache-Control"] = "private, max-age=3600"
     return _noindex(response)
