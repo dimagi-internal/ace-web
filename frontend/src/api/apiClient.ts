@@ -80,8 +80,13 @@ const authRedirectMiddleware: Middleware = {
           const API_PREFIX = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
           const loginUrl = `${API_PREFIX}/auth/login/?next=${encodeURIComponent(window.location.pathname)}`;
           window.location.href = loginUrl;
-          // Return a never-resolving clone so downstream code never runs
-          return new Response(null, { status: 401 });
+          // Never settle: the page is leaving, and a caller must not see a
+          // result in the meantime. A bodiless Response here reads to
+          // openapi-fetch as `{ error: "" }` — falsy — so callers fell
+          // through to `data` (undefined) and rendered it before the
+          // navigation landed (useWorkspace's `all` → `all.length` threw
+          // into the router's error boundary). Same contract as client.ts.
+          return new Promise<never>(() => {});
         }
       } catch {
         // ignore JSON parse errors
