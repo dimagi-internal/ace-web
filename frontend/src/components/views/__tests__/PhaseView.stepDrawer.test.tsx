@@ -61,7 +61,7 @@ const OFF: Replay = {
 const ON: Replay = { ...OFF, active: true } as Replay;
 
 const stepHref = (skill: string, phase: string) => `/w/ws/opps/opp/runs/r9/steps/${skill}?phase=${phase}`;
-let onCloseStep: ReturnType<typeof vi.fn>;
+let onCloseStep: ReturnType<typeof vi.fn<(phase?: string) => void>>;
 
 function renderView(openSkill: string | null, replay: Replay = OFF, path = "/") {
   return render(
