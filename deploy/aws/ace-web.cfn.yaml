@@ -302,6 +302,10 @@ Resources:
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-ace-web-drive-sa-key-json-lIHSY8"
             - Name: ACE_FIELD_ENCRYPTION_KEY
               ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:ace-web/field-encryption-key-D40eTj"
+            # The weekly report to canopy (docs/architecture/analytics.md § Reporting to
+            # canopy): a key bound to the ace-web product, good for its product API only.
+            - Name: CANOPY_PRODUCT_KEY
+              ValueFrom: "arn:aws:secretsmanager:us-east-1:858923557655:secret:labs-jj-app-ace-web-canopy-product-key-0PH7Tv"
             # ace-web's private signing key (RSA-4096 / PS256; legacy Ed25519 still
             # works). Rotating it: docs/deploy.md § Rotating the canopy signing key.
             # It signs a 60-second assertion
