@@ -77,3 +77,56 @@ the Umami origin. Today that is ace-web's own origin (labs), so `'self'` covers 
 segment gets through), redirect stubs, the redirect-hop case, the payload shape (no cookies, no
 auth header) and the signed-out case. `apps/auth/tests/test_ui_analytics.py` covers the
 `/api/auth/me` config.
+
+# Product areas and weekly area usage (server side)
+
+Umami above counts page views in the browser. It sees no API or MCP calls, no errors and no
+latency, and ace-web cannot read it back. The server side fills that gap, per **product area**.
+
+## The manifest
+
+`.canopy/product-areas.yaml` divides ace-web into the areas a user would recognise (Opp
+Workbench, Run launch and sessions, Videos, …). Each area lists the `code` that implements it,
+its `docs`, the URL `routes` it serves, its `mcp_tools`, and the audit-trail `events` that record
+its actions. It is the one source of truth: the recorder and the report both map through it
+(`apps/analytics/manifest.py`). A route is a path prefix after the `/ace` script prefix; `*` is
+one path segment (a slug or id); the most specific prefix wins.
+
+`apps/analytics/tests/test_product_areas_manifest.py` keeps it honest: every `code` glob matches a
+file, every route is served (by a Ninja path, the SPA router or a Django URL), every event is an
+audit source the report counts, every MCP tool exists, and every API path, MCP tool and SPA page
+is claimed by some area. **A new route or page fails CI until an area claims it.** Area keys are
+stable: never rename or reuse one.
+
+## The request recorder
+
+`apps/analytics/middleware.py::AreaUsageMiddleware` writes one `AreaRequest` row per HTTP request
+(`analytics_area_requests`): the area (or, for a path no area claims, a prefix of at most two
+segments in which any word ace-web does not itself serve becomes `*`), whether it was a
+state-changing method, the status, the server time, an exception class name or `HTTP<status>`
+for an error, the user's id, and an opaque visit key (HMAC of the session key or bearer token).
+Never the path, query string, IP, user agent or any content. Health checks, static files, bots
+and the report itself are not recorded. A recording failure never fails the request. MCP tool
+calls run in-process through Django, so they are recorded under the area of the route they call.
+
+Rows are pruned after `ANALYTICS_RETENTION_DAYS` (default 120). Off switch:
+`ANALYTICS_RECORD_REQUESTS=false` (tests default to off).
+
+## The report: `GET /api/analytics/area-usage?week=YYYY-MM-DD`
+
+Also the MCP tool `apps_analytics_api_get_area_usage`. Dimagi staff only (`is_internal`: staff,
+or an allowlisted email domain), by session or personal token, like the System overview.
+`week` is any day of the week (it starts on that Monday, UTC); the default is the last complete
+week. Per area: `requests`, `actions` (successful state-changing requests), `people` (distinct
+signed-in users), `sessions` (distinct visit keys), `errors`, `error_classes`, `p95_ms`; plus
+`unmapped` (requests no area claims, by prefix) so the manifest can be fixed.
+
+For a week before the recorder has any rows, the report falls back to the audit trail ace-web
+already keeps (membership, tenancy, second-factor, token, run, upload, archive and share
+records, mapped by each area's `events`) and reports only `actions` and `people` for the areas
+that have such records; every other metric is omitted, never zeroed. `views` (page views) is
+always omitted: they are in Umami, which ace-web does not read.
+
+Counts only: no user ids, emails, names, IPs, workspace or opp slugs, paths or messages
+(`apps/analytics/schemas.py` forbids extra fields; `apps/analytics/tests/test_area_usage.py`
+drives identifiers through the recorder and checks none reaches the report).

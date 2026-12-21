@@ -11,6 +11,8 @@ from django.http import Http404, HttpRequest, HttpResponse
 from ninja import NinjaAPI
 from ninja.errors import AuthenticationError, HttpError, ValidationError
 
+from apps.analytics.middleware import note_exception
+
 from .auth import session_auth
 from .errors import (
     TYPE_AUTH,
@@ -117,6 +119,7 @@ def _on_http404(request: HttpRequest, exc: Http404) -> HttpResponse:
 @api.exception_handler(Exception)
 def _on_unhandled(request: HttpRequest, exc: Exception) -> HttpResponse:
     logger.exception("Unhandled exception in v2 handler")
+    note_exception(request, exc)
     problem = Problem(
         type=TYPE_INTERNAL,
         title="Internal server error",
@@ -134,6 +137,7 @@ def _auth_smoke(request: HttpRequest) -> dict:
 
 
 from apps.activity.api import router as activity_router  # noqa: E402
+from apps.analytics.api import router as analytics_router  # noqa: E402
 from apps.auth.api import router as auth_router  # noqa: E402
 from apps.canopy.api import public_router as canopy_public_router  # noqa: E402
 from apps.canopy.api import router as canopy_router  # noqa: E402
@@ -172,6 +176,7 @@ api.add_router("/workspaces", workspaces_router)
 api.add_router("/invites", invites_router)
 api.add_router("/ingest", ingest_router)
 api.add_router("/system", system_router)
+api.add_router("/analytics", analytics_router)
 api.add_router("/tokens", tokens_router)
 api.add_router("/auth", auth_router)
 api.add_router("/sessions/sweep", sessions_sweep_router)

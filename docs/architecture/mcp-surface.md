@@ -30,8 +30,9 @@ A route opts in with `openapi_extra={"x-mcp-expose": True}` on its Ninja
 decorator; `_route_map_fn` maps opted-in routes to `MCPType.TOOL` (whatever the
 method) and excludes the rest. The list of tools is therefore
 `grep -rn 'x-mcp-expose' apps/` — today the opp Workbench reads and
-`seeded_run` (`apps/opps/api.py`), session list/detail (`apps/sessions/api.py`)
-and the videos reads (`apps/videos/api.py`). Tool names are the operationIds
+`seeded_run` (`apps/opps/api.py`), session list/detail (`apps/sessions/api.py`),
+the videos reads (`apps/videos/api.py`) and the weekly area-usage report
+(`apps/analytics/api.py`, Dimagi staff only). Tool names are the operationIds
 FastMCP derives (`apps_opps_api_get_step` …); other code depends on them by name
 (`apps/canopy/grant.py::SCOPE_TOOLS`, `apps/canopy/probe.py`, the page-state
 `backing_tool` — `docs/architecture/canopy.md`), so renaming a view function

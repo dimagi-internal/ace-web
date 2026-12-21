@@ -6267,6 +6267,55 @@
         ]
       }
     },
+    "/api/analytics/area-usage": {
+      "get": {
+        "operationId": "apps_analytics_api_get_area_usage",
+        "summary": "Weekly usage per product area (aggregate counts only)",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "week",
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any day of the week; the report starts on its Monday (UTC). Default: the last complete week.",
+              "title": "Week"
+            },
+            "required": false,
+            "description": "Any day of the week; the report starts on its Monday (UTC). Default: the last complete week."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreaUsageReportOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Weekly usage of each ace-web product area (`.canopy/product-areas.yaml`):\nrequests, actions, distinct people and sessions, errors by class and p95\nlatency. Counts only \u2014 no user, workspace, opp or path ever appears.\nDimagi staff only.",
+        "tags": [
+          "analytics"
+        ],
+        "security": [
+          {
+            "DjangoSessionAuth": []
+          }
+        ],
+        "x-mcp-expose": true
+      }
+    },
     "/api/tokens": {
       "get": {
         "operationId": "apps_service_accounts_api_list_tokens",
@@ -11831,6 +11880,220 @@
           "refreshed"
         ],
         "title": "RefreshPluginOut",
+        "type": "object"
+      },
+      "AreaMetricsOut": {
+        "additionalProperties": false,
+        "description": "One area's counts for the week. A metric ace-web cannot measure for the\nweek's source is omitted, never sent as 0.",
+        "properties": {
+          "requests": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HTTP requests served in the area",
+            "title": "Requests"
+          },
+          "actions": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Successful state-changing requests, or audit records",
+            "title": "Actions"
+          },
+          "people": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct signed-in people",
+            "title": "People"
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct browser sessions or bearer tokens",
+            "title": "Sessions"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Requests answered 4xx or 5xx",
+            "title": "Errors"
+          },
+          "error_classes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Errors by exception class name or HTTP<status>; never a message",
+            "title": "Error Classes"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "95th percentile server time, milliseconds",
+            "title": "P95 Ms"
+          }
+        },
+        "title": "AreaMetricsOut",
+        "type": "object"
+      },
+      "AreaUsageOut": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/AreaMetricsOut"
+          }
+        },
+        "required": [
+          "key",
+          "metrics"
+        ],
+        "title": "AreaUsageOut",
+        "type": "object"
+      },
+      "AreaUsageReportOut": {
+        "additionalProperties": false,
+        "properties": {
+          "product": {
+            "title": "Product",
+            "type": "string"
+          },
+          "week_start": {
+            "description": "The Monday (UTC) the week starts",
+            "title": "Week Start",
+            "type": "string"
+          },
+          "generated_at": {
+            "title": "Generated At",
+            "type": "string"
+          },
+          "source": {
+            "description": "request_log and/or audit_trail",
+            "items": {
+              "type": "string"
+            },
+            "title": "Source",
+            "type": "array"
+          },
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/AreaUsageOut"
+            },
+            "title": "Areas",
+            "type": "array"
+          },
+          "unmapped": {
+            "$ref": "#/components/schemas/UnmappedOut"
+          }
+        },
+        "required": [
+          "product",
+          "week_start",
+          "generated_at",
+          "source",
+          "areas",
+          "unmapped"
+        ],
+        "title": "AreaUsageReportOut",
+        "type": "object"
+      },
+      "UnmappedOut": {
+        "additionalProperties": false,
+        "properties": {
+          "requests": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests"
+          },
+          "top_prefixes": {
+            "items": {
+              "$ref": "#/components/schemas/UnmappedPrefixOut"
+            },
+            "title": "Top Prefixes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "top_prefixes"
+        ],
+        "title": "UnmappedOut",
+        "type": "object"
+      },
+      "UnmappedPrefixOut": {
+        "additionalProperties": false,
+        "properties": {
+          "prefix": {
+            "title": "Prefix",
+            "type": "string"
+          },
+          "requests": {
+            "minimum": 0,
+            "title": "Requests",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prefix",
+          "requests"
+        ],
+        "title": "UnmappedPrefixOut",
         "type": "object"
       },
       "PersonalTokenOut": {

@@ -33,6 +33,7 @@ from apps.api.mcp_server import (
 # ---------------------------------------------------------------------------
 
 _EXPECTED_TOOL_NAMES = {
+    "apps_analytics_api_get_area_usage",
     "apps_opps_api_list_opps",
     "apps_opps_api_get_opp",
     "apps_opps_api_list_runs",

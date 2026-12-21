@@ -2204,6 +2204,29 @@ export interface paths {
         readonly patch?: never;
         readonly trace?: never;
     };
+    readonly "/api/analytics/area-usage": {
+        readonly parameters: {
+            readonly query?: never;
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        /**
+         * Weekly usage per product area (aggregate counts only)
+         * @description Weekly usage of each ace-web product area (`.canopy/product-areas.yaml`):
+         *     requests, actions, distinct people and sessions, errors by class and p95
+         *     latency. Counts only — no user, workspace, opp or path ever appears.
+         *     Dimagi staff only.
+         */
+        readonly get: operations["apps_analytics_api_get_area_usage"];
+        readonly put?: never;
+        readonly post?: never;
+        readonly delete?: never;
+        readonly options?: never;
+        readonly head?: never;
+        readonly patch?: never;
+        readonly trace?: never;
+    };
     readonly "/api/tokens": {
         readonly parameters: {
             readonly query?: never;
@@ -4707,6 +4730,90 @@ export interface components {
              * @default
              */
             readonly detail: string;
+        };
+        /**
+         * AreaMetricsOut
+         * @description One area's counts for the week. A metric ace-web cannot measure for the
+         *     week's source is omitted, never sent as 0.
+         */
+        readonly AreaMetricsOut: {
+            /**
+             * Requests
+             * @description HTTP requests served in the area
+             */
+            readonly requests?: number | null;
+            /**
+             * Actions
+             * @description Successful state-changing requests, or audit records
+             */
+            readonly actions?: number | null;
+            /**
+             * People
+             * @description Distinct signed-in people
+             */
+            readonly people?: number | null;
+            /**
+             * Sessions
+             * @description Distinct browser sessions or bearer tokens
+             */
+            readonly sessions?: number | null;
+            /**
+             * Errors
+             * @description Requests answered 4xx or 5xx
+             */
+            readonly errors?: number | null;
+            /**
+             * Error Classes
+             * @description Errors by exception class name or HTTP<status>; never a message
+             */
+            readonly error_classes?: {
+                readonly [key: string]: number;
+            } | null;
+            /**
+             * P95 Ms
+             * @description 95th percentile server time, milliseconds
+             */
+            readonly p95_ms?: number | null;
+        };
+        /** AreaUsageOut */
+        readonly AreaUsageOut: {
+            /** Key */
+            readonly key: string;
+            readonly metrics: components["schemas"]["AreaMetricsOut"];
+        };
+        /** AreaUsageReportOut */
+        readonly AreaUsageReportOut: {
+            /** Product */
+            readonly product: string;
+            /**
+             * Week Start
+             * @description The Monday (UTC) the week starts
+             */
+            readonly week_start: string;
+            /** Generated At */
+            readonly generated_at: string;
+            /**
+             * Source
+             * @description request_log and/or audit_trail
+             */
+            readonly source: readonly string[];
+            /** Areas */
+            readonly areas: readonly components["schemas"]["AreaUsageOut"][];
+            readonly unmapped: components["schemas"]["UnmappedOut"];
+        };
+        /** UnmappedOut */
+        readonly UnmappedOut: {
+            /** Requests */
+            readonly requests?: number | null;
+            /** Top Prefixes */
+            readonly top_prefixes: readonly components["schemas"]["UnmappedPrefixOut"][];
+        };
+        /** UnmappedPrefixOut */
+        readonly UnmappedPrefixOut: {
+            /** Prefix */
+            readonly prefix: string;
+            /** Requests */
+            readonly requests: number;
         };
         /**
          * PersonalTokenOut
@@ -7923,6 +8030,29 @@ export interface operations {
                     readonly [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    readonly apps_analytics_api_get_area_usage: {
+        readonly parameters: {
+            readonly query?: {
+                /** @description Any day of the week; the report starts on its Monday (UTC). Default: the last complete week. */
+                readonly week?: string | null;
+            };
+            readonly header?: never;
+            readonly path?: never;
+            readonly cookie?: never;
+        };
+        readonly requestBody?: never;
+        readonly responses: {
+            /** @description OK */
+            readonly 200: {
+                headers: {
+                    readonly [name: string]: unknown;
+                };
+                content: {
+                    readonly "application/json": components["schemas"]["AreaUsageReportOut"];
+                };
             };
         };
     };
