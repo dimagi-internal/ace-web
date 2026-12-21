@@ -1,0 +1,298 @@
+# ace-web's product areas: the contract between this product and canopy.
+#
+# One source of truth: apps/analytics reads this file to map every recorded
+# request to an area (`routes`) and every audit-trail record to an area
+# (`events`), and GET /api/analytics/area-usage reports per area from it.
+# Kept honest by apps/analytics/tests/test_product_areas_manifest.py: every
+# `code` glob matches a file, every `routes` prefix is served, every `events`
+# key is an audit source the endpoint can count, every `mcp_tools` name exists.
+#
+# routes: URL path prefixes as Django sees them (after the /ace script prefix).
+#   `*` stands for exactly one path segment (a workspace slug, an opp slug, a
+#   run id). The most specific matching prefix wins (most segments, then the
+#   fewest `*`), so a narrower area can sit inside a wider one.
+# keys are stable: never rename or reuse a retired key.
+product: ace-web
+name: ACE Web
+areas:
+  - key: opp-workbench
+    name: Opp Workbench
+    description: >-
+      Browse a workspace's opportunities and their ACE runs: phases, steps,
+      artifacts, scorecard and health, read from each opp's Drive folder, and
+      record gate decisions and decision overrides on a run.
+    code:
+      - apps/opps/api.py
+      - apps/opps/serializers.py
+      - apps/opps/snapshot_cache.py
+      - apps/opps/drive_*.py
+      - apps/opps/decision_overrides.py
+      - apps/opps/library_build.py
+      - frontend/src/pages/OppListPage.tsx
+      - frontend/src/pages/OppRunPage.tsx
+      - frontend/src/pages/UnscopedOppLinkPage.tsx
+      - frontend/src/components/workbench/**
+      - frontend/src/components/opps/**
+    docs: [docs/architecture/opp-workbench.md]
+    routes:
+      - /api/w/*/opps/
+      - /w/*/opps/
+      - /opps/
+    mcp_tools:
+      - apps_opps_api_list_opps
+      - apps_opps_api_get_opp
+      - apps_opps_api_list_runs
+      - apps_opps_api_get_run
+      - apps_opps_api_get_step
+      - apps_opps_api_get_artifact
+      - apps_opps_api_get_scorecard
+
+  - key: run-launch
+    name: Run launch and sessions
+    description: >-
+      Start, fork, resume and continue ACE runs (each one a canopy turn), and
+      follow the programmatic run sessions they create on the Sessions page.
+    code:
+      - apps/sessions/**
+      - apps/canopy/run_dispatch.py
+      - apps/canopy/run_continue.py
+      - apps/canopy/run_state.py
+      - apps/opps/actions.py
+      - apps/opps/opp_forker.py
+      - apps/opps/library_run.py
+      - frontend/src/pages/SessionsPage.tsx
+    docs: [docs/architecture/canopy.md]
+    routes:
+      - /api/w/*/opps/*/actions/
+      - /api/w/*/opps/*/fork
+      - /api/w/*/sessions/
+      - /api/sessions/sweep/
+      - /w/*/sessions
+    mcp_tools:
+      - apps_opps_api_seeded_run
+      - apps_sessions_api_list_sessions
+      - apps_sessions_api_get_session
+    events: [audit.run_session]
+
+  - key: run-review
+    name: Run compare, replay and archive
+    description: >-
+      Compare two runs of an opp (or two opps), replay a run's flow and
+      output previews, and archive or restore runs.
+    code:
+      - apps/opps/run_compare.py
+      - apps/opps/replay.py
+      - apps/opps/archive.py
+      - apps/opps/run_products.py
+      - apps/opps/preview_gaps.py
+      - apps/opps/output_previews.py
+      - frontend/src/pages/RunComparePage.tsx
+      - frontend/src/pages/OppComparePage.tsx
+      - frontend/src/pages/ArchivedRunsPage.tsx
+      - frontend/src/components/replay/**
+    docs: [docs/architecture/opp-runs-replay.md]
+    routes:
+      - /api/w/*/opps/*/compare
+      - /api/w/*/opps/cross-compare/
+      - /api/w/*/opps/archived-runs
+      - /api/w/*/opps/*/runs/*/replay
+      - /api/w/*/opps/*/runs/*/flow
+      - /api/w/*/opps/*/runs/*/preview-gaps
+      - /api/w/*/opps/*/runs/*/archive
+      - /w/*/opps/compare/
+      - /w/*/opps/*/compare
+      - /w/*/archive
+    events: [audit.run_archived]
+
+  - key: clone-release
+    name: Clone and release
+    description: >-
+      Copy a finished run into another workspace with its own tenancy, set an
+      opp's tenancy (HQ space, Connect orgs, OCS team), and release a run to
+      outside reviewers.
+    code:
+      - apps/opps/clone_api.py
+      - apps/opps/run_cloner.py
+      - apps/opps/release_readiness.py
+      - apps/opps/tenancy.py
+      - apps/opps/tenancy_api.py
+    docs: [docs/architecture/opp-runs-replay.md, docs/architecture/workspaces.md]
+    routes:
+      - /api/w/*/opps/*/runs/*/clone
+      - /api/w/*/opps/*/runs/*/clones
+      - /api/w/*/opps/*/runs/*/release
+      - /api/w/*/opps/*/tenancy
+    events: [audit.tenancy_change]
+
+  - key: public-summary
+    name: Public run summary
+    description: >-
+      The shareable page for one run that anyone with the link can read;
+      signed-in members comment on, react to and edit its decisions.
+    code:
+      - apps/opps/summary.py
+      - apps/opps/public_input.py
+      - apps/opps/reactions.py
+      - apps/opps/decisions_edit.py
+      - apps/opps/decision_lineage.py
+      - frontend/src/pages/OppSummaryPage.tsx
+    docs: [docs/architecture/public-summary.md]
+    routes:
+      - /api/opps/public/
+      - /opps/*/*/runs/*/summary
+
+  - key: simulations
+    name: Simulations
+    description: >-
+      Step through a simulated programme run frame by frame, sync it from
+      Drive, and share it by a read-only link.
+    code:
+      - apps/opps/simulations.py
+      - apps/opps/simulations_api.py
+      - apps/opps/simulation_store.py
+      - frontend/src/pages/Simulation*.tsx
+      - frontend/src/pages/PublicSimulationPage.tsx
+      - frontend/src/components/simulation/**
+    docs: [docs/architecture/opp-workbench.md]
+    routes:
+      - /api/w/*/simulations/
+      - /api/opps/public/simulations/
+      - /w/*/simulations
+      - /w/*/opps/*/simulations/
+      - /sims/
+    events: [audit.simulation_shared]
+
+  - key: videos
+    name: Videos
+    description: >-
+      Build and edit narrated programme videos beat by beat, manage templates
+      and the media library, and follow renders.
+    code:
+      - apps/videos/**
+      - video-production/**
+      - frontend/src/pages/Video*.tsx
+      - frontend/src/pages/MediaLibraryPage.tsx
+      - frontend/src/pages/Template*.tsx
+      - frontend/src/components/videos/**
+    docs: [docs/architecture/videos.md]
+    routes:
+      - /api/w/*/videos/
+      - /w/*/videos
+    mcp_tools: [apps_videos_api_*]
+
+  - key: canopy-chat
+    name: Chat with ACE
+    description: >-
+      Talk to ACE from inside ace-web: canopy-hosted chat embedded in the
+      page, with the host grant that lets the agent read what the person is
+      looking at.
+    code:
+      - apps/canopy/api.py
+      - apps/canopy/client.py
+      - apps/canopy/grant.py
+      - apps/canopy/probe.py
+      - frontend/src/canopy/**
+      - frontend/src/pages/ChatPage.tsx
+    docs: [docs/architecture/canopy.md]
+    routes:
+      - /api/canopy/
+      - /api/w/*/canopy/
+      - /w/*/chat/c/
+
+  - key: transcript-ingest
+    name: Transcript ingest and cost
+    description: >-
+      Upload Claude Code session transcripts and read a session's cost,
+      timing, execution and structure views.
+    code:
+      - apps/ingest/**
+      - frontend/src/pages/SessionStructurePage.tsx
+      - frontend/src/components/structure/**
+      - frontend/src/components/cost/**
+    docs: [docs/architecture/ingest.md]
+    routes:
+      - /api/ingest/
+      - /api/w/*/sessions/*/structure
+      - /api/w/*/sessions/*/cost
+      - /api/w/*/sessions/*/execution
+      - /w/*/chat/*/structure
+    events: [audit.transcript_upload]
+
+  - key: workspace-activity
+    name: Workspace activity
+    description: >-
+      The workspace's activity feed and the timeline of runs across all its
+      opps.
+    code:
+      - apps/activity/**
+      - frontend/src/pages/WorkspaceActivityPage.tsx
+    docs: [docs/architecture/workspace-activity.md]
+    routes:
+      - /api/w/*/activity
+      - /api/workspaces/*/activity
+      - /w/*/activity
+
+  - key: workspaces
+    name: Workspaces and members
+    description: >-
+      Create and configure workspaces (Drive root, defaults), invite people,
+      accept invites, and change or remove members' roles.
+    code:
+      - apps/workspaces/**
+      - frontend/src/pages/WorkspaceSettingsPage.tsx
+      - frontend/src/pages/InviteAcceptPage.tsx
+      - frontend/src/pages/WelcomePage.tsx
+      - frontend/src/components/workspaces/**
+    docs: [docs/architecture/workspaces.md]
+    routes:
+      - /api/workspaces/
+      - /api/invites/
+      - /invite/
+      - /w/*/workspace-settings
+      - /welcome
+    events: [audit.membership_change]
+
+  - key: account
+    name: Sign-in and account
+    description: >-
+      Sign in (password with a second factor, Google, or Connect), manage
+      two-step sign-in, and personal settings such as presence.
+    code:
+      - apps/auth/**
+      - apps/presence/**
+      - frontend/src/pages/SettingsPage.tsx
+    docs: [docs/architecture/auth.md, docs/architecture/realtime.md]
+    routes:
+      - /auth/
+      - /api/auth/
+      - /api/me/
+      - /settings
+    events: [audit.mfa_event]
+
+  - key: tokens
+    name: Personal tokens and CLI sign-in
+    description: >-
+      Mint and revoke the personal access tokens that the ACE CLI, scripts and
+      MCP clients use to call ace-web.
+    code:
+      - apps/service_accounts/**
+      - apps/auth/cli_authorize_views.py
+      - apps/api/mcp_server.py
+    docs: [docs/architecture/mcp-surface.md]
+    routes:
+      - /api/tokens
+      - /auth/cli
+    events: [audit.token_created]
+
+  - key: system-overview
+    name: System overview
+    description: >-
+      Staff view of the ACE plugin ace-web is running: its agents, skills,
+      skill products and version, and a plugin refresh.
+    code:
+      - apps/system/**
+      - frontend/src/pages/SystemPage.tsx
+      - frontend/src/components/system/**
+    routes:
+      - /api/system/
+      - /system

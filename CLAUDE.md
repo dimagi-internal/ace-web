@@ -27,7 +27,7 @@ connect-labs ALB at `/ace/`.
 - transcript ingest, cost/timing, structure view → `docs/architecture/ingest.md`
 - the React frontend, generated types, canopy npm packages → `docs/architecture/frontend.md`
 - the Workspace Activity view → `docs/architecture/workspace-activity.md`
-- UI analytics (Umami page views/events, privacy rules, redirect routes need `handle: REDIRECT`) → `docs/architecture/analytics.md`
+- UI analytics (Umami page views/events, privacy rules, redirect routes need `handle: REDIRECT`), product areas (`.canopy/product-areas.yaml`) and the weekly area-usage report → `docs/architecture/analytics.md`
 - deploy, infra, local dev, observability, merging → `docs/deploy.md`
 - post-deploy UI probe → `docs/qa/e2e-probe.md`; scripted walkthroughs → `docs/walkthroughs/README.md`
 
@@ -38,6 +38,7 @@ Topic docs are long; grep them for the section you need rather than reading whol
 ```
 apps/
   activity/          Workspace Activity aggregator + timeline feed
+  analytics/         request recorder + weekly per-product-area usage (`/api/analytics/area-usage`)
   api/               Ninja API root, OpenAPI/Scalar/Redoc, FastMCP bridge at /api/mcp/
   auth/              User model; password (allauth + MFA), Google OIDC, Connect OAuth; identity.py
   canopy/            canopy host site: act_as, host grant, probe, run_dispatch (runs → canopy turns)
@@ -110,6 +111,10 @@ channel layer, presence and caches. Versions: `pyproject.toml`, `frontend/packag
 - Opps list, snapshot and runs return `response={200: dict}` deliberately; run `scripts/qa/labs_probe.py` before tightening them to Pydantic schemas.
 - The public run summary payload is a frozen external contract (`apps/opps/tests/test_public_surface_contract.py`); add fields only. Anyone may read it; writes are signed-in members with `decisions.write` only. Key presentation off `viewer.plain`, writes off `viewer.can_write`, never off `is_member`. `docs/architecture/public-summary.md`.
 - Open asks are a filter of the run's own `decisions.yaml`, never a second store (`apps/opps/tests/test_no_legacy_ask_ledger.py`). Superseded decision rows are history, never live choices.
+
+**Product areas**
+- `.canopy/product-areas.yaml` names ace-web's product areas; a new API route or SPA page must be claimed by an area's `routes` (`apps/analytics/tests/test_product_areas_manifest.py` fails otherwise). Never rename or reuse an area key.
+- The area-usage report is counts only: no ids, emails, slugs, paths or messages (`apps/analytics/tests/test_area_usage.py`). `docs/architecture/analytics.md`.
 
 **Runtime**
 - The service runs more than one ECS task: in-process state must be safe across tasks (Redis channel layer, never `InMemoryChannelLayer` outside tests). WebSocket routes carry no `/ace` prefix; the nginx proxy strips it.

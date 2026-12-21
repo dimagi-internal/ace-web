@@ -52,3 +52,7 @@ ACE_REDIS_URL = "redis://localhost:6379/15"
 # at the function level. Explicit False here overrides any accidental
 # inheritance if development.py ever becomes a parent.
 ACE_ALLOW_TEST_LOGIN = False
+
+# Area-usage request recording (apps/analytics) is off by default in tests so it adds
+# no queries to every request; apps/analytics/tests turn it on where they test it.
+ANALYTICS_RECORD_REQUESTS = False

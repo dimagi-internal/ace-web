@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     # table and the delegated-token table behind the host grant.
     "canopy_sdk.django",
     "apps.presence.apps.PresenceConfig",
+    "apps.analytics.apps.AnalyticsConfig",
     # Password sign-in and its second factor (apps/auth/allauth_adapter.py,
     # apps/auth/mfa_enforcement.py). After the local apps so ace-web's templates
     # (apps/auth/templates/account/, allauth/layouts/) win over allauth's.
@@ -80,6 +81,9 @@ AUTH_USER_MODEL = "ace_auth.User"
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "apps.common.logging_middleware.RequestIDMiddleware",
+    # One aggregate-only row per served request, mapped to a product area
+    # (.canopy/product-areas.yaml) for GET /api/analytics/area-usage.
+    "apps.analytics.middleware.AreaUsageMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -536,6 +540,11 @@ ACE_AGENT_IDENTITIES = env.list("ACE_AGENT_IDENTITIES", default=["ace@dimagi-ai.
 # Name the deploy PAT's user here if it is not an owner of the swept workspace.
 # Comma-separated emails; empty by default.
 ACE_RESUME_SWEEP_CALLERS = env.list("ACE_RESUME_SWEEP_CALLERS", default=[])
+
+# Server-side area usage (apps/analytics): record one counts-only row per request,
+# kept this many days. Off switch: ANALYTICS_RECORD_REQUESTS=false.
+ANALYTICS_RECORD_REQUESTS = env.bool("ANALYTICS_RECORD_REQUESTS", default=True)
+ANALYTICS_RETENTION_DAYS = env.int("ANALYTICS_RETENTION_DAYS", default=120)
 
 # --- Allowed email domains ---
 # Empty list = allow any Connect-authenticated user. Workspace memberships
