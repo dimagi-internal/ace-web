@@ -98,6 +98,11 @@ Manager appends on create:
 `aws secretsmanager describe-secret --secret-id <name> --query ARN --output text`.
 The execution role's policy covers `labs-jj-ace-web-*`.
 
+Create a secret before the template names it: a task definition that references a
+missing secret cannot start. `CANOPY_PRODUCT_KEY` (the weekly report to canopy,
+`docs/architecture/analytics.md`) belongs in `labs-jj-ace-web-canopy-product-key`;
+until the template references it, the report runs and sends nothing.
+
 ### Google Drive service account
 
 Every Drive read/write (opps, videos, templates, library) uses one shared
