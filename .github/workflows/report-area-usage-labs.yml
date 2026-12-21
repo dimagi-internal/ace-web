@@ -1,0 +1,73 @@
+name: Report area usage to canopy (labs)
+
+# ace-web has no worker, so its schedules are workflows. Every Monday this runs
+# `manage.py report_area_usage` as a one-off ECS task on the live task
+# definition: the product key stays in AWS Secrets Manager and never reaches
+# GitHub. It sends the last two complete weeks, so a missed or failed run is made
+# good by the next. Backfill: dispatch it with a larger `weeks`.
+# docs/architecture/analytics.md § Reporting to canopy.
+#
+# This repository's Actions logs are public: print the exit code, never the
+# task's own log lines.
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      weeks:
+        description: 'How many of the last complete weeks to send'
+        type: number
+        required: true
+        default: 2
+
+concurrency:
+  group: report-area-usage-labs
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  ECS_CLUSTER: labs-jj-cluster
+  TASK_FAMILY: labs-jj-ace-web
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  report:
+    name: Send manifest and weekly usage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Run report_area_usage
+        env:
+          WEEKS: ${{ inputs.weeks || 2 }}
+          SUBNET: ${{ secrets.LABS_SUBNET }}
+          SECURITY_GROUP: ${{ secrets.LABS_SECURITY_GROUP }}
+        run: |
+          set -euo pipefail
+          [[ "$WEEKS" =~ ^[0-9]{1,2}$ ]] || { echo "::error::weeks must be a whole number"; exit 1; }
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "$ECS_CLUSTER" \
+            --task-definition "$TASK_FAMILY" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[$SUBNET],securityGroups=[$SECURITY_GROUP],assignPublicIp=ENABLED}" \
+            --overrides "{\"containerOverrides\":[{\"name\":\"api\",\"command\":[\"python\",\"manage.py\",\"report_area_usage\",\"--weeks=$WEEKS\"]}]}" \
+            --query 'tasks[0].taskArn' --output text)
+          echo "Task: ${TASK_ARN##*/}"
+          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN"
+
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$TASK_ARN" \
+            --query 'tasks[0].containers[?name==`api`].exitCode | [0]' --output text)
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "::error::report_area_usage exited $EXIT_CODE; see this task's stream in CloudWatch /ecs/$TASK_FAMILY"
+            exit 1
+          fi
+          echo "report_area_usage finished (with no product key set it sends nothing)."
