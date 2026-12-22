@@ -64,7 +64,7 @@ requires-dist = [
     { name = "channels", specifier = ">=4.1" },
     { name = "channels-redis", specifier = ">=4.2" },
     { name = "cryptography", specifier = ">=42" },
-    { name = "dimagi-canopy", extras = ["django", "ondemand"], git = "https://github.com/dimagi-internal/canopy-web.git?subdirectory=sdk%2Fpython&tag=dimagi-canopy-v0.43.0" },
+    { name = "dimagi-canopy", extras = ["django", "ondemand"], git = "https://github.com/dimagi-internal/canopy-web.git?subdirectory=sdk%2Fpython&tag=dimagi-canopy-v0.44.0" },
     { name = "django", specifier = ">=6.1.4,<7.0" },
     { name = "django-allauth", extras = ["mfa"], specifier = ">=65.19,<66.0" },
     { name = "django-anymail", extras = ["amazon-ses"], specifier = ">=12" },
@@ -642,8 +642,8 @@ wheels = [
 
 [[package]]
 name = "dimagi-canopy"
-version = "0.43.0"
-source = { git = "https://github.com/dimagi-internal/canopy-web.git?subdirectory=sdk%2Fpython&tag=dimagi-canopy-v0.43.0#2d10ac599cd2d3797b79f207f4b59c709925e52a" }
+version = "0.44.0"
+source = { git = "https://github.com/dimagi-internal/canopy-web.git?subdirectory=sdk%2Fpython&tag=dimagi-canopy-v0.44.0#78d39647f557a85566f4f18c04ac6f940ae6be46" }
 dependencies = [
     { name = "pyjwt", extra = ["crypto"] },
 ]

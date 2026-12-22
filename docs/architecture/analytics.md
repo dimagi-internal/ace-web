@@ -104,7 +104,11 @@ stable: never rename or reuse one.
 (`analytics_area_requests`): the area (or, for a path no area claims, a prefix of at most two
 segments in which any word ace-web does not itself serve becomes `*`), whether it was a
 state-changing method, the status, the server time, an exception class name or `HTTP<status>`
-for an error, the user's id, and an opaque visit key (HMAC of the session key or bearer token).
+for an error, the user's id, an opaque visit key (HMAC of the session key or bearer token), and
+the **actor**: `agent` for a bearer token, an MCP call (delegated ones included) or a cookie traded
+for a token; `person` for a signed-in browser session; `unclear` when nobody is signed in. Blank
+means the row predates the field. An agent driving a person's own signed-in browser looks like the
+person.
 Never the path, query string, IP, user agent or any content. Health checks, static files, bots
 and the report itself are not recorded. A recording failure never fails the request. MCP tool
 calls run in-process through Django, so they are recorded under the area of the route they call.
@@ -121,8 +125,16 @@ week. Per area: `requests`, `actions` (successful state-changing requests), `peo
 signed-in users), `sessions` (distinct visit keys), `errors`, `error_classes`, `p95_ms`; plus
 `unmapped` (requests no area claims, by prefix) so the manifest can be fixed.
 
-For a week before the recorder has any rows, the report falls back to the audit trail ace-web
-already keeps (membership, tenancy, second-factor, token, run, upload, archive and share
+`by_actor` splits `requests`, `actions`, `people`, `sessions` and `errors` into `person` and
+`agent`. `unclear` requests are in the totals and in neither part; one account seen on both sides
+counts in both. A week with any row that predates the field is not split.
+
+`definitions` says what each metric counts, with a version (`apps/analytics/usage.py::DEFINITIONS`).
+**Raise a metric's version when its counting changes**: canopy does not compare weeks across
+versions. `complete` is false for a week not over, the week a record began in, and a pruned one.
+
+For a week that ended before the recorder started (`REQUEST_LOG_STARTED`), the report counts from
+the audit trail ace-web already keeps (membership, tenancy, second-factor, token, run, upload, archive and share
 records, mapped by each area's `events`) and reports only `actions` and `people` for the areas
 that have such records; every other metric is omitted, never zeroed. `views` (page views) is
 always omitted: they are in Umami, which ace-web does not read.
@@ -138,14 +150,17 @@ ace-web sends canopy its own numbers, as itself, through canopy's product API
 report_area_usage` sends the manifest (canopy proposes the difference; the product's owners
 decide it), then each week's counts as the endpoint above reports them, with the unmapped total
 but not its prefixes. The manifest goes first because canopy
-keeps numbers only for areas it holds. Every send can be repeated: the same manifest is a no-op
-and a week posted again replaces itself.
+keeps numbers only for areas it holds. Every send can be repeated: the same manifest is a no-op,
+and a week posted again replaces ALL of what canopy held for it. So every area is always sent, and
+a week ace-web can no longer count in full (its request-log rows are pruned or missing, or the
+count fails) is skipped, and logged, rather than sent over better numbers.
 
 - **When:** `.github/workflows/report-area-usage-labs.yml`, Mondays 03:17 UTC, as a one-off ECS
   task on the live task definition. It sends the last two complete weeks, so the next run makes
   good a failed one. A failed send fails the workflow, never the app.
 - **On demand:** dispatch that workflow with `weeks`, or run `report_area_usage --week YYYY-MM-DD`
-  (any day of the week) or `--weeks N`. A week with no records is skipped, not sent as zeros.
+  (any day of the week) or `--weeks N`. An audit-trail week with no records is skipped, not sent as zeros; an empty
+  request-log week fails the run.
 - **Config:** none of its own. Each request is signed with `CANOPY_SIGNING_KEY`, the key ace-web
   already signs with as a canopy host site, and sent to `CANOPY_BASE_URL`; in canopy the product
   is linked to that site. Without those settings (local development) it logs that and sends

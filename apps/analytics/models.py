@@ -1,6 +1,14 @@
 from django.db import models
 
 
+class Actor(models.TextChoices):
+    """Who made a request, from its credential alone."""
+
+    PERSON = "person"  # a signed-in browser session
+    AGENT = "agent"  # a token or an MCP call: an AI agent or other software
+    UNCLEAR = "unclear"  # no credential to tell by
+
+
 class AreaRequest(models.Model):
     """One HTTP request ace-web served, reduced to what the weekly area report
     needs (`apps/analytics/usage.py`). Written by `AreaUsageMiddleware`.
@@ -26,9 +34,13 @@ class AreaRequest(models.Model):
     #: the signed-in user's id (not a foreign key: a deleted account keeps its
     #: past counts), null for an anonymous request
     user_id = models.BigIntegerField(null=True, blank=True)
-    #: truncated sha256 of the session key or token id: counts visits, never
+    #: truncated HMAC of the session key or bearer token: counts visits, never
     #: reversible to either
     visit = models.CharField(max_length=16, blank=True, default="")
+    #: who made it (`middleware._actor`). Blank only for a row written before this
+    #: was recorded; `unclear` is a request that shows neither (nobody signed in).
+    #: A database default, so a task still running older code can write a row.
+    actor = models.CharField(max_length=8, choices=Actor, blank=True, default="", db_default="")
 
     class Meta:
         db_table = "analytics_area_requests"

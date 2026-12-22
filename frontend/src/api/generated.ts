@@ -4749,7 +4749,7 @@ export interface components {
             readonly actions?: number | null;
             /**
              * People
-             * @description Distinct signed-in people
+             * @description Distinct signed-in accounts
              */
             readonly people?: number | null;
             /**
@@ -4775,11 +4775,36 @@ export interface components {
              */
             readonly p95_ms?: number | null;
         };
+        /**
+         * AreaPartOut
+         * @description One side's part of an area's totals.
+         */
+        readonly AreaPartOut: {
+            /** Requests */
+            readonly requests: number;
+            /** Actions */
+            readonly actions: number;
+            /** People */
+            readonly people: number;
+            /** Sessions */
+            readonly sessions: number;
+            /** Errors */
+            readonly errors: number;
+        };
+        /** AreaSplitOut */
+        readonly AreaSplitOut: {
+            /** @description Signed-in browser sessions */
+            readonly person: components["schemas"]["AreaPartOut"];
+            /** @description Personal tokens and MCP calls */
+            readonly agent: components["schemas"]["AreaPartOut"];
+        };
         /** AreaUsageOut */
         readonly AreaUsageOut: {
             /** Key */
             readonly key: string;
             readonly metrics: components["schemas"]["AreaMetricsOut"];
+            /** @description Parts of the totals; requests nobody signed in to make are in neither. Omitted for a week holding requests from before this was recorded */
+            readonly by_actor?: components["schemas"]["AreaSplitOut"] | null;
         };
         /** AreaUsageReportOut */
         readonly AreaUsageReportOut: {
@@ -4790,16 +4815,41 @@ export interface components {
              * @description The Monday (UTC) the week starts
              */
             readonly week_start: string;
-            /** Generated At */
+            /**
+             * Generated At
+             * @description When these numbers were counted
+             */
             readonly generated_at: string;
             /**
+             * Complete
+             * @description False when part of the week is not in the count
+             */
+            readonly complete: boolean;
+            /**
+             * Definitions
+             * @description What each metric counts
+             */
+            readonly definitions: {
+                readonly [key: string]: components["schemas"]["MetricDefinitionOut"];
+            };
+            /**
              * Source
-             * @description request_log and/or audit_trail
+             * @description request_log or audit_trail
              */
             readonly source: readonly string[];
             /** Areas */
             readonly areas: readonly components["schemas"]["AreaUsageOut"][];
             readonly unmapped: components["schemas"]["UnmappedOut"];
+        };
+        /** MetricDefinitionOut */
+        readonly MetricDefinitionOut: {
+            /**
+             * Version
+             * @description Raised when the way the metric is counted changes
+             */
+            readonly version: number;
+            /** Means */
+            readonly means: string;
         };
         /** UnmappedOut */
         readonly UnmappedOut: {

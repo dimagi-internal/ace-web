@@ -8,6 +8,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
+from apps.analytics import usage
 from apps.analytics.models import AreaRequest
 from apps.analytics.usage import area_usage, last_complete_week, monday_of
 
@@ -17,6 +18,17 @@ URL = "/api/analytics/area-usage"
 BROWSER = "Mozilla/5.0 (X11; Linux x86_64) Chrome/130"
 METRIC_KEYS = {"requests", "actions", "people", "sessions", "errors", "error_classes",
                "p95_ms", "views"}
+
+
+@pytest.fixture(autouse=True)
+def log_since_long_ago(monkeypatch):
+    monkeypatch.setattr(usage, "REQUEST_LOG_STARTED", datetime(2026, 1, 1, tzinfo=UTC))
+
+
+@pytest.fixture
+def audit_weeks(monkeypatch):
+    """The last week ended before the request log started."""
+    monkeypatch.setattr(usage, "REQUEST_LOG_STARTED", timezone.now())
 
 
 @pytest.fixture
@@ -35,7 +47,8 @@ def staff_client(db, client):
 
 def _row(area="opp-workbench", when=None, **kw):
     defaults = dict(created_at=when or _in_last_week(), area=area, prefix="", is_write=False,
-                    status=200, duration_ms=100, error_class="", user_id=None, visit="")
+                    status=200, duration_ms=100, error_class="", user_id=None, visit="",
+                    actor="person")
     defaults.update(kw)
     return AreaRequest.objects.create(**defaults)
 
@@ -116,6 +129,32 @@ def test_a_recording_failure_never_fails_the_request(db, client, recording, monk
     assert response.status_code == 401
 
 
+def test_a_signed_in_browser_is_a_person(db, client, recording):
+    client.force_login(User.objects.create_user(email="member@example.com"))
+    client.get("/api/w/ws/opps", HTTP_USER_AGENT=BROWSER)
+    assert AreaRequest.objects.get().actor == "person"
+
+
+def test_a_token_and_a_cookie_traded_for_one_are_an_agent(db, client, recording):
+    from django.test import Client
+
+    from apps.auth.models import PersonalToken
+
+    user = User.objects.create_user(email="member@example.com")
+    raw, _token = PersonalToken.create_for_user(user=user, label="cli")
+    client.get("/api/w/ws/opps", HTTP_AUTHORIZATION=f"Bearer {raw}")
+    client.get("/api/w/ws/opps", HTTP_AUTHORIZATION="Bearer refused")
+    traded = Client()
+    traded.post("/api/auth/pat-to-session", HTTP_AUTHORIZATION=f"Bearer {raw}")
+    traded.get("/api/w/ws/opps", HTTP_USER_AGENT=BROWSER)
+    assert list(AreaRequest.objects.values_list("actor", flat=True)) == ["agent"] * 4
+
+
+def test_a_request_nobody_signed_in_to_make_is_unclear(db, client, recording):
+    client.get("/api/opps/public/ws/o/runs/r/summary", HTTP_USER_AGENT=BROWSER)
+    assert AreaRequest.objects.get().actor == "unclear"
+
+
 # --- the report -----------------------------------------------------------------
 
 
@@ -148,7 +187,80 @@ def test_report_counts_per_area_from_the_request_log(db):
     assert report["unmapped"]["top_prefixes"][0] == {"prefix": "/foo/", "requests": 2}
 
 
-def test_report_falls_back_to_the_audit_trail_for_a_week_with_no_request_log(db):
+def test_report_splits_people_from_agents(db):
+    _row(user_id=1, visit="a", is_write=True)
+    _row(user_id=1, visit="b", actor="agent")  # the same person's token
+    _row(user_id=2, visit="b", actor="agent", status=500, error_class="TimeoutError")
+    _row(actor="unclear", status=401, error_class="HTTP401")
+    area = next(a for a in area_usage(last_complete_week())["areas"] if a["key"] == "opp-workbench")
+    assert area["by_actor"] == {
+        "person": {"requests": 1, "actions": 1, "people": 1, "sessions": 1, "errors": 0},
+        "agent": {"requests": 2, "actions": 0, "people": 2, "sessions": 1, "errors": 1}}
+    metrics = area["metrics"]
+    assert (metrics["requests"], metrics["people"], metrics["errors"]) == (4, 2, 2)
+    for metric in ("requests", "actions", "errors"):
+        assert sum(p[metric] for p in area["by_actor"].values()) <= metrics[metric]
+    for metric in ("people", "sessions"):
+        assert max(p[metric] for p in area["by_actor"].values()) <= metrics[metric]
+
+
+def test_a_week_with_any_row_from_before_the_split_is_not_split(db):
+    _row()
+    _row(area="videos", actor="")
+    assert not any("by_actor" in a for a in area_usage(last_complete_week())["areas"])
+
+
+def test_every_metric_sent_has_a_definition(db, monkeypatch):
+    _row()
+    for started in (usage.REQUEST_LOG_STARTED, timezone.now()):  # request log, then audit trail
+        monkeypatch.setattr(usage, "REQUEST_LOG_STARTED", started)
+        report = area_usage(last_complete_week())
+        # Error classes are part of `errors`; canopy takes no definition of their own.
+        sent = {m for a in report["areas"] for m in a["metrics"]} - {"error_classes"}
+        assert sent and set(report["definitions"]) == sent
+        for definition in report["definitions"].values():
+            assert definition["version"] >= 1
+            assert 0 < len(definition["means"]) <= 300
+            assert not set("@\n") & set(definition["means"])
+
+
+def test_the_two_sources_never_share_a_version():
+    audit, log = usage.DEFINITIONS["audit_trail"], usage.DEFINITIONS["request_log"]
+    assert {m: (audit[m]["version"], log[m]["version"]) for m in audit} == {
+        "actions": (1, 2), "people": (1, 2)}
+
+
+def test_the_week_the_request_log_started_in_is_partial(db, monkeypatch):
+    _row(when=_in_last_week(100))
+    monkeypatch.setattr(usage, "REQUEST_LOG_STARTED", _in_last_week(99))
+    report = area_usage(last_complete_week())
+    assert (report["source"], report["complete"]) == (["request_log"], False)
+
+
+def test_a_whole_week_is_complete_and_the_current_one_is_not(db):
+    assert area_usage(last_complete_week())["complete"] is True
+    assert area_usage(last_complete_week() + timedelta(days=7))["complete"] is False
+
+
+def test_a_pruned_week_is_partial(db, settings):
+    settings.ANALYTICS_RETENTION_DAYS = 7
+    assert usage.is_pruned(last_complete_week())
+    assert area_usage(last_complete_week())["complete"] is False
+
+
+@pytest.mark.parametrize(("week", "metrics", "complete"), [
+    (date(2026, 10, 12), {}, True),  # before memberships were audited: not known, not zero
+    (date(2026, 10, 19), {"actions": 0, "people": 0}, False),
+    (date(2026, 10, 26), {"actions": 0, "people": 0}, True),
+])
+def test_an_audit_record_that_began_later(db, audit_weeks, week, metrics, complete):
+    report = area_usage(week)
+    areas = {a["key"]: a["metrics"] for a in report["areas"]}
+    assert (areas["workspaces"], report["complete"]) == (metrics, complete)
+    assert areas["tokens"] == {"actions": 0, "people": 0}
+
+
+def test_report_counts_a_week_before_the_request_log_from_the_audit_trail(db, audit_weeks):
     from apps.auth.models import PersonalToken
     from apps.workspaces.models import MembershipChange, Workspace
 
@@ -185,12 +297,13 @@ def test_endpoint_shape(staff_client):
     response = staff_client.get(URL)
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"product", "week_start", "generated_at", "source", "areas", "unmapped"}
+    assert set(body) == {"product", "week_start", "generated_at", "complete", "source",
+                         "definitions", "areas", "unmapped"}
     assert body["product"] == "ace-web"
     assert body["week_start"] == last_complete_week().isoformat()
     assert body["generated_at"].endswith("Z")
     for area in body["areas"]:
-        assert set(area) == {"key", "metrics"}
+        assert set(area) == {"key", "metrics", "by_actor"}
         assert set(area["metrics"]) <= METRIC_KEYS
         assert "p95_ms" not in area["metrics"] or area["metrics"]["requests"] > 0
     assert set(body["unmapped"]) <= {"requests", "top_prefixes"}

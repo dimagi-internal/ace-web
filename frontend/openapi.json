@@ -11922,7 +11922,7 @@
                 "type": "null"
               }
             ],
-            "description": "Distinct signed-in people",
+            "description": "Distinct signed-in accounts",
             "title": "People"
           },
           "sessions": {
@@ -11983,6 +11983,65 @@
         "title": "AreaMetricsOut",
         "type": "object"
       },
+      "AreaPartOut": {
+        "additionalProperties": false,
+        "description": "One side's part of an area's totals.",
+        "properties": {
+          "requests": {
+            "minimum": 0,
+            "title": "Requests",
+            "type": "integer"
+          },
+          "actions": {
+            "minimum": 0,
+            "title": "Actions",
+            "type": "integer"
+          },
+          "people": {
+            "minimum": 0,
+            "title": "People",
+            "type": "integer"
+          },
+          "sessions": {
+            "minimum": 0,
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "errors": {
+            "minimum": 0,
+            "title": "Errors",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests",
+          "actions",
+          "people",
+          "sessions",
+          "errors"
+        ],
+        "title": "AreaPartOut",
+        "type": "object"
+      },
+      "AreaSplitOut": {
+        "additionalProperties": false,
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/AreaPartOut",
+            "description": "Signed-in browser sessions"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AreaPartOut",
+            "description": "Personal tokens and MCP calls"
+          }
+        },
+        "required": [
+          "person",
+          "agent"
+        ],
+        "title": "AreaSplitOut",
+        "type": "object"
+      },
       "AreaUsageOut": {
         "additionalProperties": false,
         "properties": {
@@ -11992,6 +12051,17 @@
           },
           "metrics": {
             "$ref": "#/components/schemas/AreaMetricsOut"
+          },
+          "by_actor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AreaSplitOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Parts of the totals; requests nobody signed in to make are in neither. Omitted for a week holding requests from before this was recorded"
           }
         },
         "required": [
@@ -12014,11 +12084,25 @@
             "type": "string"
           },
           "generated_at": {
+            "description": "When these numbers were counted",
             "title": "Generated At",
             "type": "string"
           },
+          "complete": {
+            "description": "False when part of the week is not in the count",
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "definitions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MetricDefinitionOut"
+            },
+            "description": "What each metric counts",
+            "title": "Definitions",
+            "type": "object"
+          },
           "source": {
-            "description": "request_log and/or audit_trail",
+            "description": "request_log or audit_trail",
             "items": {
               "type": "string"
             },
@@ -12040,11 +12124,35 @@
           "product",
           "week_start",
           "generated_at",
+          "complete",
+          "definitions",
           "source",
           "areas",
           "unmapped"
         ],
         "title": "AreaUsageReportOut",
+        "type": "object"
+      },
+      "MetricDefinitionOut": {
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "description": "Raised when the way the metric is counted changes",
+            "minimum": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "means": {
+            "maxLength": 300,
+            "title": "Means",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "means"
+        ],
+        "title": "MetricDefinitionOut",
         "type": "object"
       },
       "UnmappedOut": {

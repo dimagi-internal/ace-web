@@ -316,6 +316,12 @@ class _DPoPAuth(httpx.Auth):
         yield request
 
 
+def _recorded_actors():
+    from apps.analytics.models import AreaRequest
+
+    return list(AreaRequest.objects.filter(area="opp-workbench").values_list("user_id", "actor"))
+
+
 class _BearerAuth(httpx.Auth):
     def __init__(self, token):
         self.token = token
@@ -360,13 +366,14 @@ def workbench_user(db):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
 async def test_a_delegated_session_sees_its_tools_and_runs_as_the_visitor(
-        grant_on, canopy_client, canopy_redeem, workbench_user):
+        grant_on, canopy_client, canopy_redeem, workbench_user, settings):
     from asgiref.sync import sync_to_async
 
     r = await sync_to_async(_redeem)(canopy_redeem)
     token = r.json()["access_token"]
     app, mcp_client = await _mcp_session(_DPoPAuth(canopy_client, token))
     seen = []
+    settings.ANALYTICS_RECORD_REQUESTS = True
 
     def cards(workspace):
         seen.append(workspace.slug)
@@ -392,6 +399,8 @@ async def test_a_delegated_session_sees_its_tools_and_runs_as_the_visitor(
             refused = await mcp_client.call_tool("apps_opps_api_seeded_run", {},
                                                  raise_on_error=False)
             assert refused.is_error
+    # It runs as the visitor, but an agent made the calls (apps/analytics).
+    assert await sync_to_async(_recorded_actors)() == [(workbench_user.pk, "agent")] * 2
 
 
 @pytest.mark.django_db(transaction=True)
@@ -439,13 +448,14 @@ async def test_a_dpop_request_with_a_bad_proof_is_refused_at_the_gate(grant_on, 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.asyncio
-async def test_personal_tokens_are_unchanged_with_the_grant_on(grant_on, workbench_user):
+async def test_personal_tokens_are_unchanged_with_the_grant_on(grant_on, workbench_user, settings):
     """Direct users of the MCP (a PAT) see every tool, exactly as before."""
     from asgiref.sync import sync_to_async
 
     from apps.api.tests.test_mcp_server import _EXPECTED_TOOL_NAMES
     from apps.auth.models import PersonalToken
 
+    settings.ANALYTICS_RECORD_REQUESTS = True
     raw, _ = await sync_to_async(PersonalToken.create_for_user)(user=workbench_user, label="t")
     app, mcp_client = await _mcp_session(_BearerAuth(raw))
     with mock.patch("apps.opps.api.list_opp_cards", return_value=[]):
@@ -454,6 +464,7 @@ async def test_personal_tokens_are_unchanged_with_the_grant_on(grant_on, workben
             result = await mcp_client.call_tool("apps_opps_api_list_opps",
                                                 {"workspace_slug": "team"})
             assert result.structured_content["items"] == []
+    assert await sync_to_async(_recorded_actors)() == [(workbench_user.pk, "agent")]
 
 
 @pytest.mark.asyncio
