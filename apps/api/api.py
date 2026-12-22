@@ -22,7 +22,7 @@ from .errors import (
     Problem,
     ProblemError,
 )
-from .renderers import OrjsonRenderer
+from .renderers import JsonRenderer
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ api = NinjaAPI(
         "Errors are RFC 7807 application/problem+json."
     ),
     urls_namespace="api",
-    renderer=OrjsonRenderer(),
+    renderer=JsonRenderer(),
     docs_url=None,  # we mount Scalar at /api/docs/ separately in urls.py
     openapi_url="/openapi.json",
 )
@@ -45,7 +45,7 @@ api = NinjaAPI(
 def _problem_response(request: HttpRequest, problem: Problem) -> HttpResponse:
     body = problem.model_dump(exclude_none=True)
     response = HttpResponse(
-        content=OrjsonRenderer().render(request, body, response_status=problem.status),
+        content=JsonRenderer().render(request, body, response_status=problem.status),
         status=problem.status,
         content_type="application/problem+json",
     )
