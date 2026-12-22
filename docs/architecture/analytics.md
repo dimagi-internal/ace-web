@@ -147,8 +147,8 @@ drives identifiers through the recorder and checks none reaches the report).
 
 ace-web sends canopy its own numbers, as itself, through canopy's product API
 (`apps/analytics/canopy_report.py`, on the SDK's `canopy_sdk.products`). `manage.py
-report_area_usage` sends the manifest (canopy proposes the difference; the product's owners
-decide it), then each week's counts as the endpoint above reports them, with the unmapped total
+report_area_usage` sends the manifest (canopy applies the difference at once, except
+what a person changed there), then each week's counts as the endpoint above reports them, with the unmapped total
 but not its prefixes. The manifest goes first because canopy
 keeps numbers only for areas it holds. Every send can be repeated: the same manifest is a no-op,
 and a week posted again replaces ALL of what canopy held for it. So every area is always sent, and

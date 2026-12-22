@@ -4,8 +4,8 @@ Through the canopy SDK's product client, signed with the key ace-web already
 signs with as a canopy host site (`CANOPY_SIGNING_KEY`): canopy holds only the
 public half, so there is no second secret. Two sends:
 
-- the manifest: `.canopy/product-areas.yaml` as text. canopy proposes the
-  difference for the product's owners to decide; the same text again is a no-op.
+- the manifest: `.canopy/product-areas.yaml` as text. canopy applies the
+  difference at once, except what a person changed there; the same text again is a no-op.
 - one week's counts, as `GET /api/analytics/area-usage` reports them, with what each
   metric counts, when it was counted and whether the week is whole. Sending a week
   again replaces ALL of it, so a week ace-web can no longer count in full from the
