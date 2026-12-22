@@ -169,3 +169,19 @@ count fails) is skipped, and logged, rather than sent over better numbers.
   name, so `Http404` is sent as `HTTP404` and any other misfit as `OtherError`.
 - **Logs:** an error code and HTTP status, or an exception class; never a token, a header or a
   response body.
+
+## Reporting errors to canopy
+
+In production ace-web also tells canopy which errors it has (`apps/analytics/error_reports.py`,
+on the SDK's `canopy_sdk.errors`). Everything logged at ERROR or above and every unhandled
+exception counts, in requests and background work alike, including errors the code catches and
+logs. A background thread sends a summary every few minutes, or within seconds for a kind this
+process has not seen.
+
+- **What is sent:** the exception's class, where in the code it happened (file, function, line,
+  for each step of the latest one), how often, when, the release (`APP_RELEASE`, the commit), the
+  product area and a request id ace-web made. Never the message, the path, the request or a user.
+- **It cannot hurt the app:** counting is in memory, sending is on its own thread, and a failed
+  send is only tried again later. A canopy that does not take error reports yet is asked hourly.
+- **Test it:** `manage.py canopy_test_error` sends one test error and says whether canopy took it.
+- **Off switch:** `CANOPY_REPORT_ERRORS=false`. It is off outside production.

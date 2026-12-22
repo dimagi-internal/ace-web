@@ -29,6 +29,8 @@ warnings.filterwarnings(
 
 DEBUG = False
 
+CANOPY_REPORT_ERRORS = env.bool("CANOPY_REPORT_ERRORS", default=True)  # noqa: F405
+
 # No default — fail loud on misconfiguration.
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")  # noqa: F405
 

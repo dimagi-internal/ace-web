@@ -23,6 +23,8 @@ import time
 from django.conf import settings
 from django.utils import timezone
 
+from .error_reports import current_path
+
 log = logging.getLogger(__name__)
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -106,6 +108,7 @@ class AreaUsageMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        current_path.set(request.path_info or request.path)
         if not getattr(settings, "ANALYTICS_RECORD_REQUESTS", True):
             return self.get_response(request)
         start = time.monotonic()
