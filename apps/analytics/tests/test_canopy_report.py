@@ -1,13 +1,14 @@
-"""Reporting to canopy's product API: payload shape, no-key skip, nothing secret logged."""
+"""Reporting to canopy's product API: payload shape, signed requests, nothing secret logged."""
 from __future__ import annotations
 
 import json
 import logging
 from datetime import UTC, date, datetime, timedelta
 
-import httpx
 import pytest
 import yaml
+from canopy_sdk import products
+from canopy_sdk.keys import generate_private_key, load_private_key, private_pem
 from django.core.management import CommandError, call_command
 from django.utils import timezone
 
@@ -15,35 +16,48 @@ from apps.analytics import canopy_report
 from apps.analytics.models import AreaRequest
 from apps.analytics.usage import last_complete_week
 
-KEY = "cprk_test-key-that-must-never-be-logged"
-API = "https://canopy.example.org/api/product/v1"
+CANOPY = "https://canopy.example.org"
+API = f"{CANOPY}/api/product/v1"
+PEM = private_pem(generate_private_key())
 
 
 class Canopy:
-    """Stands in for `httpx.post`: records each send, answers `status` or raises `error`."""
+    """Stands in for the SDK's transport: checks each request's signature as canopy
+    does, records it, and answers `status` or raises `error`."""
 
     def __init__(self):
-        self.sent: list[tuple[str, dict, dict]] = []
+        self.sent: list[tuple[str, dict]] = []
+        self.tokens: list[str] = []
         self.status: dict[str, int] = {}
         self.error: Exception | None = None
 
-    def post(self, url, *, json, headers, timeout):
-        self.sent.append((url, json, headers))
+    def send(self, method, url, body, headers):
+        assert method == "POST"
+        token = headers["Authorization"].removeprefix("Bearer ")
+        claims = products.verify_request(
+            token, [load_private_key(PEM).public_key()], audiences=[url], body=body)
+        assert (claims["iss"], claims["product"], claims["canopy_workspace"]) == (
+            "ace-web", "ace-web", "connect")
+        self.tokens.append(token)
+        self.sent.append((url, json.loads(body)))
         if self.error:
             raise self.error
-        path = url.removeprefix(API)
-        return httpx.Response(self.status.get(path, 200), text=f"echo {headers}")
+        status = self.status.get(url.removeprefix(API), 200)
+        return status, json.dumps({"detail": f"wrong_body: echo {token}"} if status >= 400
+                                  else {}).encode()
 
     def weeks(self):
-        return [b["week_start"] for u, b, _ in self.sent if u.endswith("/area-usage")]
+        return [b["week_start"] for u, b in self.sent if u.endswith("/area-usage")]
 
 
 @pytest.fixture
 def canopy(monkeypatch, settings):
-    settings.CANOPY_PRODUCT_API_URL = API
-    settings.CANOPY_PRODUCT_KEY = KEY
+    settings.CANOPY_BASE_URL = CANOPY
+    settings.CANOPY_SIGNING_KEY = PEM
+    settings.CANOPY_APP_NAME = "ace-web"
+    settings.CANOPY_WORKSPACE = "connect"
     fake = Canopy()
-    monkeypatch.setattr(canopy_report.httpx, "post", fake.post)
+    monkeypatch.setattr(products, "_send", fake.send)
     return fake
 
 
@@ -84,12 +98,17 @@ def test_sends_the_manifest_first_then_the_last_two_weeks_with_data(db, canopy):
     _row()
     _row(weeks_ago=1)
     call_command("report_area_usage")
-    assert [u for u, _, _ in canopy.sent] == [
+    assert [u for u, _ in canopy.sent] == [
         f"{API}/manifest", f"{API}/area-usage", f"{API}/area-usage"]
-    assert all(h == {"Authorization": f"Bearer {KEY}"} for _, _, h in canopy.sent)
     manifest = canopy.sent[0][1]
     assert set(manifest) == {"manifest"}
     assert yaml.safe_load(manifest["manifest"])["product"] == "ace-web"
+    report = canopy.sent[-1][1]
+    assert set(report) == {"product", "week_start", "source", "areas", "unmapped"}
+    assert set(report["unmapped"]) == {"requests"}
+    assert {"key": "opp-workbench", "metrics": {
+        "requests": 1, "actions": 0, "people": 1, "sessions": 1, "errors": 0,
+        "error_classes": {}, "p95_ms": 100}} in report["areas"]
     last = last_complete_week()
     assert canopy.weeks() == [(last - timedelta(weeks=1)).isoformat(), last.isoformat()]
 
@@ -114,31 +133,31 @@ def test_an_unfinished_week_is_refused(db, canopy):
     assert canopy.sent == []
 
 
-def test_no_key_logs_and_skips(db, canopy, settings, caplog):
-    settings.CANOPY_PRODUCT_KEY = ""
+def test_without_a_signing_key_it_logs_and_skips(db, canopy, settings, caplog):
+    settings.CANOPY_SIGNING_KEY = ""
     _row()
     call_command("report_area_usage")
     assert canopy.sent == []
-    assert "CANOPY_PRODUCT_KEY is not set" in caplog.text
+    assert "nothing sent" in caplog.text
 
 
-def test_a_refusal_logs_the_status_only_and_the_other_sends_still_go(db, canopy, caplog):
+def test_a_refusal_logs_code_and_status_only_and_the_other_sends_still_go(db, canopy, caplog):
     caplog.set_level(logging.DEBUG)
     canopy.status = {"/manifest": 422}
     _row()
     with pytest.raises(CommandError) as err:
         call_command("report_area_usage")
     assert canopy.weeks() == [last_complete_week().isoformat()]
-    assert "HTTP 422" in caplog.text
+    assert "wrong_body, HTTP 422" in caplog.text
     assert "echo" not in caplog.text
-    assert KEY not in caplog.text + str(err.value)
+    assert not any(t in caplog.text + str(err.value) for t in canopy.tokens)
 
 
-def test_the_key_is_never_logged_when_the_send_raises(db, canopy, caplog):
+def test_a_token_is_never_logged_when_the_send_raises(db, canopy, caplog):
     caplog.set_level(logging.DEBUG)
-    canopy.error = httpx.LocalProtocolError(f"Illegal header value b'Bearer {KEY}'")
+    canopy.error = ValueError("Illegal header value b'Bearer something'")
     _row()
     with pytest.raises(CommandError) as err:
         call_command("report_area_usage")
-    assert "LocalProtocolError" in caplog.text
-    assert KEY not in caplog.text + str(err.value)
+    assert "ValueError" in caplog.text
+    assert "Bearer" not in caplog.text + str(err.value)

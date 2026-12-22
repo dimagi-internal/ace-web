@@ -545,11 +545,6 @@ ACE_RESUME_SWEEP_CALLERS = env.list("ACE_RESUME_SWEEP_CALLERS", default=[])
 # kept this many days. Off switch: ANALYTICS_RECORD_REQUESTS=false.
 ANALYTICS_RECORD_REQUESTS = env.bool("ANALYTICS_RECORD_REQUESTS", default=True)
 ANALYTICS_RETENTION_DAYS = env.int("ANALYTICS_RETENTION_DAYS", default=120)
-# The weekly report to canopy's product API (apps/analytics/canopy_report.py). The key
-# is a secret bound to this product alone; empty = nothing is sent.
-CANOPY_PRODUCT_API_URL = env("CANOPY_PRODUCT_API_URL",
-                             default="https://canopy.dimagi.com/api/product/v1")
-CANOPY_PRODUCT_KEY = env("CANOPY_PRODUCT_KEY", default="")
 
 # --- Allowed email domains ---
 # Empty list = allow any Connect-authenticated user. Workspace memberships

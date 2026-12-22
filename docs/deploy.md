@@ -99,8 +99,7 @@ Manager appends on create:
 The execution role's policy covers `labs-jj-ace-web-*`.
 
 Create a secret before the template names it: a task definition that references a
-missing secret cannot start. `CANOPY_PRODUCT_KEY` (the weekly report to canopy,
-`docs/architecture/analytics.md`) is in `labs-jj-app-ace-web-canopy-product-key`.
+missing secret cannot start.
 
 ### Google Drive service account
 

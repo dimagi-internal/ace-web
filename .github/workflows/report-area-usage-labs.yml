@@ -2,7 +2,7 @@ name: Report area usage to canopy (labs)
 
 # ace-web has no worker, so its schedules are workflows. Every Monday this runs
 # `manage.py report_area_usage` as a one-off ECS task on the live task
-# definition: the product key stays in AWS Secrets Manager and never reaches
+# definition: the signing key stays in AWS Secrets Manager and never reaches
 # GitHub. It sends the last two complete weeks, so a missed or failed run is made
 # good by the next. Backfill: dispatch it with a larger `weeks`.
 # docs/architecture/analytics.md § Reporting to canopy.
@@ -70,4 +70,4 @@ jobs:
             echo "::error::report_area_usage exited $EXIT_CODE; see this task's stream in CloudWatch /ecs/$TASK_FAMILY"
             exit 1
           fi
-          echo "report_area_usage finished (with no product key set it sends nothing)."
+          echo "report_area_usage finished (with no signing key set it sends nothing)."

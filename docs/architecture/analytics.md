@@ -134,9 +134,10 @@ drives identifiers through the recorder and checks none reaches the report).
 ## Reporting to canopy
 
 ace-web sends canopy its own numbers, as itself, through canopy's product API
-(`apps/analytics/canopy_report.py`). `manage.py report_area_usage` posts the manifest to
-`/manifest` (canopy proposes the difference; the product's owners decide it), then each week to
-`/area-usage`, the same body the endpoint above returns. The manifest goes first because canopy
+(`apps/analytics/canopy_report.py`, on the SDK's `canopy_sdk.products`). `manage.py
+report_area_usage` sends the manifest (canopy proposes the difference; the product's owners
+decide it), then each week's counts as the endpoint above reports them, with the unmapped total
+but not its prefixes. The manifest goes first because canopy
 keeps numbers only for areas it holds. Every send can be repeated: the same manifest is a no-op
 and a week posted again replaces itself.
 
@@ -145,9 +146,11 @@ and a week posted again replaces itself.
   good a failed one. A failed send fails the workflow, never the app.
 - **On demand:** dispatch that workflow with `weeks`, or run `report_area_usage --week YYYY-MM-DD`
   (any day of the week) or `--weeks N`. A week with no records is skipped, not sent as zeros.
-- **Config:** `CANOPY_PRODUCT_API_URL` (default `https://canopy.dimagi.com/api/product/v1`) and
-  `CANOPY_PRODUCT_KEY`, a secret bound to this one product, read from AWS Secrets Manager
-  (`docs/deploy.md`). No key = it logs that and sends nothing.
+- **Config:** none of its own. Each request is signed with `CANOPY_SIGNING_KEY`, the key ace-web
+  already signs with as a canopy host site, and sent to `CANOPY_BASE_URL`; in canopy the product
+  is linked to that site. Without those settings (local development) it logs that and sends
+  nothing.
 - **Error classes:** canopy refuses a whole report over one name that does not look like a class
   name, so `Http404` is sent as `HTTP404` and any other misfit as `OtherError`.
-- **Logs:** status code or exception class only; never the key, a header or a response body.
+- **Logs:** an error code and HTTP status, or an exception class; never a token, a header or a
+  response body.
