@@ -1,25 +1,29 @@
 """ace-web reports its product areas and weekly usage to canopy, as itself.
 
-canopy's product API (`CANOPY_PRODUCT_API_URL`) takes a key bound to this one
-product (`CANOPY_PRODUCT_KEY`). Two sends:
+Through the canopy SDK's product client, signed with the key ace-web already
+signs with as a canopy host site (`CANOPY_SIGNING_KEY`): canopy holds only the
+public half, so there is no second secret. Two sends:
 
-- `POST /manifest`: `.canopy/product-areas.yaml` as text. canopy proposes the
+- the manifest: `.canopy/product-areas.yaml` as text. canopy proposes the
   difference for the product's owners to decide; the same text again is a no-op.
-- `POST /area-usage`: one week, the body `GET /api/analytics/area-usage` returns.
-  Posting a week again replaces it, so any send can be repeated.
+- one week's counts, as `GET /api/analytics/area-usage` reports them. Sending a
+  week again replaces it, so any send can be repeated.
 
 Run by `manage.py report_area_usage`, weekly from
-`.github/workflows/report-area-usage-labs.yml`. A failure is logged by status
-code or exception class only: never the key, a header or a response body.
+`.github/workflows/report-area-usage-labs.yml`. A failure is logged by its code
+and status only: never a token, a header or canopy's words.
 """
 from __future__ import annotations
 
 import logging
 import re
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import date, timedelta
 
-import httpx
+from canopy_sdk.django import conf
+from canopy_sdk.products import ProductClient, ProductError
 from django.conf import settings
 
 from . import manifest as manifest_mod
@@ -27,8 +31,6 @@ from .schemas import AreaUsageReportOut
 from .usage import area_usage, last_complete_week
 
 log = logging.getLogger(__name__)
-
-TIMEOUT_SECONDS = 30
 
 #: What canopy accepts as an error class name. It refuses a WHOLE report over one
 #: name outside this (Django's own `Http404` is one), so `_error_class` renames.
@@ -74,37 +76,49 @@ def recent_weeks(count: int) -> list[date]:
     return [last - timedelta(weeks=i) for i in range(count - 1, -1, -1)]
 
 
-def _post(path: str, body: dict, what: str) -> bool:
-    url = settings.CANOPY_PRODUCT_API_URL.rstrip("/") + path
+def _client() -> ProductClient:
+    # The workspace is named here, not in CANOPY_HOST, where it would change
+    # everything else ace-web signs. A site name is unique only within one.
+    host = replace(conf.get_host_config(), workspace=settings.CANOPY_WORKSPACE)
+    return ProductClient.from_host(host, manifest_mod.load().product)
+
+
+def _try(what: str, call: Callable[[], dict]) -> bool:
     try:
-        response = httpx.post(
-            url, json=body, timeout=TIMEOUT_SECONDS,
-            headers={"Authorization": f"Bearer {settings.CANOPY_PRODUCT_KEY.strip()}"})
-    except Exception as exc:  # noqa: BLE001 - its message can quote a header, so only its class
-        log.warning("canopy report: %s not sent (%s)", what, type(exc).__name__)
+        call()
+    except ProductError as exc:
+        log.warning("canopy report: %s not sent (%s, HTTP %s)", what, exc.code, exc.status)
         return False
-    if response.status_code != 200:
-        log.warning("canopy report: %s refused, HTTP %s", what, response.status_code)
+    except Exception as exc:  # noqa: BLE001 - its message is not ours to log, so only its class
+        log.warning("canopy report: %s not sent (%s)", what, type(exc).__name__)
         return False
     log.info("canopy report: %s sent", what)
     return True
 
 
+def _report(client: ProductClient, payload: dict) -> dict:
+    return client.report_week(
+        payload["week_start"], {area["key"]: area["metrics"] for area in payload["areas"]},
+        unmapped_requests=payload["unmapped"].get("requests"), source=payload["source"])
+
+
 def send(weeks: list[date]) -> bool:
-    """Send the manifest, then each week. True when nothing failed (or no key is set).
+    """Send the manifest, then each week. True when nothing failed (or ace-web is
+    not set up to sign for canopy, as in local development).
 
     The manifest goes first because canopy keeps numbers only for areas it holds.
     One failed send does not stop the others.
     """
-    if not settings.CANOPY_PRODUCT_KEY.strip():
-        log.warning("canopy report: CANOPY_PRODUCT_KEY is not set, nothing sent")
+    if not conf.is_configured():
+        log.warning("canopy report: CANOPY_SIGNING_KEY or CANOPY_BASE_URL is not set, nothing sent")
         return True
+    client = _client()
     text = manifest_mod.MANIFEST_PATH.read_text(encoding="utf-8")
-    ok = _post("/manifest", {"manifest": text}, "manifest")
+    ok = _try("manifest", lambda: client.propose_areas(text))
     for week_start in weeks:
         payload = build_payload(week_start)
         if not has_data(payload):
             log.info("canopy report: week %s has no data, skipped", week_start)
             continue
-        ok = _post("/area-usage", payload, f"week {week_start}") and ok
+        ok = _try(f"week {week_start}", lambda p=payload: _report(client, p)) and ok
     return ok
