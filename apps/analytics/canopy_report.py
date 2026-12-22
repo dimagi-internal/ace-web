@@ -6,8 +6,10 @@ public half, so there is no second secret. Two sends:
 
 - the manifest: `.canopy/product-areas.yaml` as text. canopy proposes the
   difference for the product's owners to decide; the same text again is a no-op.
-- one week's counts, as `GET /api/analytics/area-usage` reports them. Sending a
-  week again replaces it, so any send can be repeated.
+- one week's counts, as `GET /api/analytics/area-usage` reports them, with what each
+  metric counts, when it was counted and whether the week is whole. Sending a week
+  again replaces ALL of it, so a week ace-web can no longer count in full from the
+  same source (`send`) is not sent over the numbers canopy has.
 
 Run by `manage.py report_area_usage`, weekly from
 `.github/workflows/report-area-usage-labs.yml`. A failure is logged by its code
@@ -20,15 +22,15 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from canopy_sdk.django import conf
-from canopy_sdk.products import ProductClient, ProductError
+from canopy_sdk.products import ProductClient, ProductError, manifest_version
 from django.conf import settings
 
 from . import manifest as manifest_mod
 from .schemas import AreaUsageReportOut
-from .usage import area_usage, last_complete_week
+from .usage import REQUEST_LOG, area_usage, is_pruned, last_complete_week
 
 log = logging.getLogger(__name__)
 
@@ -85,21 +87,30 @@ def _client() -> ProductClient:
 
 def _try(what: str, call: Callable[[], dict]) -> bool:
     try:
-        call()
+        answer = call()
     except ProductError as exc:
         log.warning("canopy report: %s not sent (%s, HTTP %s)", what, exc.code, exc.status)
         return False
     except Exception as exc:  # noqa: BLE001 - its message is not ours to log, so only its class
         log.warning("canopy report: %s not sent (%s)", what, type(exc).__name__)
         return False
-    log.info("canopy report: %s sent", what)
+    log.info("canopy report: %s sent%s", what, "".join(
+        f", {k}={answer[k]}" for k in ("stored", "complete") if k in answer))
+    if answer.get("unknown"):
+        log.warning("canopy report: %s: canopy keeps no numbers for %d areas it does not hold",
+                    what, len(answer["unknown"]))
     return True
 
 
-def _report(client: ProductClient, payload: dict) -> dict:
+def _report(client: ProductClient, payload: dict, areas_version: str) -> dict:
     return client.report_week(
-        payload["week_start"], {area["key"]: area["metrics"] for area in payload["areas"]},
-        unmapped_requests=payload["unmapped"].get("requests"), source=payload["source"])
+        payload["week_start"],
+        {area["key"]: {**area["metrics"], **({"by_actor": area["by_actor"]}
+                                             if "by_actor" in area else {})}
+         for area in payload["areas"]},
+        unmapped_requests=payload["unmapped"].get("requests"), source=payload["source"],
+        definitions=payload["definitions"], areas_version=areas_version,
+        counted_at=datetime.fromisoformat(payload["generated_at"]), complete=payload["complete"])
 
 
 def send(weeks: list[date]) -> bool:
@@ -107,18 +118,36 @@ def send(weeks: list[date]) -> bool:
     not set up to sign for canopy, as in local development).
 
     The manifest goes first because canopy keeps numbers only for areas it holds.
-    One failed send does not stop the others.
+    One failed count or send does not stop the others. A week is skipped, and the log
+    says so, when ace-web has no record of it, or when the request log should hold it
+    and does not (pruned, or empty: a failure).
     """
     if not conf.is_configured():
         log.warning("canopy report: CANOPY_SIGNING_KEY or CANOPY_BASE_URL is not set, nothing sent")
         return True
     client = _client()
     text = manifest_mod.MANIFEST_PATH.read_text(encoding="utf-8")
+    version = manifest_version(text)
     ok = _try("manifest", lambda: client.propose_areas(text))
     for week_start in weeks:
-        payload = build_payload(week_start)
-        if not has_data(payload):
-            log.info("canopy report: week %s has no data, skipped", week_start)
+        if is_pruned(week_start):
+            log.warning("canopy report: week %s is no longer all in the request log, skipped",
+                        week_start)
             continue
-        ok = _try(f"week {week_start}", lambda p=payload: _report(client, p)) and ok
+        try:
+            payload = build_payload(week_start)
+        except Exception as exc:  # noqa: BLE001 - as in `_try`
+            log.warning("canopy report: week %s not counted, skipped (%s)", week_start,
+                        type(exc).__name__)
+            ok = False
+            continue
+        if not has_data(payload):
+            if payload["source"] == [REQUEST_LOG]:
+                log.warning("canopy report: the request log holds nothing for week %s, skipped",
+                            week_start)
+                ok = False
+            else:
+                log.info("canopy report: week %s has no data, skipped", week_start)
+            continue
+        ok = _try(f"week {week_start}", lambda p=payload: _report(client, p, version)) and ok
     return ok

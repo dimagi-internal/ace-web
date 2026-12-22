@@ -6,7 +6,8 @@ no errors and no latency, and which ace-web cannot read back. This is the
 server-side record the weekly area report (`usage.py`) counts.
 
 What is recorded is the minimum for counts: area, status, duration, an
-exception class name, the user's id and an opaque visit hash. Never the path,
+exception class name, the user's id, an opaque visit hash and whether a person
+or an agent made it. Never the path,
 query string, IP, user agent or any content. Health checks, static files and
 bots are not recorded at all. A failure to record never fails the request.
 """
@@ -79,6 +80,27 @@ def _visit_key(request) -> str:
     return digest.hexdigest()[:16]
 
 
+def _actor(request) -> str:
+    """Whether a person or an agent made this request, from its credential alone.
+
+    A bearer header (a token, or an MCP call, which carries its caller's), a cookie
+    traded for a token, or a canopy-delegated MCP call is software, even when it acts
+    for a person. A browser session someone signed in to is a person. With none of
+    them nothing tells the two apart, so it is `unclear`, never a guess.
+    """
+    from apps.auth.mfa_enforcement import acts_by_token
+    from apps.canopy.grant import current_delegation
+
+    from .models import Actor
+
+    if (current_delegation() is not None or acts_by_token(request)
+            or request.headers.get("Authorization", "").startswith("Bearer ")):
+        return Actor.AGENT
+    if getattr(getattr(request, "user", None), "is_authenticated", False):
+        return Actor.PERSON
+    return Actor.UNCLEAR
+
+
 class AreaUsageMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -122,6 +144,7 @@ class AreaUsageMiddleware:
             error_class=error_class,
             user_id=user_id,
             visit=_visit_key(request),
+            actor=_actor(request),
         )
         if random.randrange(_PRUNE_ONE_IN) == 0:
             prune()
