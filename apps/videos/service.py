@@ -293,12 +293,11 @@ def read_parsed_spec(workspace: Workspace, slug: str, run_id: str) -> dict | Non
     if "beats" not in parsed:
         parsed["beats"] = _resolved_beats(parsed.get("beat_overrides") or {})
     # Scrub ruamel's round-trip wrappers (ScalarFloat / ScalarInt /
-    # CommentedMap / CommentedSeq) to plain Python types. orjson refuses
-    # to serialize float/int subclasses, so the moment a trim edit writes
-    # `start_seconds: 8.0` and we re-read the spec, GET /runs/<id> 500s
-    # with "Type is not JSON serializable: ScalarFloat". CommentedMap
-    # and CommentedSeq inherit dict/list and serialize fine on their
-    # own, but their nested values still need recursion. Done here at
+    # CommentedMap / CommentedSeq) to plain Python types, so no JSON writer has to
+    # cope with float/int subclasses: a trim edit writes `start_seconds: 8.0`,
+    # and re-reading the spec yields a ScalarFloat. CommentedMap and
+    # CommentedSeq inherit dict/list, but their nested values still need
+    # recursion. Done here at
     # the read boundary so callers downstream get vanilla Python dicts.
     return _scrub_ruamel(parsed)
 

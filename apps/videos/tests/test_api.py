@@ -150,9 +150,7 @@ def test_get_run_detail_includes_parsed_spec(member_client, videos_root, fake_dr
 def test_get_run_detail_serializes_trim_floats(member_client, videos_root, fake_drive):
     """Regression: a clip-trim edit writes float start_seconds/duration_seconds
     via ruamel.yaml, which loads them back as `ScalarFloat` (a float
-    subclass orjson refuses to serialize). Without the scrub step at the
-    service boundary, the next GET /runs/<id> 500s with
-    `Type is not JSON serializable: ScalarFloat`. See fix in
+    subclass). The next GET /runs/<id> must return them as plain numbers. See
     apps/videos/service._scrub_ruamel."""
     client, _ = member_client
     # Save a trim — same path the React drawer uses.
