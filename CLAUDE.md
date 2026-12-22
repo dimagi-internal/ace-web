@@ -115,6 +115,7 @@ channel layer, presence and caches. Versions: `pyproject.toml`, `frontend/packag
 **Product areas**
 - `.canopy/product-areas.yaml` names ace-web's product areas; a new API route or SPA page must be claimed by an area's `routes` (`apps/analytics/tests/test_product_areas_manifest.py` fails otherwise). Never rename or reuse an area key.
 - ace-web sends its manifest and weekly usage to canopy itself, signed with its host-site key (`apps/analytics/canopy_report.py`); never give an agent a staff token to pull them. Log a failed send by code and status only.
+- Anything logged at ERROR, and any unhandled exception, is counted and reported to canopy by class and place only (`apps/analytics/error_reports.py`); log an expected refusal below ERROR.
 - The area-usage report is counts only: no ids, emails, slugs, paths or messages (`apps/analytics/tests/test_area_usage.py`). `docs/architecture/analytics.md`.
 
 **Runtime**

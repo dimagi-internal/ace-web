@@ -120,6 +120,10 @@ ENV HOME=/home/app
 # Where the System Overview, skill registry and run forking read the ACE plugin.
 ENV ACE_PLUGIN_PATH=/app/vendor/ace
 
+# The commit this image is, for the errors it reports. Last, because it changes every build.
+ARG APP_RELEASE=""
+ENV APP_RELEASE=${APP_RELEASE}
+
 EXPOSE 8000
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

@@ -545,6 +545,11 @@ ACE_RESUME_SWEEP_CALLERS = env.list("ACE_RESUME_SWEEP_CALLERS", default=[])
 # kept this many days. Off switch: ANALYTICS_RECORD_REQUESTS=false.
 ANALYTICS_RECORD_REQUESTS = env.bool("ANALYTICS_RECORD_REQUESTS", default=True)
 ANALYTICS_RETENTION_DAYS = env.int("ANALYTICS_RETENTION_DAYS", default=120)
+# Tell canopy which errors ace-web has (apps/analytics/error_reports.py). On in
+# production; CANOPY_REPORT_ERRORS=false is the off switch.
+CANOPY_REPORT_ERRORS = env.bool("CANOPY_REPORT_ERRORS", default=False)
+# The commit this image was built from (the deploy's build arg); empty in development.
+APP_RELEASE = env("APP_RELEASE", default="")
 
 # --- Allowed email domains ---
 # Empty list = allow any Connect-authenticated user. Workspace memberships

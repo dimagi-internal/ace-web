@@ -111,6 +111,7 @@ jobs:
           provenance: false
           build-args: |
             ACE_REF=${{ steps.ace-ref.outputs.sha }}
+            APP_RELEASE=${{ github.sha }}
           tags: |
             ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:latest
             ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPO_BACKEND }}:${{ env.IMAGE_TAG }}
