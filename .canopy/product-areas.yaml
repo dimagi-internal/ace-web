@@ -11,6 +11,8 @@
 #   `*` stands for exactly one path segment (a workspace slug, an opp slug, a
 #   run id). The most specific matching prefix wins (most segments, then the
 #   fewest `*`), so a narrower area can sit inside a wider one.
+# kind: a `foundation` is what the other areas stand on, which canopy judges on whether it fails,
+#   not on how much it is used; an area with no `kind` is a feature.
 # keys are stable: never rename or reuse a retired key.
 product: ace-web
 name: ACE Web
@@ -234,6 +236,7 @@ areas:
 
   - key: workspaces
     name: Workspaces and members
+    kind: foundation
     description: >-
       Create and configure workspaces (Drive root, defaults), invite people,
       accept invites, and change or remove members' roles.
@@ -254,6 +257,7 @@ areas:
 
   - key: account
     name: Sign-in and account
+    kind: foundation
     description: >-
       Sign in (password with a second factor, Google, or Connect), manage
       two-step sign-in, and personal settings such as presence.
@@ -271,6 +275,7 @@ areas:
 
   - key: tokens
     name: Personal tokens and CLI sign-in
+    kind: foundation
     description: >-
       Mint and revoke the personal access tokens that the ACE CLI, scripts and
       MCP clients use to call ace-web.
@@ -286,6 +291,7 @@ areas:
 
   - key: system-overview
     name: System overview
+    kind: foundation
     description: >-
       Staff view of the ACE plugin ace-web is running: its agents, skills,
       skill products and version, and a plugin refresh.
