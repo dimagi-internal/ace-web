@@ -349,7 +349,7 @@ def test_refresh_records_the_cache_metadata_over_the_bytes_it_actually_stored():
     _turn(s, 1, "turn-a")
     exchange, fetch = _canopy_up({"turn-a": LINE_A})
     with exchange, fetch:
-        row = sources.refresh_canopy_cache(s)
+        row, _reason = sources.refresh_canopy_cache(s)
     assert row is not None
     assert row.raw_bytes == len(LINE_A)
     assert row.line_count == 1
@@ -505,6 +505,35 @@ def test_an_empty_transcript_for_a_completed_turn_is_not_treated_as_success():
         read = sources.read_session_transcript(s)
     assert read.complete is False
     assert not IngestUpload.objects.filter(session=s, source="canopy").exists()
+
+
+@override_settings(**ON)
+def test_a_turn_canopy_kept_no_transcript_for_is_not_reported_as_an_error(caplog):
+    """canopy answered; it just holds nothing. That is permanent for a turn its
+    runner drove over ACP, so an ERROR here is one per page view, forever."""
+    _user, s = _session(canopy_session_id="sess-1")
+    _turn(s, 1, "turn-a")
+    exchange, fetch = _canopy_up({"turn-a": b""})
+    with exchange, fetch, caplog.at_level("WARNING", logger="apps.ingest"):
+        read = sources.read_session_transcript(s)
+    assert (read.raw, read.reason, read.complete) == (None, "canopy-no-transcript", False)
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+
+
+@override_settings(**ON)
+def test_a_failed_fetch_is_still_an_error(caplog):
+    from apps.canopy.client import CanopyError
+
+    _user, s = _session(canopy_session_id="sess-1")
+    _turn(s, 1, "turn-a")
+    with mock.patch("apps.canopy.client.visitor_token",
+                   return_value={"token": "t", "kind": "user"}), \
+         mock.patch("apps.canopy.transcripts.fetch_turn_transcript",
+                    side_effect=CanopyError(502, "down")), \
+         caplog.at_level("WARNING", logger="apps.ingest"):
+        read = sources.read_session_transcript(s)
+    assert read.reason == "canopy-unreachable"
+    assert [r.levelname for r in caplog.records] == ["ERROR"]
 
 
 @override_settings(**ON)
