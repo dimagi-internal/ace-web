@@ -197,6 +197,10 @@ class RunSummary:
     # counts so `phases_done` semantics are unchanged for existing callers,
     # while `lifecycle_status` stops claiming a broken run is complete.
     has_error_phase: bool = False
+    # True when this run's run_state.yaml is there but Drive would not give it
+    # to us. Every other field is then a blank, not a fact: the run must be
+    # shown as "couldn't read", never as queued or not started.
+    unreadable: bool = False
 
 
 def list_opp_runs(

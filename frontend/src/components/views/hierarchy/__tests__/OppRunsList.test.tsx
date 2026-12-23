@@ -7,7 +7,7 @@ import type { RunSummary } from "@/api/types.ws";
 const runs = vi.hoisted(() => ({ value: [] as RunSummary[] | null }));
 
 vi.mock("@/hooks/useOppRuns", () => ({
-  useOppRuns: () => runs.value,
+  useOppRuns: () => ({ runs: runs.value, error: null, retry: () => {} }),
 }));
 
 import { OppRunsList } from "../OppRunsList";

@@ -21,6 +21,7 @@ import { useReplay } from "../components/replay/useReplay";
 import { useOppSocket } from "../hooks/useOppSocket";
 import { useViewMode } from "../hooks/useViewMode";
 import { ClonedToBanner } from "@/components/opps/ClonedToBanner";
+import { DriveIncompleteNotice } from "@/components/opps/DriveUnreadable";
 import { OppSimulationsList, useOppSimulations } from "@/components/simulation/OppSimulations";
 import { simulationPath } from "@/api/simulations";
 import {
@@ -309,6 +310,9 @@ export default function OppRunPage() {
         onJumpToPhases={() => setView("phase")}
         workspaceSlug={workspaceSlug ?? ""}
       />
+      {snapshot.drive_incomplete && (
+        <DriveIncompleteNotice onRetry={() => load({ force: true })} className="border-x-0 border-t-0 px-6" />
+      )}
       <ClonedToBanner
         workspaceSlug={workspaceSlug ?? ""}
         slug={slug}

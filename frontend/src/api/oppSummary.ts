@@ -3,6 +3,7 @@
 // errors). The public summary URL is meant to circulate as a stakeholder
 // share link, with no cookies required.
 
+import { problemError } from "@/api/client";
 import { getCsrfToken } from "@/api/csrf";
 import type { Decision } from "@/api/types.ws";
 
@@ -97,6 +98,9 @@ export interface DecisionReaction {
 // Backed by phases.<phase>.products.* blocks in run_state.yaml as of
 // plugin v0.13.155-v0.13.172 state-consolidation.
 export interface OppSummaryPayload {
+  /** Sections the server could not read from Drive. Their blanks mean "we don't
+   *  know", not "there is none". Absent when everything was read. */
+  unreadable?: string[];
   opp: {
     workspace_slug: string;
     slug: string;
@@ -541,7 +545,7 @@ export async function getPublicOppSummary(
   const url = `${base}/api/opps/public/${encodeURIComponent(workspace)}/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/summary`;
   const resp = await fetch(url);
   if (!resp.ok) {
-    throw new Error(`getPublicOppSummary: ${resp.status}`);
+    throw problemError("getPublicOppSummary", resp.status, await resp.json().catch(() => null));
   }
   // A released clone can take over this run's link: the API 307s to the
   // clone's summary and fetch follows it. Move the page there too, so the

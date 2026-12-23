@@ -12,12 +12,15 @@ from ninja import NinjaAPI
 from ninja.errors import AuthenticationError, HttpError, ValidationError
 
 from apps.analytics.middleware import note_exception
+from apps.opps import drive_health
+from apps.opps.drive_client import DriveUnreadable
 
 from .auth import session_auth
 from .errors import (
     TYPE_AUTH,
     TYPE_INTERNAL,
     TYPE_NOT_FOUND,
+    TYPE_UPSTREAM,
     TYPE_VALIDATION,
     Problem,
     ProblemError,
@@ -112,6 +115,21 @@ def _on_http404(request: HttpRequest, exc: Http404) -> HttpResponse:
         status=404,
         detail=str(exc) if str(exc) else None,
         instance=request.path,
+    )
+    return _problem_response(request, problem)
+
+
+@api.exception_handler(DriveUnreadable)
+def _on_drive_unreadable(request: HttpRequest, exc: DriveUnreadable) -> HttpResponse:
+    """Drive did not answer: never a 404 or an empty 200 (apps/opps/drive_health.py)."""
+    drive_health.note_failure("request", exc)
+    problem = Problem(
+        type=TYPE_UPSTREAM,
+        title=drive_health.TITLE,
+        status=503,
+        detail=drive_health.DETAIL,
+        instance=request.path,
+        extras={"code": drive_health.CODE},
     )
     return _problem_response(request, problem)
 

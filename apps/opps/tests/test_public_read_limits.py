@@ -25,8 +25,9 @@ def wired(db, monkeypatch):
     class _Cached:
         def __init__(self, inner, bypass=False):
             seen["bypass"].append(bypass)
+            self.read_failures = []
 
-    monkeypatch.setattr("apps.opps.drive_cache.CachedDriveClient", _Cached)
+    monkeypatch.setattr("apps.opps.drive_health.CachedDriveClient", _Cached)
     monkeypatch.setattr("apps.opps.drive_client.get_drive_client", lambda **kw: object())
     monkeypatch.setattr("apps.opps.summary.build_summary_payload",
                         lambda *a, **kw: {"ok": True})

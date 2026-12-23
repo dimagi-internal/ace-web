@@ -74,7 +74,8 @@ from urllib.parse import urlparse
 import yaml
 from django.conf import settings
 
-from apps.opps.drive_client import DriveClient
+from apps.opps.drive_cache import CachedDriveClient
+from apps.opps.drive_client import DriveClient, DriveUnreadable
 from apps.opps.reactions import read_reactions
 
 log = logging.getLogger(__name__)
@@ -84,12 +85,17 @@ log = logging.getLogger(__name__)
 
 
 def _read_yaml(drive: DriveClient, file_id: str,
-               mime_type: str = "application/x-yaml") -> dict:
-    """Fetch and parse a YAML file by id. Returns ``{}`` on any failure.
+               mime_type: str = "application/x-yaml", *, strict: bool = False) -> dict:
+    """Fetch and parse a YAML file by id. Returns ``{}`` on any failure; a
+    failed Drive read is still on ``drive.read_failures``, which is how the
+    payload tells it from an empty file (``build_summary_payload``).
 
     Google Docs store YAML as plain text; pass the file's actual
     ``mime_type`` so ``get_content`` hits the export path instead of
     the raw-download path (which fails for Docs).
+
+    ``strict`` raises ``DriveUnreadable`` for a body that is not YAML (half
+    written, or mangled by hand): for a file whose emptiness is a claim.
     """
     try:
         content = drive.get_content(file_id, mime_type)
@@ -102,6 +108,8 @@ def _read_yaml(drive: DriveClient, file_id: str,
         return data if isinstance(data, dict) else {}
     except yaml.YAMLError as exc:
         log.warning("summary: parse yaml %s failed: %s", file_id, exc)
+        if strict:
+            raise DriveUnreadable(f"{file_id} is not valid YAML") from exc
         return {}
 
 
@@ -2625,6 +2633,37 @@ def _read_stage(state: dict) -> dict | None:
 # ─── Top-level entry point ─────────────────────────────────────────
 
 
+def _locate_run(drive: DriveClient, workspace, opp_slug: str, run_id: str):
+    """``(opp_folder, run_folder, state)``, or None when there is no such run.
+
+    ``run_state.yaml`` carries every per-run product, and its ABSENCE means
+    the run folder is not a run: ``/ace:run`` derives execution order from
+    ``phases.*.status``. A payload built from ``{}`` made "the fork stalled
+    before writing its state" look like "the run has not started" (ace-web#734),
+    so that is a 404. The caller checks ``drive.read_failures`` first: None
+    after a failed read is not an answer.
+    """
+    ace_root_id = getattr(workspace, "drive_root_folder_id", None)
+    if not ace_root_id:
+        return None
+    opp_folder = _find_folder(drive, ace_root_id, opp_slug)
+    runs_folder = _find_folder(drive, opp_folder.id, "runs") if opp_folder else None
+    run_folder = _find_folder(drive, runs_folder.id, run_id) if runs_folder else None
+    if opp_folder is None or run_folder is None:
+        return None
+    state_file = _find_in_folder(drive, run_folder.id, "run_state.yaml")
+    if state_file is None:
+        return None
+    state = _read_yaml(drive, state_file.id, state_file.mime_type, strict=True)
+    return opp_folder, run_folder, state
+
+
+def _read_opp_yaml(drive: DriveClient, opp_folder_id: str) -> dict:
+    """opp.yaml — identity + Connect program reference."""
+    f = _find_in_folder(drive, opp_folder_id, "opp.yaml")
+    return _read_yaml(drive, f.id, f.mime_type) if f is not None else {}
+
+
 def build_summary_payload(
     drive: DriveClient,
     *,
@@ -2650,7 +2689,8 @@ def build_summary_payload(
 
     Returns ``None`` when the workspace's ACE root, the opp folder, or
     the requested run folder can't be located, so callers can map to a
-    404 without leaking which segment was the miss.
+    404 without leaking which segment was the miss. Raises
+    ``DriveUnreadable`` when we could not look.
 
     ``viewer_plain`` asks for the PARTNER view (defaults to ``not
     viewer_is_member``): the API passes ``True`` for a ``viewer``-role
@@ -2681,41 +2721,33 @@ def build_summary_payload(
     if viewer_can_write is None:
         viewer_can_write = viewer_is_member
     team_view = bool(viewer_is_member) and not viewer_plain
-    ace_root_id = getattr(workspace, "drive_root_folder_id", None)
-    if not ace_root_id:
-        return None
+    if not isinstance(drive, CachedDriveClient):
+        drive = CachedDriveClient(drive, bypass=True)
 
-    opp_folder = _find_folder(drive, ace_root_id, opp_slug)
-    if opp_folder is None:
+    # The path down to run_state.yaml, and the file itself, decide whether
+    # there is a run and what every section says. If any of it could not be
+    # read we know nothing: not a 404, and not a page of "Not created"
+    # (ace-web#938).
+    located = _locate_run(drive, workspace, opp_slug, run_id)
+    if drive.read_failures:
+        raise drive.read_failures[0]
+    if located is None:
         return None
+    opp_folder, run_folder, state = located
 
-    # opp.yaml — identity + Connect program reference.
-    opp_yaml_file = _find_in_folder(drive, opp_folder.id, "opp.yaml")
-    opp_yaml: dict = {}
-    if opp_yaml_file is not None:
-        opp_yaml = _read_yaml(drive, opp_yaml_file.id, opp_yaml_file.mime_type)
+    # Everything past here is one section each: a failed read costs that
+    # section, which is named in ``unreadable`` so its blank is not read as
+    # "there is none".
+    unreadable: list[str] = []
 
-    runs_folder = _find_folder(drive, opp_folder.id, "runs")
-    if runs_folder is None:
-        return None
-    run_folder = _find_folder(drive, runs_folder.id, run_id)
-    if run_folder is None:
-        return None
+    def _section(name: str, read):
+        before = len(drive.read_failures)
+        value = read()
+        if len(drive.read_failures) > before:
+            unreadable.append(name)
+        return value
 
-    # run_state.yaml — every per-run product. Its ABSENCE means the run
-    # folder is not a run: `/ace:run` derives execution order from
-    # `phases.*.status`, and every section below reads out of `state`.
-    #
-    # Returning a payload built from `{}` (as this did until ace-web#734)
-    # served HTTP 200 with an empty body for a fork that stalled before
-    # writing its state file — making "the fork failed" and "the run has
-    # not started" indistinguishable from the API, and rendering a
-    # summary page with nothing on it. `None` maps to 404 in the caller,
-    # which is the honest answer.
-    state_file = _find_in_folder(drive, run_folder.id, "run_state.yaml")
-    if state_file is None:
-        return None
-    state: dict = _read_yaml(drive, state_file.id, state_file.mime_type) or {}
+    opp_yaml = _section("opp", lambda: _read_opp_yaml(drive, opp_folder.id))
 
     # Measure every Drive link's real sharing state in ONE concurrent
     # batch before the section readers run (ace-web#740). Sequential
@@ -2751,10 +2783,11 @@ def build_summary_payload(
         if workspace_slug
         else None
     )
-    decisions = _read_decisions(drive, run_folder.id)
-    decision_edits = _read_decision_edits(drive, opp_folder.id)
+    decisions = _section("decisions", lambda: _read_decisions(drive, run_folder.id))
+    decision_edits = _section(
+        "decision_edits", lambda: _read_decision_edits(drive, opp_folder.id))
 
-    return {
+    payload = {
         "opp": _read_opp(
             state, opp_yaml,
             workspace_slug=workspace_slug,
@@ -2770,7 +2803,7 @@ def build_summary_payload(
         # because that command deliberately writes no pointer into
         # `run_state.yaml`. `None` — and so absent from the page
         # entirely — on every run that never took the deep gate.
-        "deep_qa": _read_deep_qa(drive, run_folder.id, state),
+        "deep_qa": _section("deep_qa", lambda: _read_deep_qa(drive, run_folder.id, state)),
         "connect": _read_connect(state, access, run_id=run_id),
         "training": _read_training(state, access),
         "assistant": _read_assistant(state),
@@ -2798,24 +2831,25 @@ def build_summary_payload(
         # (ace#2420). `null` on every run that authored none, which is
         # most of them: the auditor must read absence as "this run has no
         # claims", not as a missing section.
-        "claims": _read_claims(
+        "claims": _section("claims", lambda: _read_claims(
             drive, run_folder.id, viewer_is_member=team_view,
-        ),
+        )),
         # Private review ledgers follow MEMBERSHIP, not the team view: any
         # signed-in workspace member (viewer and up) sees them — reviewers
         # are invited as editors and should see the feedback (owner
         # decision 2026-10-08). Only a non-member has them omitted.
-        "feedback": _read_feedback(
+        "feedback": _section("feedback", lambda: _read_feedback(
             drive, opp_folder.id, viewer_is_member=bool(viewer_is_member),
             access=access,
-        ),
+        )),
         "decisions": decisions,
         # Partner reactions collected on this page, keyed by decision id.
         # Written by apps.opps.reactions into the same feedback records
         # the ledgers above are rendered from, so a comment left here is
         # reachable from the ledger the next run publishes — not a write
         # into a store nothing reads.
-        "reactions": read_reactions(drive, opp_folder.id, run_id=run_id),
+        "reactions": _section(
+            "reactions", lambda: read_reactions(drive, opp_folder.id, run_id=run_id)),
         # Human-set answers, keyed by decision id — the SAME
         # `inputs/decision-overrides.yaml` the Workbench's authenticated
         # editor writes and the plugin binds on the next run, projected
@@ -2831,3 +2865,8 @@ def build_summary_payload(
             "can_write": bool(viewer_is_member and viewer_can_write),
         },
     }
+    # Present only when something could not be read: section names, in payload
+    # order. The page turns them into one plain notice.
+    if unreadable:
+        payload["unreadable"] = unreadable
+    return payload

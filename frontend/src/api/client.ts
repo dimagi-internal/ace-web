@@ -8,6 +8,20 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * An `ApiError` for a failed v2 response: `code` is the problem body's
+ * `extras.code` (e.g. `drive_unreadable`), `not-found` for a bare 404, else
+ * `http-<status>`. "It isn't there" and "we couldn't read it" need different
+ * words, and only the code tells them apart.
+ */
+export function problemError(where: string, status: number, problem: unknown): ApiError {
+  const code = (problem as { extras?: { code?: unknown } | null } | null | undefined)?.extras?.code;
+  return new ApiError(
+    typeof code === "string" ? code : status === 404 ? "not-found" : `http-${status}`,
+    `${where}: ${status}`,
+  );
+}
+
 // Vite exposes the base path at import.meta.env.BASE_URL.
 // It's '/ace/' in prod and '/' in local dev.
 const API_PREFIX = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");

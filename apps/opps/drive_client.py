@@ -28,6 +28,12 @@ from apps.service_accounts import registry
 log = logging.getLogger(__name__)
 
 
+class DriveUnreadable(RuntimeError):
+    """Drive did not answer, so what is there is UNKNOWN — never "nothing".
+
+    See ``apps/opps/drive_health.py``."""
+
+
 def q_literal(value: str) -> str:
     """``value`` escaped for use inside a single-quoted Drive ``q`` string.
 
@@ -561,6 +567,7 @@ class GoogleDriveClient(DriveClient):
             http=self._thread_http())
         return content if isinstance(content, bytes) else content.encode("utf-8")
 
+    @_drive_retry
     def _get_content_threadsafe(self, file_id: str, mime_type: str) -> str:
         """get_content's read path, but with a per-thread transport."""
         http = self._thread_http()
