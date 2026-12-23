@@ -49,7 +49,7 @@ manifest:
   field-group-around-woman: library:video/field-broll/field-group-around-woman.mp4
   mobile-learn: library:video/mobile-screencast/mobile-learn.mp4
   mobile-mapping: library:video/mobile-screencast/mobile-mapping.mp4
-  web-microplan: library:video/web-screencast/web-microplan.mp4
+  web-superset-graphs: library:video/web-screencast/web-superset-graphs.mp4
   mobile-pay: library:video/mobile-screencast/mobile-pay.mp4
 
 scene:
@@ -71,7 +71,7 @@ product:
     - asset: "@mobile-mapping"
       caption: "Deliver — door to door"
       is_demo_clip: true
-    - asset: "@web-microplan"
+    - asset: "@web-superset-graphs"
       caption: "Verify — the moment it happens"
       is_demo_clip: true
     - asset: "@mobile-pay"

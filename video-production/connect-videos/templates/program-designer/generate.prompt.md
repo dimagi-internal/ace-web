@@ -114,11 +114,10 @@ clips wired in the example:
 
 - scene.clips: `@field-walking-towards-house`, `@field-group-around-woman`
 - product.beats (4): `@mobile-learn`, `@mobile-mapping` (GPS),
-  `@web-microplan` (NM verification review), `@mobile-pay`
+  `@web-superset-graphs` (verify / data checks), `@mobile-pay`
 
 Spare scene clips you may add (scene.clips max 6):
-`field-walking-in-market-flws.mp4`, and `web-superset-graphs.mp4` for a
-dashboard moment. There are only four product slots (`product.beats`
+`field-walking-in-market-flws.mp4`. There are only four product slots (`product.beats`
 max 4) — don't drop an app beat to fit b-roll.
 
 ## Provenance

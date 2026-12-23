@@ -22,7 +22,7 @@ const isVideo = (s: string) => /\.(mp4|webm|mov)$/i.test(s);
 // comment: `mobile-*` = phone screencasts, `web-*` = web/Labs
 // dashboards, `field-*` = b-roll. After applyManifestRefs() the alias
 // stem is still visible as the filename basename — e.g.
-// `assets/programs/chc/web-microplan.mp4` — so a basename match is
+// `assets/programs/chc/web-superset-graphs.mp4` — so a basename match is
 // the safe signal.
 const isWebScreencast = (s: string) => {
   const base = s.split("/").pop() ?? s;
