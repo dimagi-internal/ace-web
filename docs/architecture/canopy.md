@@ -20,7 +20,7 @@ REST surface the SPA uses), `apps/canopy/grant.py` (canopy calling us back) and
 - **The assertion.** `client._assertion` / `client.arrival` sign a 60-second,
   single-use visitor assertion (`iss` = `CANOPY_APP_NAME`, `sub` = the person,
   `aud` = canopy, `kid` = RFC 7638 thumbprint) through the canopy SDK
-  (`canopy_sdk.host`, package `dimagi-canopy`, pinned by tag in
+  (`canopy_sdk.host`, package `dimagi-canopy`, pinned to a release wheel in
   `pyproject.toml`). `client.visitor_token` trades it at canopy's contact-token
   endpoint for a short-lived token. The arrival always carries `agent_slug`
   (`CANOPY_AGENT_SLUG`), which names the canopy tenant — without it canopy

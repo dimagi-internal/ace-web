@@ -27,7 +27,7 @@ dependencies = [
     # The canopy SDK's Python half (host grant contract v1): signs the visitor
     # assertion and the ID-JAG, redeems the jwt-bearer grant, verifies DPoP at
     # our MCP. Import name `canopy_sdk`; the distribution name may change, the
-    # import will not. Pinned by tag below.
+    # import will not. Pinned to a release wheel below.
     "dimagi-canopy[django,ondemand]",
     "argon2-cffi>=23.1",
     # Password sign-in + its REQUIRED second factor (TOTP, recovery codes, WebAuthn):
@@ -44,7 +44,7 @@ dependencies = [
 # only on the local DriveClient Protocol, not the Google SDK.
 [tool.uv.sources]
 canopy-agent-runs = { git = "https://github.com/dimagi-internal/canopy-web.git", subdirectory = "packages/canopy_agent_runs", tag = "canopy-agent-runs-v0.1.4" }
-dimagi-canopy = { git = "https://github.com/dimagi-internal/canopy-web.git", subdirectory = "sdk/python", tag = "dimagi-canopy-v0.46.0" }
+dimagi-canopy = { url = "https://github.com/dimagi-internal/canopy-web/releases/download/dimagi-canopy-v0.49.0/dimagi_canopy-0.49.0-py3-none-any.whl" }
 
 [project.optional-dependencies]
 dev = [
