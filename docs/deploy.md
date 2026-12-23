@@ -9,7 +9,7 @@ ships). This doc also owns local dev, the merge process and observability.
 ## What runs
 
 - **Account / region:** `858923557655`, `us-east-1`; cluster `labs-jj-cluster`,
-  service `labs-jj-ace-web`, `DesiredCount: 2`.
+  service `labs-jj-ace-web`, `DesiredCount: 1`, 0.5 vCPU / 1 GB per task.
 - **Task:** two containers — `api` (Django + Channels under uvicorn, port 8000)
   and `web` (nginx serving the Vite bundle on port 3000 and reverse-proxying
   `/ace/api/`, `/ace/auth/`, `/ace/admin/`, `/ace/static/`, `/ace/ws/` and the
@@ -37,7 +37,9 @@ ships). This doc also owns local dev, the merge process and observability.
 
 ### Any task serves any browser
 
-Two tasks run, target-group stickiness is **off**
+One task runs, so a crash is a short outage until ECS starts another. Every
+deploy still overlaps two (minimum healthy 100%, maximum 200%): the old task
+serves until the new one is healthy. Target-group stickiness is **off**
 (`stickiness.enabled: "false"`, stated rather than deleted because
 CloudFormation leaves a removed attribute at its last value), and live updates
 go through the Redis channel layer. **Any new in-process state must be safe

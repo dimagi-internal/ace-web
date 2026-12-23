@@ -30,8 +30,8 @@ reading at `config/asgi.py`, then `apps/common/channels_auth.py`,
   `config/redis_url.py`). The same Redis backs presence hashes through
   `apps/common/redis_client.py::get_redis` (one cached async client per
   process; re-creating it per call leaks sockets).
-- **The service runs more than one ECS task** (`DesiredCount` in
-  `deploy/aws/ace-web.cfn.yaml`). Any group broadcast must go through the Redis
+- **Two ECS tasks overlap on every deploy**, though only one runs between them
+  (`DesiredCount` in `deploy/aws/ace-web.cfn.yaml`). Any group broadcast must go through the Redis
   layer and any new in-process state must be cross-task safe — an in-memory
   layer or a module-level dict silently loses half the clients.
 - Tests use `InMemoryChannelLayer` (`config/settings/test.py`, `e2e.py`), and
