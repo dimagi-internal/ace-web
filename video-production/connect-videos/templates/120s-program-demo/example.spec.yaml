@@ -32,7 +32,7 @@ manifest:
   field-group-around-woman: library:video/field-broll/field-group-around-woman.mp4
   mobile-learn: library:video/mobile-screencast/mobile-learn.mp4
   mobile-mapping: library:video/mobile-screencast/mobile-mapping.mp4
-  web-microplan: library:video/web-screencast/web-microplan.mp4
+  web-superset-graphs: library:video/web-screencast/web-superset-graphs.mp4
   mobile-pay: library:video/mobile-screencast/mobile-pay.mp4
 
 # The template OWNS its structure: an explicit beats list of any length.
@@ -66,12 +66,12 @@ walkthrough:
   learn_to_deliver:   { asset: "@mobile-learn",                lower_third: "Certified — Deliver app unlocks" }
   deliver:            { asset: "@mobile-mapping",              lower_third: "Deliver app — guided home visits" }
   payment:            { asset: "@mobile-pay",                  lower_third: "Paid on verified work" }
-  verification_intro: { asset: "@web-microplan",              lower_third: "How do you know it happened?" }
-  network_manager:    { asset: "@web-microplan",              lower_third: "Network Manager — verification rules" }
-  audit_image:        { asset: "@web-microplan",              lower_third: "Image audit — ANC cards" }
+  verification_intro: { asset: "@web-superset-graphs",        lower_third: "How do you know it happened?" }
+  network_manager:    { asset: "@web-superset-graphs",        lower_third: "Network Manager — verification rules" }
+  audit_image:        { asset: "@web-superset-graphs",        lower_third: "Image audit — ANC cards" }
   audit_gps:          { asset: "@mobile-mapping",              lower_third: "GPS audit — location checks" }
   flw_lifecycle:      { asset: "@mobile-learn",                lower_third: "Worker lifecycle — probation & recovery" }
-  program_manager:    { asset: "@web-microplan",              lower_third: "Audit-of-Audits dashboard" }
+  program_manager:    { asset: "@web-superset-graphs",        lower_third: "Audit-of-Audits dashboard" }
   closing:            { asset: "@field-walking-towards-house", lower_third: "The visit reaches the mother" }
 
 narration:
