@@ -89,9 +89,8 @@ Resources:
       HealthCheckIntervalSeconds: 5
       HealthCheckTimeoutSeconds: 4
       HealthyThresholdCount: 2
-      # 6 checks (30s), the same patience as the container health check. One task
-      # serves everything, so giving up on it after a 15s stall would turn the
-      # stall into an outage.
+      # 6 checks (30s), the same patience as the container health check. At 3, a
+      # 15s stall made ECS replace the only task.
       UnhealthyThresholdCount: 6
       Matcher:
         HttpCode: "200"
@@ -179,8 +178,8 @@ Resources:
     Properties:
       Family: labs-jj-ace-web
       # A full vCPU because one task serves everything from one Python process: at
-      # 0.5, browsing the Workbench stalled health checks for up to 15s, over and
-      # over. 2 GB is the least Fargate allows with it; both containers use about
+      # 0.5 a boot takes twice as long, and slow Workbench loads ran the DB pool dry
+      # far more often. 2 GB is the least Fargate allows with it; both containers use about
       # 400 MB. Not sized for a silent video render (headless Chromium):
       # docs/architecture/videos.md.
       Cpu: "1024"
@@ -288,6 +287,11 @@ Resources:
               Value: "https://connect.dimagi.com"
             - Name: CSRF_TRUSTED_ORIGINS
               Value: "https://labs.connect.dimagi.com"
+            # Per task, and one task serves everything. Total connections to the shared
+            # RDS = this x DesiredCount (double that during a deploy), so lower it if
+            # the count goes up. Too few and requests wait 10s for one, then 503.
+            - Name: DB_POOL_MAX_SIZE
+              Value: "16"
             # Verify the RDS certificate (config/db_tls.py). DB_TLS_PROBE read ok=true
             # in /ecs/labs-jj-ace-web first. Rollback: delete these two lines, deploy.
             - Name: DB_SSLMODE
