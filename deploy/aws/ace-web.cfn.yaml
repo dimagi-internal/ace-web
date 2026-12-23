@@ -175,8 +175,10 @@ Resources:
     DeletionPolicy: Retain
     Properties:
       Family: labs-jj-ace-web
-      Cpu: "1024"
-      Memory: "4096"
+      # Both containers together use about 400 MB. Not sized for a silent video
+      # render (headless Chromium): docs/architecture/videos.md.
+      Cpu: "512"
+      Memory: "1024"
       NetworkMode: awsvpc
       RequiresCompatibilities: [FARGATE]
       ExecutionRoleArn: !Ref ExecutionRoleArn
@@ -195,12 +197,15 @@ Resources:
           # admit it as soon as it answers. Retries 6 keeps the old tolerance
           # for a transient DB/redis blip at roughly the same order (30s of
           # consecutive failures before ECS replaces the task, was 90s).
+          # StartPeriod 90: a boot is mostly CPU work (~28s from image pulled to
+          # serving at 1 vCPU, so about double at 0.5). At 30 a slow boot would be
+          # killed at ~60s. It does not delay a boot that is ready sooner.
           HealthCheck:
             Command: ["CMD-SHELL", "curl -f http://localhost:8000/api/health || exit 1"]
             Interval: 5
             Timeout: 4
             Retries: 6
-            StartPeriod: 30
+            StartPeriod: 90
           Environment:
             - Name: ACE_ALLOWED_EMAIL_DOMAINS
               Value: "dimagi.com,dimagi-ai.com,dimagi-associate.com"
@@ -371,7 +376,10 @@ Resources:
       ServiceName: labs-jj-ace-web
       Cluster: !Ref ClusterName
       LaunchType: FARGATE
-      DesiredCount: 2
+      # One task: a crash is a short outage until ECS starts a replacement.
+      # Deploys still overlap two (DeploymentConfiguration below), so state must
+      # stay safe across tasks.
+      DesiredCount: 1
       TaskDefinition: !Ref TaskDefinition
       NetworkConfiguration:
         AwsvpcConfiguration:

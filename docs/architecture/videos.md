@@ -75,7 +75,9 @@ videos/
   `explorer.tar.gz` and `feedback.md` to the run's Drive folder, then
   best-effort publishes newly synthesized audio to the audio library.
 - **Labs does not render voiced videos**: the task has no `ELEVENLABS_API_KEY`
-  (`deploy/aws/ace-web.cfn.yaml`). Voiced renders run on a workstation via
+  (`deploy/aws/ace-web.cfn.yaml`), so `render.ts` exits before Chromium starts.
+  The task is not sized for Chromium either: raise its memory in that file
+  before enabling renders there. Voiced renders run on a workstation via
   `scripts/render_locally.py --publish` (host Node/Chromium; Drive staging and
   publishing through the Django container). Inside Docker on macOS the in-app
   Re-render fails because the bind-mounted macOS `node_modules` cannot run in

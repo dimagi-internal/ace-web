@@ -119,7 +119,7 @@ channel layer, presence and caches. Versions: `pyproject.toml`, `frontend/packag
 - The area-usage report is counts only: no ids, emails, slugs, paths or messages (`apps/analytics/tests/test_area_usage.py`). `docs/architecture/analytics.md`.
 
 **Runtime**
-- The service runs more than one ECS task: in-process state must be safe across tasks (Redis channel layer, never `InMemoryChannelLayer` outside tests). WebSocket routes carry no `/ace` prefix; the nginx proxy strips it.
+- Deploys overlap two ECS tasks (one runs otherwise): in-process state must be safe across tasks (Redis channel layer, never `InMemoryChannelLayer` outside tests). WebSocket routes carry no `/ace` prefix; the nginx proxy strips it.
 - Validate video slugs and run ids with `apps/videos/service.py::is_valid_slug` before any subprocess.
 - The ACE plugin is vendored at `/app/vendor/ace` and refreshed from ACE `main` at container start (`scripts/refresh-ace-plugin.sh`; kill-switch `ACE_PLUGIN_AUTO_UPDATE=false`). It is read, never run. `docs/deploy.md`.
 - Errors are RFC 7807 `application/problem+json`; success responses are bare typed payloads. `/api/health` is public.
