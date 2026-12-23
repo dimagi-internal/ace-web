@@ -800,5 +800,5 @@ export interface StructureTree {
   // "canopy-unreachable": the run executed on canopy and its transcript could
   // not be fetched. Distinct from "no-raw-jsonl" (nothing was ever recorded) —
   // nothing is lost, so the UI must not tell the user to re-upload.
-  unavailable_reason?: "no-raw-jsonl" | "parse-failed" | "canopy-unreachable";
+  unavailable_reason?: "no-raw-jsonl" | "parse-failed" | "canopy-unreachable" | "canopy-no-transcript";
 }

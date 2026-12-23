@@ -51,13 +51,17 @@ Cache rules (`refresh_canopy_cache`, `_cache_is_provisional`):
 - **All-or-nothing compose.** If any turn's fetch fails, or a turn ace-web
   recorded as `complete` comes back empty, nothing is written — a cache holding
   turns 1..n-1 while claiming to be the whole run yields a silently low cost.
+- **A completed turn can have no transcript for good.** canopy's runner uploads
+  one only for turns it drives as `claude -p`, not over ACP. That reads as
+  `canopy-no-transcript` and logs a warning; a failed fetch logs an error.
 - **Provisional window.** canopy may append to an already-terminal turn, so a
   turn still running or finished within `TRANSCRIPT_SETTLE_SECONDS` forces a
   refetch regardless of the turn-id key.
 - The cache is stale if the turn-id list changed or the composed bytes no
   longer start with the current local prefix.
 - A canopy outage never 500s a read: `TranscriptRead` carries `raw`, a
-  `reason` (`no-raw-jsonl` / `parse-failed` / `canopy-unreachable`) and
+  `reason` (`no-raw-jsonl` / `parse-failed` / `canopy-unreachable` /
+  `canopy-no-transcript`) and
   `complete=False` when canopy holds bytes we could not get.
 
 ## Cost & timing — `Session.cost_breakdown`

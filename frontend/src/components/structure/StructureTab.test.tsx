@@ -159,6 +159,19 @@ describe("StructureTab", () => {
     expect(screen.queryByText(/re-upload/i)).not.toBeInTheDocument();
   });
 
+  it("says canopy kept no transcript rather than blaming the connection", async () => {
+    vi.spyOn(structureApi, "getSessionStructure").mockResolvedValue({
+      schema_version: 0,
+      session: null,
+      phases: [],
+      unavailable_reason: "canopy-no-transcript",
+    });
+    render(<StructureTab slug="sess-4" workspaceSlug="ws" />);
+
+    expect(await screen.findByText(/has no raw transcript/i)).toBeInTheDocument();
+    expect(screen.queryByText(/reload|re-upload/i)).not.toBeInTheDocument();
+  });
+
   it("surfaces a load error instead of silently rendering nothing", async () => {
     vi.spyOn(structureApi, "getSessionStructure").mockRejectedValue(
       new Error("boom"),

@@ -31,6 +31,10 @@ import gzip
 import hashlib
 import logging
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from apps.sessions.models import IngestUpload
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +64,7 @@ class TranscriptRead:
     # "" when raw is present. Otherwise one of the `unavailable_reason` values
     # the structure view renders.
     reason: str = ""
-    # False when we know canopy holds transcript we could not get.
+    # False when we know the run has transcript we could not get.
     complete: bool = True
 
 
@@ -164,11 +168,13 @@ def _cache_is_provisional(session) -> bool:
     return (timezone.now() - stamp).total_seconds() < TRANSCRIPT_SETTLE_SECONDS
 
 
-def refresh_canopy_cache(session):
+def refresh_canopy_cache(session) -> tuple[IngestUpload | None, str]:
     """Pull every turn's transcript from canopy and re-seat the CANOPY row.
 
-    Returns the IngestUpload, or None when there is nothing to fetch or the
-    fetch failed. Raises nothing: a canopy outage must degrade to stale bytes,
+    Returns (row, ""), or (None, reason) when nothing was cached: "no-raw-jsonl"
+    (no canopy turns), "canopy-unreachable" (a fetch failed) or
+    "canopy-no-transcript" (canopy answered, and holds nothing for a turn that
+    completed). Raises nothing: a canopy outage must degrade to stale bytes,
     never to a 500 on the structure view.
 
     Two invariants:
@@ -185,7 +191,7 @@ def refresh_canopy_cache(session):
     turns = _canopy_turns(session)
     turn_ids = [tid for tid, _s in turns]
     if not turn_ids:
-        return None
+        return None, "no-raw-jsonl"
     try:
         person = client.act_as(_actor_email(session))
         blobs = [transcripts.fetch_turn_transcript(person.token, tid,
@@ -199,27 +205,31 @@ def refresh_canopy_cache(session):
             "canopy transcript fetch FAILED for session %s (cost will be missing, not wrong)",
             session.slug, exc_info=True,
         )
-        return None
+        return None, "canopy-unreachable"
 
     # An empty 200 is a normal answer for a turn that never produced output —
     # a cancelled or lost turn genuinely has nothing. It is NOT a normal answer
     # for a turn ace-web recorded as `complete`: that turn ran and said
-    # something, so an empty body means the runner has not flushed yet (or
-    # never will). Composing it as if it were finished yields a transcript that
-    # is short rather than smaller, which is invisible to every downstream
-    # check — so refuse the whole compose, exactly as a fetch error does.
+    # something, so an empty body means the runner has not flushed yet, or never
+    # will: canopy's runner uploads a raw transcript only for turns it drives as
+    # `claude -p`, not for the ones it drives over ACP. Composing it as if it were
+    # finished yields a transcript that is short rather than smaller, which is
+    # invisible to every downstream check — so refuse the whole compose, exactly
+    # as a fetch error does.
     missing = [
         tid
         for (tid, status), blob in zip(turns, blobs, strict=True)
         if not blob and status == "complete"
     ]
     if missing:
-        log.error(
+        # `warning`: canopy answered, and every read of such a session lands here
+        # for good. There is no fault to report, only a transcript nobody kept.
+        log.warning(
             "canopy returned an EMPTY transcript for completed turn(s) %s on session %s; "
             "refusing to cache a short compose (cost will be missing, not wrong)",
             missing, session.slug,
         )
-        return None
+        return None, "canopy-no-transcript"
 
     # The local prefix leads, because it happened first. canopy's per-turn
     # transcripts are the CLI's per-invocation stdout, not a re-read of the
@@ -241,11 +251,11 @@ def refresh_canopy_cache(session):
     # worse, would happily land on the local one.
     row = _newest_row(session, IngestUpload.SOURCE_CANOPY)
     if row is None:
-        return IngestUpload.objects.create(session=session, **defaults)
+        return IngestUpload.objects.create(session=session, **defaults), ""
     for field, value in defaults.items():
         setattr(row, field, value)
     row.save(update_fields=list(defaults))
-    return row
+    return row, ""
 
 
 def read_session_transcript(session, *, force_refresh: bool = False) -> TranscriptRead:
@@ -277,27 +287,25 @@ def read_session_transcript(session, *, force_refresh: bool = False) -> Transcri
         or not cached.startswith(prefix)
         or _cache_is_provisional(session)
     )
-    fetch_failed = False
+    # Why the refresh cached nothing; "" when it worked or was not needed.
+    failure = ""
     if stale and wanted:
-        refreshed = refresh_canopy_cache(session)
+        refreshed, failure = refresh_canopy_cache(session)
         if refreshed is not None:
             row = refreshed
             cached, cached_reason = _decompress(row)
-        else:
-            # We KNOW canopy holds transcript we could not get: an unreachable
-            # canopy, a refused encoding, an over-ceiling turn, or a completed
-            # turn that came back empty. Whatever we serve below is a prefix of
-            # the run, not the run.
-            fetch_failed = True
+        # Otherwise the run has transcript we do not have: an unreachable canopy,
+        # a refused encoding, an over-ceiling turn, or a completed turn that came
+        # back empty. Whatever we serve below is a prefix of the run, not the run.
 
     if cached is not None:
-        return TranscriptRead(cached, "", complete=not fetch_failed)
+        return TranscriptRead(cached, "", complete=not failure)
     if prefix:
-        # canopy is unreachable and this session has local bytes. Half the run
+        # canopy gave us nothing and this session has local bytes. Half the run
         # beats none of it, and it is never MORE than the truth.
-        return TranscriptRead(prefix, "", complete=not fetch_failed)
-    if fetch_failed:
-        return TranscriptRead(None, "canopy-unreachable", complete=False)
+        return TranscriptRead(prefix, "", complete=not failure)
+    if failure:
+        return TranscriptRead(None, failure, complete=False)
     if cached_reason == "parse-failed":
         return TranscriptRead(None, "parse-failed")
     return TranscriptRead(None, "no-raw-jsonl")
