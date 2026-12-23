@@ -80,7 +80,7 @@ Resources:
       # 5s/4s, as canopy-web (its deploy/aws/canopy-web.cfn.yaml, 2026-09-08). At
       # 30s x 2 checks a healthy new task waited up to a minute to be admitted
       # before the old one could start draining. /api/health is a DB + redis
-      # ping that a task that is up answers at once. Unhealthy stays 3 checks.
+      # ping that a task that is up answers at once.
       #
       # The deploy role can apply this: it holds ModifyTargetGroup on this TG,
       # and canopy-web's role (same shape) changed its health check through the
@@ -89,7 +89,10 @@ Resources:
       HealthCheckIntervalSeconds: 5
       HealthCheckTimeoutSeconds: 4
       HealthyThresholdCount: 2
-      UnhealthyThresholdCount: 3
+      # 6 checks (30s), the same patience as the container health check. One task
+      # serves everything, so giving up on it after a 15s stall would turn the
+      # stall into an outage.
+      UnhealthyThresholdCount: 6
       Matcher:
         HttpCode: "200"
       # Declared here so CloudFormation is the ONLY writer. The deploy workflow
@@ -175,10 +178,13 @@ Resources:
     DeletionPolicy: Retain
     Properties:
       Family: labs-jj-ace-web
-      # Both containers together use about 400 MB. Not sized for a silent video
-      # render (headless Chromium): docs/architecture/videos.md.
-      Cpu: "512"
-      Memory: "1024"
+      # A full vCPU because one task serves everything from one Python process: at
+      # 0.5, browsing the Workbench stalled health checks for up to 15s, over and
+      # over. 2 GB is the least Fargate allows with it; both containers use about
+      # 400 MB. Not sized for a silent video render (headless Chromium):
+      # docs/architecture/videos.md.
+      Cpu: "1024"
+      Memory: "2048"
       NetworkMode: awsvpc
       RequiresCompatibilities: [FARGATE]
       ExecutionRoleArn: !Ref ExecutionRoleArn
@@ -197,9 +203,9 @@ Resources:
           # admit it as soon as it answers. Retries 6 keeps the old tolerance
           # for a transient DB/redis blip at roughly the same order (30s of
           # consecutive failures before ECS replaces the task, was 90s).
-          # StartPeriod 90: a boot is mostly CPU work (~28s from image pulled to
-          # serving at 1 vCPU, so about double at 0.5). At 30 a slow boot would be
-          # killed at ~60s. It does not delay a boot that is ready sooner.
+          # StartPeriod 90: a boot is mostly CPU work, ~28s from image pulled to
+          # serving. At 30 a slow boot would be killed at ~60s. It does not delay
+          # a boot that is ready sooner.
           HealthCheck:
             Command: ["CMD-SHELL", "curl -f http://localhost:8000/api/health || exit 1"]
             Interval: 5

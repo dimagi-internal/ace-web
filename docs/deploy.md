@@ -9,7 +9,7 @@ ships). This doc also owns local dev, the merge process and observability.
 ## What runs
 
 - **Account / region:** `858923557655`, `us-east-1`; cluster `labs-jj-cluster`,
-  service `labs-jj-ace-web`, `DesiredCount: 1`, 0.5 vCPU / 1 GB per task.
+  service `labs-jj-ace-web`, `DesiredCount: 1`, 1 vCPU / 2 GB per task.
 - **Task:** two containers — `api` (Django + Channels under uvicorn, port 8000)
   and `web` (nginx serving the Vite bundle on port 3000 and reverse-proxying
   `/ace/api/`, `/ace/auth/`, `/ace/admin/`, `/ace/static/`, `/ace/ws/` and the
