@@ -64,7 +64,7 @@ requires-dist = [
     { name = "channels", specifier = ">=4.1" },
     { name = "channels-redis", specifier = ">=4.2" },
     { name = "cryptography", specifier = ">=42" },
-    { name = "dimagi-canopy", extras = ["django", "ondemand"], git = "https://github.com/dimagi-internal/canopy-web.git?subdirectory=sdk%2Fpython&tag=dimagi-canopy-v0.46.0" },
+    { name = "dimagi-canopy", extras = ["django", "ondemand"], url = "https://github.com/dimagi-internal/canopy-web/releases/download/dimagi-canopy-v0.49.0/dimagi_canopy-0.49.0-py3-none-any.whl" },
     { name = "django", specifier = ">=6.1.4,<7.0" },
     { name = "django-allauth", extras = ["mfa"], specifier = ">=65.19,<66.0" },
     { name = "django-anymail", extras = ["amazon-ses"], specifier = ">=12" },
@@ -642,10 +642,13 @@ wheels = [
 
 [[package]]
 name = "dimagi-canopy"
-version = "0.46.0"
-source = { git = "https://github.com/dimagi-internal/canopy-web.git?subdirectory=sdk%2Fpython&tag=dimagi-canopy-v0.46.0#1becf65af0c577189c7cbe9d16907528aa8ad4e5" }
+version = "0.49.0"
+source = { url = "https://github.com/dimagi-internal/canopy-web/releases/download/dimagi-canopy-v0.49.0/dimagi_canopy-0.49.0-py3-none-any.whl" }
 dependencies = [
     { name = "pyjwt", extra = ["crypto"] },
+]
+wheels = [
+    { url = "https://github.com/dimagi-internal/canopy-web/releases/download/dimagi-canopy-v0.49.0/dimagi_canopy-0.49.0-py3-none-any.whl", hash = "sha256:8718ee330f20f2e43e1e52c42c40e4f66e1cd9dfbc16f1520772b3ca9d3f9e1b" },
 ]
 
 [package.optional-dependencies]
@@ -656,6 +659,21 @@ ondemand = [
     { name = "boto3" },
     { name = "redis" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "boto3", marker = "extra == 'ondemand'", specifier = ">=1.34" },
+    { name = "boto3", marker = "extra == 'test'", specifier = ">=1.34" },
+    { name = "django", marker = "extra == 'django'", specifier = ">=4.2" },
+    { name = "django", marker = "extra == 'test'", specifier = ">=4.2" },
+    { name = "fakeredis", marker = "extra == 'test'", specifier = ">=2.20" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.8,<3.0" },
+    { name = "pytest", marker = "extra == 'test'", specifier = ">=8" },
+    { name = "pytest-django", marker = "extra == 'test'", specifier = ">=4.8" },
+    { name = "pyyaml", marker = "extra == 'test'", specifier = ">=6" },
+    { name = "redis", marker = "extra == 'ondemand'", specifier = ">=5" },
+]
+provides-extras = ["django", "ondemand", "test"]
 
 [[package]]
 name = "django"
