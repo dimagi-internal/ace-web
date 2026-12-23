@@ -23,6 +23,7 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from apps.common.db import release_pooled_connections
 from apps.service_accounts import registry
 
 log = logging.getLogger(__name__)
@@ -394,6 +395,25 @@ class DriveClient(ABC):
         """
 
 
+def _authorized_http(credentials):
+    """The transport for every Google call: it gives the pooled database connection
+    back before each request, because an opp page can be many Drive reads
+    and goes on after the browser has left."""
+    import google_auth_httplib2
+    from googleapiclient.http import build_http
+
+    http = google_auth_httplib2.AuthorizedHttp(credentials, http=build_http())
+    send = http.request
+
+    @functools.wraps(send)
+    def request(*args, **kwargs):
+        release_pooled_connections()
+        return send(*args, **kwargs)
+
+    http.request = request
+    return http
+
+
 class GoogleDriveClient(DriveClient):
     """Real Google Drive implementation. Requires authenticated credentials."""
 
@@ -401,7 +421,8 @@ class GoogleDriveClient(DriveClient):
 
     def __init__(self, credentials):
         from googleapiclient.discovery import build
-        self._service = build("drive", "v3", credentials=credentials, cache_discovery=False)
+        self._service = build(
+            "drive", "v3", http=_authorized_http(credentials), cache_discovery=False)
         self._credentials = credentials
         self._docs_service = None  # Docs v1, built on first retarget_doc_ids
         # Per-thread transports. googleapiclient's service object is shared
@@ -415,12 +436,7 @@ class GoogleDriveClient(DriveClient):
         """An authorized http bound to the calling thread."""
         http = getattr(self._local, "http", None)
         if http is None:
-            import google_auth_httplib2
-            import httplib2
-
-            http = google_auth_httplib2.AuthorizedHttp(
-                self._credentials, http=httplib2.Http(timeout=60)
-            )
+            http = _authorized_http(self._credentials)
             self._local.http = http
         return http
 
@@ -716,7 +732,8 @@ class GoogleDriveClient(DriveClient):
         docs = self._docs_service
         if docs is None:
             from googleapiclient.discovery import build
-            docs = build("docs", "v1", credentials=self._credentials, cache_discovery=False)
+            docs = build(
+                "docs", "v1", http=_authorized_http(self._credentials), cache_discovery=False)
             self._docs_service = docs
         return docs
 

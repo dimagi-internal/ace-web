@@ -214,6 +214,13 @@ Overlay rules (the module docstring has the recipe):
   (non-members get 404). The public summary endpoints (`public_summary_router`) resolve the
   workspace from the URL instead.
 
+## Drive reads hold no database connection
+
+Each process has 8 pooled Postgres connections and a request keeps the one it used until it
+ends, even after the browser has gone. So the Drive transport (`apps/opps/drive_client.py::_authorized_http`)
+hands it back before every Google call (`apps/common/db.py::release_pooled_connections`). Don't call
+Drive inside `transaction.atomic()`: that connection has to stay checked out.
+
 ## Drive credentials
 
 - One shared Google service account, `ace-drive`, the same identity the `ace` CLI uses. It is
