@@ -28,6 +28,7 @@ django_asgi_app = get_asgi_application()
 from apps.api.mcp_server import build_http_app  # noqa: E402
 from apps.canopy import grant as canopy_grant  # noqa: E402
 from apps.common.channels_auth import AceSessionAuthMiddleware  # noqa: E402
+from apps.common.ws_disconnect import DropSendsAfterDisconnect  # noqa: E402
 from apps.opps.routing import websocket_urlpatterns as opps_ws_urlpatterns  # noqa: E402
 from apps.presence.routing import websocket_urlpatterns as presence_ws_urlpatterns  # noqa: E402
 
@@ -40,7 +41,9 @@ _channels_app = ProtocolTypeRouter(
     {
         "http": django_asgi_app,
         "websocket": AllowedHostsOriginValidator(
-            AceSessionAuthMiddleware(URLRouter(websocket_urlpatterns))
+            DropSendsAfterDisconnect(
+                AceSessionAuthMiddleware(URLRouter(websocket_urlpatterns))
+            )
         ),
     }
 )
