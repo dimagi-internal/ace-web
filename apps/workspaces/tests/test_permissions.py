@@ -1,12 +1,17 @@
 """Permission helpers: is_member, role_for, require_role, user_workspaces."""
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 
 from apps.workspaces.models import Workspace, WorkspaceMembership
 from apps.workspaces.permissions import (
+    CONTENT_WRITE,
+    READ,
+    can,
     is_member,
     require_role,
     role_for,
+    slugs_with,
     user_workspaces,
 )
 
@@ -81,3 +86,24 @@ def test_require_role_false_for_non_member():
     ws = make_ws("acme", alice)
     WorkspaceMembership.objects.create(workspace=ws, user=alice, role="owner")
     assert require_role(bob, ws, "viewer") is False
+
+
+@pytest.mark.django_db
+def test_somebody_signed_out_is_in_no_workspace_and_may_do_nothing():
+    ws = make_ws("acme", make_user("alice@example.com"))
+    nobody = AnonymousUser()
+    assert is_member(nobody, ws) is False
+    assert role_for(nobody, ws) is None
+    assert can(nobody, ws, READ) is False
+    assert slugs_with(nobody, READ) == set()
+    assert list(user_workspaces(nobody)) == []
+
+
+@pytest.mark.django_db
+def test_slugs_with_names_only_the_workspaces_where_the_role_is_high_enough():
+    alice, bob = make_user("alice@example.com"), make_user("bob@example.com")
+    for slug, role in (("reads", "viewer"), ("writes", "editor")):
+        WorkspaceMembership.objects.create(workspace=make_ws(slug, alice), user=bob, role=role)
+    make_ws("not-bobs", alice)
+    assert slugs_with(bob, READ) == {"reads", "writes"}
+    assert slugs_with(bob, CONTENT_WRITE) == {"writes"}
