@@ -1,3 +1,4 @@
+import { leaveFor } from "../lib/navigate";
 import { getCsrfToken } from "./csrf";
 import { type ApiEnvelope } from "./types.ws";
 
@@ -75,7 +76,7 @@ export async function apiFetch<T>(
       body.detail?.includes("not authenticated");
     if (isAuthError) {
       const loginUrl = `${API_PREFIX}/auth/login/?next=${encodeURIComponent(window.location.pathname)}`;
-      window.location.href = loginUrl;
+      leaveFor(loginUrl);
       // Never resolves — the redirect takes us away
       return new Promise<T>(() => {});
     }
@@ -166,7 +167,7 @@ export async function apiFetchWithEtag<T>(
       body.detail?.includes("not authenticated");
     if (isAuthError) {
       const loginUrl = `${API_PREFIX}/auth/login/?next=${encodeURIComponent(window.location.pathname)}`;
-      window.location.href = loginUrl;
+      leaveFor(loginUrl);
       return new Promise<FetchWithEtagResult<T>>(() => {});
     }
   }
