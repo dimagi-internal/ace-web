@@ -4,7 +4,7 @@
 # depended on the day it ran. Trixie is deliberate: it ships OpenSSL 3.5, the first that negotiates the post-quantum hybrid key
 # exchange X25519MLKEM768, and Python's ssl module links the system libssl.
 # Dependabot (docker ecosystem, .github/dependabot.yml) moves the digest.
-FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM python:3.15-slim-trixie@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
