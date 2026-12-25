@@ -1,3 +1,4 @@
+import { leaveFor } from "../lib/navigate";
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated";
 
@@ -79,7 +80,7 @@ const authRedirectMiddleware: Middleware = {
         if (isAuthError) {
           const API_PREFIX = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
           const loginUrl = `${API_PREFIX}/auth/login/?next=${encodeURIComponent(window.location.pathname)}`;
-          window.location.href = loginUrl;
+          leaveFor(loginUrl);
           // Never settle: the page is leaving, and a caller must not see a
           // result in the meantime. A bodiless Response here reads to
           // openapi-fetch as `{ error: "" }` — falsy — so callers fell
