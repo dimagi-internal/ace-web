@@ -52,6 +52,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+import anyio
 import httpx
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_http_request
@@ -265,6 +266,21 @@ def build_mcp() -> FastMCP:
 mcp = build_mcp()
 
 
+def _not_a_session_ending(record: logging.LogRecord) -> bool:
+    """Logging filter: drop the MCP library's error for a session that simply ended.
+
+    A client that ends its session (DELETE) while its listening stream (GET) is
+    open makes the library close that stream, and its writer then logs the
+    ``ClosedResourceError`` as an error. The library's POST writer ignores the
+    same exception. Anything else that writer fails on is still logged.
+    """
+    return not (
+        record.msg == "Error in standalone SSE writer"
+        and record.exc_info
+        and isinstance(record.exc_info[1], anyio.ClosedResourceError)
+    )
+
+
 def build_http_app() -> Any:
     """Return the Streamable-HTTP ASGI app for mounting at ``/api/mcp/``.
 
@@ -272,4 +288,7 @@ def build_http_app() -> Any:
     ``<script_name>/api/mcp`` prefix; the MCP endpoint then lives at
     ``/api/mcp/`` locally and ``/ace/api/mcp/`` on connect-labs.
     """
+    # On the logger, not a handler, so the error report to canopy skips it too.
+    # Adding the same filter twice is a no-op.
+    logging.getLogger("mcp.server.streamable_http").addFilter(_not_a_session_ending)
     return mcp.http_app(path="/", transport="streamable-http")
