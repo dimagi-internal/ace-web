@@ -524,6 +524,9 @@ export interface RunSummary {
    * non-pending server-side and so lands in `phases_done` — this is what
    * stops such a run rendering as a clean completion. */
   has_error_phase?: boolean;
+  /** Drive would not give us this run's state: every other field is a blank,
+   * not a fact. Say "couldn't read", never "queued" or "not started". */
+  unreadable?: boolean;
   /** Where this run's execution stands on canopy's harness, or null when the
    * run was never dispatched there (legacy/local execution). See
    * `src/canopy/runState.ts`. */
@@ -569,6 +572,9 @@ export interface OppSnapshot {
   saved_overrides?: Record<string, SavedDecisionOverride>;
   /** Runs of this opp hidden from `runs` (archived). A deep link to one still loads. */
   archived_run_ids?: string[];
+  /** Parts of the run could not be read from Drive, so an empty panel may not
+   * be empty. */
+  drive_incomplete?: boolean;
 }
 
 /**

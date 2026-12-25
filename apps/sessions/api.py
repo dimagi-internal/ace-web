@@ -616,6 +616,7 @@ def continue_ended(
     from django.http import JsonResponse
 
     from apps.canopy import run_continue
+    from apps.opps import drive_health
 
     workspace = resolve_workspace_for_member(request, workspace_slug)
     if not may_run_resume_sweep(request.user, workspace):
@@ -632,6 +633,9 @@ def continue_ended(
             extras={"code": "resume_sweep_forbidden"},
         )
     out = run_continue.continue_ended_runs(workspace)
+    # The one call that arrives every ten minutes whether or not anyone is
+    # looking, so it is also where a Drive outage gets recorded.
+    drive_health.probe(workspace)
     return JsonResponse({**out, "count": len(out["continued"])})
 
 

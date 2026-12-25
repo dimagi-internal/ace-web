@@ -70,6 +70,17 @@ describe("OppRunPage run-id pinning", () => {
     expect(getOpp.mock.calls[0][2]).toBeUndefined();
   });
 
+  it("says when parts of the run could not be read, and only then", async () => {
+    const whole = renderAt("/w/ws/opps/opp");
+    await waitFor(() => expect(search).toContain("run_id="));
+    expect(whole.queryByText(/couldn't read all of this run/)).toBeNull();
+    whole.unmount();
+
+    getOpp.mockResolvedValue({ ...SNAPSHOT, drive_incomplete: true });
+    const holed = renderAt("/w/ws/opps/opp");
+    expect(await holed.findByText(/couldn't read all of this run/)).toBeTruthy();
+  });
+
   it("fetches exactly the run a shared link names", async () => {
     renderAt("/w/ws/opps/opp?run_id=20260901-0900");
 

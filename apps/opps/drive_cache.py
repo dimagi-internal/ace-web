@@ -31,12 +31,19 @@ Drive show up within ~30 s, and pages within that window are instant.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from django.conf import settings
 from django.core.cache import cache
 
-from apps.opps.drive_client import ChangesPage, DriveClient, DriveFile, FileContent
+from apps.opps.drive_client import (
+    ChangesPage,
+    DriveClient,
+    DriveFile,
+    DriveUnreadable,
+    FileContent,
+)
 from apps.opps.touched_tracker import current_tracker
 
 log = logging.getLogger(__name__)
@@ -112,6 +119,23 @@ class CachedDriveClient(DriveClient):
         self._inner = inner
         self._ttl = ttl_seconds if ttl_seconds is not None else _cache_ttl()
         self._bypass = bypass
+        #: Every read that failed through this client, whoever caught it. A
+        #: non-empty list means the answer built from it has holes in it: say
+        #: so, and do not cache it (apps/opps/drive_health.py).
+        self.read_failures: list[DriveUnreadable] = []
+
+    def _read(self, what: str, fn: Callable[[], Any]) -> Any:
+        """Run one Drive read; a failure is recorded, then raised as
+        ``DriveUnreadable`` so no caller has to know the transport's errors."""
+        try:
+            return fn()
+        except DriveUnreadable as exc:
+            self.read_failures.append(exc)
+            raise
+        except Exception as exc:
+            failure = DriveUnreadable(f"{what}: {type(exc).__name__}")
+            self.read_failures.append(failure)
+            raise failure from exc
 
     # --- Reads ---
 
@@ -135,7 +159,8 @@ class CachedDriveClient(DriveClient):
                     for f in hit:
                         tracker.record(f.id, f.modified_time)
                 return hit
-        result = self._inner.list_files(folder_id, recursive=recursive, page_size=page_size)
+        result = self._read(f"list {folder_id}", lambda: self._inner.list_files(
+            folder_id, recursive=recursive, page_size=page_size))
         cache.set(key, result, timeout=self._ttl)
         tracker = current_tracker()
         if tracker is not None:
@@ -156,7 +181,7 @@ class CachedDriveClient(DriveClient):
                 if tracker is not None:
                     tracker.record(hit.id, hit.modified_time)
                 return hit
-        result = self._inner.get_file(file_id)
+        result = self._read(f"file {file_id}", lambda: self._inner.get_file(file_id))
         cache.set(key, result, timeout=self._ttl)
         tracker = current_tracker()
         if tracker is not None:
@@ -174,7 +199,8 @@ class CachedDriveClient(DriveClient):
                 if tracker is not None:
                     tracker.record(file_id)
                 return hit
-        result = self._inner.get_content(file_id, mime_type, export_as=export_as)
+        result = self._read(f"content {file_id}", lambda: self._inner.get_content(
+            file_id, mime_type, export_as=export_as))
         cache.set(key, result, timeout=self._ttl)
         tracker = current_tracker()
         if tracker is not None:
@@ -210,7 +236,7 @@ class CachedDriveClient(DriveClient):
             hit = cache.get(key)
             if hit is not None:
                 return hit
-        result = finder(parent_ids, name)
+        result = self._read(f"find {name}", lambda: finder(parent_ids, name))
         cache.set(key, result, timeout=self._ttl)
         return result
 
@@ -265,13 +291,23 @@ class CachedDriveClient(DriveClient):
 
         bulk = getattr(self._inner, "get_contents", None)
         if misses and callable(bulk):
-            fetched = bulk(misses)
-        elif misses:
-            fetched = {
-                fid: self._inner.get_content(fid, mt).content for fid, mt in misses
-            }
+            fetched = self._read("bulk content", lambda: bulk(misses))
+            # The inner client omits a body it could not read rather than
+            # raising. The omission is the only trace, so record it here.
+            self.read_failures.extend(
+                DriveUnreadable(f"content {fid}: omitted from a bulk read")
+                for fid, _ in misses if fid not in fetched
+            )
         else:
             fetched = {}
+            for fid, mt in misses:
+                try:
+                    fetched[fid] = self._read(
+                        f"content {fid}",
+                        lambda fid=fid, mt=mt: self._inner.get_content(fid, mt).content,
+                    )
+                except DriveUnreadable:
+                    continue  # recorded; same omission as the bulk path
 
         mime_by_id = dict(specs)
         for file_id, text in fetched.items():

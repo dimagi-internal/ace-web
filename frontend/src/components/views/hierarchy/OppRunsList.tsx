@@ -1,5 +1,7 @@
 import { Workflow } from "lucide-react";
 
+import { ApiError } from "@/api/client";
+import { ErrorState } from "@/components/opps/LoadingStates";
 import { RunsTable } from "@/components/opps/RunsTable";
 import { useOppRuns } from "@/hooks/useOppRuns";
 
@@ -22,7 +24,19 @@ interface Props {
  * main payload instead, to avoid an N-card fan-out (#512).
  */
 export function OppRunsList({ oppSlug, workspaceSlug }: Props) {
-  const runs = useOppRuns(workspaceSlug, oppSlug);
+  const { runs, error, retry } = useOppRuns(workspaceSlug, oppSlug);
+
+  if (error) {
+    return (
+      <div onClick={(e) => e.stopPropagation()}>
+        <ErrorState
+          message={error instanceof Error ? error.message : String(error)}
+          code={error instanceof ApiError ? error.code : null}
+          onRetry={retry}
+        />
+      </div>
+    );
+  }
 
   if (runs === null) {
     return (

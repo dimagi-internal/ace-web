@@ -116,6 +116,20 @@ async function openRow(question: string) {
   fireEvent.click(await screen.findByText(question));
 }
 
+describe("OppSummaryPage when Drive answered only in part", () => {
+  it("names what it could not read, and says nothing when it read it all", async () => {
+    const holed = renderWith({ ...BASE, unreadable: ["decisions", "reactions"] });
+    expect(
+      await holed.findByText(/couldn't read the decisions and comments on decisions/),
+    ).toBeInTheDocument();
+    holed.unmount();
+
+    const whole = renderWith(BASE);
+    await whole.findAllByText("Spark Facilitator");
+    expect(whole.queryByText(/from Google Drive just now/)).toBeNull();
+  });
+});
+
 describe("OppSummaryPage", () => {
   beforeEach(() => {
     vi.restoreAllMocks();

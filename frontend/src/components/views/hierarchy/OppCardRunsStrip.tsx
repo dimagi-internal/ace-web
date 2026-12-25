@@ -71,10 +71,12 @@ function RunChip({
     run.latest_phase_done_ordinal ??
     null;
   const tone = depthTone(ordinal);
-  const label = ordinal !== null ? `P${ordinal}` : "—";
+  const label = run.unreadable ? "?" : ordinal !== null ? `P${ordinal}` : "—";
 
   const tooltipParts: string[] = [`Run ${run.run_id}`];
-  if (run.current_phase) {
+  if (run.unreadable) {
+    tooltipParts.push("Couldn't read this run from Google Drive just now");
+  } else if (run.current_phase) {
     tooltipParts.push(
       `In progress · ${run.current_phase_display ?? run.current_phase}`,
     );
