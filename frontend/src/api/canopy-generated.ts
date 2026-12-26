@@ -41,7 +41,7 @@ export interface paths {
          *     A `pr` in none of its three forms is a 422.
          *
          *     Lineage and ownership: `parent_session` / `parent_turn` (its children), `ownership`
-         *     (`managed`, `handoff`, or `none`), `handoff_to=me` (handed to you; or an email),
+         *     (`managed`, `handoff`, `own` for work canopy itself started, or `none`), `handoff_to=me` (handed to you; or an email),
          *     `reap_state` (`reaped`, `needs_judgment`, `settled`, `none`; with it, `since` / `until`
          *     window when that was decided), `orphaned=true` (managed, open, its parent turn over, and
          *     gone quiet without reporting back: no turn in flight, no activity for
@@ -887,6 +887,11 @@ export interface components {
              */
             readonly can_administer: boolean;
             /**
+             * Can Check
+             * @default true
+             */
+            readonly can_check: boolean;
+            /**
              * Repo Workspaces
              * @default {}
              */
@@ -1630,6 +1635,8 @@ export interface components {
              * @default
              */
             readonly handback: string;
+            /** Close When Finished */
+            readonly close_when_finished?: boolean | null;
             /**
              * Runner Requirements
              * @default []
@@ -2148,6 +2155,8 @@ export interface components {
              * @default
              */
             readonly handback: string;
+            /** Close When Finished */
+            readonly close_when_finished?: boolean | null;
             /**
              * Runner Requirements
              * @default []
@@ -2302,7 +2311,7 @@ export interface operations {
                 readonly slack_channel?: string;
                 readonly parent_session?: string | null;
                 readonly parent_turn?: string | null;
-                readonly ownership?: ("managed" | "handoff" | "none") | null;
+                readonly ownership?: ("managed" | "handoff" | "own" | "none") | null;
                 readonly handoff_to?: string;
                 readonly reap_state?: ("reaped" | "needs_judgment" | "settled" | "none") | null;
                 readonly orphaned?: boolean | null;
