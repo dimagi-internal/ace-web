@@ -32,6 +32,7 @@ jobs:
   build-frontend:
     name: Build & Push Frontend Image
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6

@@ -48,6 +48,7 @@ jobs:
   sync:
     name: Sync ${{ inputs.workspace }} library on Labs
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
         with:
