@@ -938,6 +938,92 @@ describe("OppSummaryPage", () => {
 
   // ── Plain-language display fields (ACE decisions-contract) ──────────
 
+  it("says on each row who confirmed or changed it, and tallies the two apart", async () => {
+    const by = (name: string, over: Partial<api.PublicDecisionEdit> = {}): api.PublicDecisionEdit => ({
+      override: "the other one",
+      reasoning: "",
+      decided_by_name: name,
+      decided_by_verified: true,
+      decided_at: "2026-10-03T10:00:00+00:00",
+      source_run_id: "20260813-2126",
+      is_revert: false,
+      history: [],
+      ...over,
+    });
+    const comment = (ref: string) => ({
+      reviewer: "Dee", comment: ref, received_at: "2026-10-03T10:00:00+00:00", feedback_ref: ref,
+    });
+    renderWith({
+      ...BASE,
+      ...MEMBER,
+      decisions: {
+        total: 6,
+        counts: { stated: 6, inferred: 0, conflicting: 0, overridden: 0 },
+        rows: [
+          // First in the file, last on the page: phases go in their own order.
+          { ...DECISION, id: "late", question: "A later phase", phase: "ocs-setup",
+            phase_raw: "5-ocs", phase_label: "Assistant setup", phase_ordinal: 5 },
+          { ...DECISION, id: "kept", question: "The kept one" },
+          { ...DECISION, id: "moved", question: "The moved one" },
+          { ...DECISION, id: "moved-too", question: "The other moved one" },
+          { ...DECISION, id: "undone", question: "The undone one" },
+          { ...DECISION, id: "untouched", question: "The untouched one" },
+        ],
+      },
+      decision_edits: {
+        kept: by("Ada", { override: "the pick", confirmed: true }),
+        moved: by("Ben"),
+        "moved-too": by("Eve"),
+        undone: by("Cy", { override: "the pick", is_revert: true }),
+      },
+      reactions: { total: 3, by_decision: { moved: [comment("a"), comment("b")], kept: [comment("c")] } },
+    });
+    await openDecisionsTab();
+    const row = (question: string) => screen.getByText(question).closest("button")!;
+
+    expect(row("The kept one").textContent).toContain("confirmed by Ada");
+    expect(row("The kept one").textContent).not.toContain("changed");
+    expect(row("The moved one").textContent).toContain("changed by Ben");
+    expect(row("The moved one").textContent).not.toContain("confirmed");
+    for (const question of ["The undone one", "The untouched one"]) {
+      expect(row(question).textContent).not.toMatch(/confirmed|changed/);
+      expect(row(question).querySelector("[title*=comment]")).toBeNull();
+    }
+    expect(row("The moved one").querySelector("[title='2 comments']")!.textContent).toBe("2");
+    expect(row("The kept one").querySelector("[title='1 comment']")!.textContent).toBe("1");
+
+    // Two changed, one confirmed, one undone: a tally of the wrong kind shows.
+    const tally = (label: string) => screen.getByText(label).parentElement!.textContent;
+    expect(tally("changed by a human")).toBe("2changed by a human");
+    expect(tally("confirmed")).toBe("1confirmed");
+    expect(screen.queryByText("where sources disagreed")).toBeNull();
+    // Only the phase with changes has the chip.
+    expect(screen.getAllByTitle(/changed by a human/).map((e) => e.title)).toEqual([
+      "2 decisions changed by a human",
+    ]);
+    expect(
+      row("The kept one").compareDocumentPosition(row("A later phase")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("does not claim a confirmation the server refused, and lets it be tried again", async () => {
+    const post = vi.spyOn(api, "postDecisionEdit").mockRejectedValueOnce(new Error("The run is locked."));
+    renderWith({ ...ASKS, ...MEMBER });
+    await openDecisionsTab();
+    await openRow("A routine call");
+    const confirm = () => screen.getByRole<HTMLButtonElement>("button", { name: /^Confirm: the pick/ });
+    fireEvent.click(confirm());
+    expect(confirm().disabled).toBe(true);
+    expect(await screen.findByText("The run is locked.")).toBeTruthy();
+    expect(screen.queryByText(/confirmed by/i)).toBeNull();
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+
+    post.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(confirm());
+    await waitFor(() => expect(screen.queryByText("The run is locked.")).toBeNull());
+  });
+
   it("prefers plain_question / plain_value, keeping the exact wording in the detail", async () => {
     renderWith({
       ...BASE,
