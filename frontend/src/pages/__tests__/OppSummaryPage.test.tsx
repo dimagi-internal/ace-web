@@ -938,6 +938,86 @@ describe("OppSummaryPage", () => {
 
   // ── Plain-language display fields (ACE decisions-contract) ──────────
 
+  it("says on each row who confirmed or changed it, and tallies the two apart", async () => {
+    const by = (name: string, over: Partial<api.PublicDecisionEdit> = {}): api.PublicDecisionEdit => ({
+      override: "the other one",
+      reasoning: "",
+      decided_by_name: name,
+      decided_by_verified: true,
+      decided_at: "2026-10-03T10:00:00+00:00",
+      source_run_id: "20260813-2126",
+      is_revert: false,
+      history: [],
+      ...over,
+    });
+    const comment = (ref: string) => ({
+      reviewer: "Dee", comment: ref, received_at: "2026-10-03T10:00:00+00:00", feedback_ref: ref,
+    });
+    renderWith({
+      ...BASE,
+      ...MEMBER,
+      decisions: {
+        total: 5,
+        counts: { stated: 5, inferred: 0, conflicting: 0, overridden: 0 },
+        rows: [
+          // First in the file, last on the page: phases go in their own order.
+          { ...DECISION, id: "late", question: "A later phase", phase: "ocs-setup",
+            phase_raw: "5-ocs", phase_label: "Assistant setup", phase_ordinal: 5 },
+          { ...DECISION, id: "kept", question: "The kept one" },
+          { ...DECISION, id: "moved", question: "The moved one" },
+          { ...DECISION, id: "undone", question: "The undone one" },
+          { ...DECISION, id: "untouched", question: "The untouched one" },
+        ],
+      },
+      decision_edits: {
+        kept: by("Ada", { override: "the pick", confirmed: true }),
+        moved: by("Ben"),
+        undone: by("Cy", { override: "the pick", is_revert: true }),
+      },
+      reactions: { total: 3, by_decision: { moved: [comment("a"), comment("b")], kept: [comment("c")] } },
+    });
+    await openDecisionsTab();
+    const row = (question: string) => screen.getByText(question).closest("button")!;
+
+    expect(row("The kept one").textContent).toContain("confirmed by Ada");
+    expect(row("The kept one").textContent).not.toContain("changed");
+    expect(row("The moved one").textContent).toContain("changed by Ben");
+    expect(row("The moved one").textContent).not.toContain("confirmed");
+    for (const question of ["The undone one", "The untouched one"]) {
+      expect(row(question).textContent).not.toMatch(/confirmed|changed/);
+      expect(row(question).querySelector("[title*=comment]")).toBeNull();
+    }
+    expect(row("The moved one").querySelector("[title='2 comments']")!.textContent).toBe("2");
+    expect(row("The kept one").querySelector("[title='1 comment']")!.textContent).toBe("1");
+
+    // The tally, and the phase's own chip, count the change alone.
+    const tally = (label: string) => screen.getByText(label).parentElement!.textContent;
+    expect(tally("changed by a human")).toBe("1changed by a human");
+    expect(tally("confirmed")).toBe("1confirmed");
+    expect(screen.getAllByTitle("1 decision changed by a human").length).toBe(1);
+    expect(
+      row("The kept one").compareDocumentPosition(row("A later phase")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("does not claim a confirmation the server refused, and lets it be tried again", async () => {
+    const post = vi.spyOn(api, "postDecisionEdit").mockRejectedValueOnce(new Error("The run is locked."));
+    renderWith({ ...ASKS, ...MEMBER });
+    await openDecisionsTab();
+    await openRow("A routine call");
+    const confirm = () => screen.getByRole<HTMLButtonElement>("button", { name: /^Confirm: the pick/ });
+    fireEvent.click(confirm());
+    expect(confirm().disabled).toBe(true);
+    expect(await screen.findByText("The run is locked.")).toBeTruthy();
+    expect(screen.queryByText(/confirmed by/i)).toBeNull();
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+
+    post.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(confirm());
+    await waitFor(() => expect(screen.queryByText("The run is locked.")).toBeNull());
+  });
+
   it("prefers plain_question / plain_value, keeping the exact wording in the detail", async () => {
     renderWith({
       ...BASE,
