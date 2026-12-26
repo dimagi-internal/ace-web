@@ -957,14 +957,15 @@ describe("OppSummaryPage", () => {
       ...BASE,
       ...MEMBER,
       decisions: {
-        total: 5,
-        counts: { stated: 5, inferred: 0, conflicting: 0, overridden: 0 },
+        total: 6,
+        counts: { stated: 6, inferred: 0, conflicting: 0, overridden: 0 },
         rows: [
           // First in the file, last on the page: phases go in their own order.
           { ...DECISION, id: "late", question: "A later phase", phase: "ocs-setup",
             phase_raw: "5-ocs", phase_label: "Assistant setup", phase_ordinal: 5 },
           { ...DECISION, id: "kept", question: "The kept one" },
           { ...DECISION, id: "moved", question: "The moved one" },
+          { ...DECISION, id: "moved-too", question: "The other moved one" },
           { ...DECISION, id: "undone", question: "The undone one" },
           { ...DECISION, id: "untouched", question: "The untouched one" },
         ],
@@ -972,6 +973,7 @@ describe("OppSummaryPage", () => {
       decision_edits: {
         kept: by("Ada", { override: "the pick", confirmed: true }),
         moved: by("Ben"),
+        "moved-too": by("Eve"),
         undone: by("Cy", { override: "the pick", is_revert: true }),
       },
       reactions: { total: 3, by_decision: { moved: [comment("a"), comment("b")], kept: [comment("c")] } },
@@ -990,11 +992,15 @@ describe("OppSummaryPage", () => {
     expect(row("The moved one").querySelector("[title='2 comments']")!.textContent).toBe("2");
     expect(row("The kept one").querySelector("[title='1 comment']")!.textContent).toBe("1");
 
-    // The tally, and the phase's own chip, count the change alone.
+    // Two changed, one confirmed, one undone: a tally of the wrong kind shows.
     const tally = (label: string) => screen.getByText(label).parentElement!.textContent;
-    expect(tally("changed by a human")).toBe("1changed by a human");
+    expect(tally("changed by a human")).toBe("2changed by a human");
     expect(tally("confirmed")).toBe("1confirmed");
-    expect(screen.getAllByTitle("1 decision changed by a human").length).toBe(1);
+    expect(screen.queryByText("where sources disagreed")).toBeNull();
+    // Only the phase with changes has the chip.
+    expect(screen.getAllByTitle(/changed by a human/).map((e) => e.title)).toEqual([
+      "2 decisions changed by a human",
+    ]);
     expect(
       row("The kept one").compareDocumentPosition(row("A later phase")) &
         Node.DOCUMENT_POSITION_FOLLOWING,
