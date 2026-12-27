@@ -22,6 +22,9 @@ const UNAVAILABLE_MESSAGES = {
   // fetched. Nothing is lost, so "re-upload" would be actively wrong advice.
   "canopy-unreachable":
     "This run executed on canopy and its transcript could not be fetched. Nothing is lost — reload once canopy is reachable again.",
+  // canopy answered, and kept no transcript for at least one finished turn.
+  "canopy-no-transcript":
+    "This run executed on canopy, which has no raw transcript for at least one of its turns, so its structure and cost can't be shown.",
 } as const;
 
 export function StructureTab({ slug, workspaceSlug }: Props) {

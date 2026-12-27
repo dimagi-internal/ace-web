@@ -41,7 +41,7 @@ export interface paths {
          *     A `pr` in none of its three forms is a 422.
          *
          *     Lineage and ownership: `parent_session` / `parent_turn` (its children), `ownership`
-         *     (`managed`, `handoff`, or `none`), `handoff_to=me` (handed to you; or an email),
+         *     (`managed`, `handoff`, `own` for work canopy itself started, or `none`), `handoff_to=me` (handed to you; or an email),
          *     `reap_state` (`reaped`, `needs_judgment`, `settled`, `none`; with it, `since` / `until`
          *     window when that was decided), `orphaned=true` (managed, open, its parent turn over, and
          *     gone quiet without reporting back: no turn in flight, no activity for
@@ -695,6 +695,47 @@ export interface components {
              */
             readonly after: string;
         };
+        /** RefreshUpdatingOut */
+        readonly RefreshUpdatingOut: {
+            /** Name */
+            readonly name: string;
+            /** Have */
+            readonly have: string;
+            /** Want */
+            readonly want: string;
+        };
+        /**
+         * RunnerBehindOut
+         * @description What this box is behind on and since when (`runner_behind.signal`).
+         */
+        readonly RunnerBehindOut: {
+            /** Parts */
+            readonly parts: readonly components["schemas"]["RunnerBehindPartOut"][];
+            /** Since */
+            readonly since?: string | null;
+            /** Summary */
+            readonly summary: string;
+        };
+        /** RunnerBehindPartOut */
+        readonly RunnerBehindPartOut: {
+            /** Name */
+            readonly name: string;
+            /** Have */
+            readonly have: string;
+            /** Want */
+            readonly want: string;
+            /** Since */
+            readonly since?: string | null;
+            /** Days */
+            readonly days?: number | null;
+            /** Releases */
+            readonly releases?: number | null;
+            /**
+             * How Far
+             * @default
+             */
+            readonly how_far: string;
+        };
         /**
          * RunnerCliOut
          * @description One agent CLI on a box, as the server reads its report (`clis.reported`).
@@ -716,6 +757,33 @@ export interface components {
              * @default true
              */
             readonly known: boolean;
+        };
+        /**
+         * RunnerCryptoBehindOut
+         * @description This box cannot (or may not) write the vault's RSA-4096 copies
+         *     (`canopy_release.rsa_writer`): `behind` when its CLI is older than `min_cli` or reports
+         *     none, `unknown` when its report is days old, `no_cli` when it has no canopy CLI and so keeps
+         *     no vault keys. `blocks` is whether the downgrade guard (`guard_on`) refuses its copies.
+         */
+        readonly RunnerCryptoBehindOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            readonly state: "behind" | "unknown" | "no_cli";
+            /** Blocks */
+            readonly blocks: boolean;
+            /** Min Cli */
+            readonly min_cli: string;
+            /**
+             * Canopy Version
+             * @default
+             */
+            readonly canopy_version: string;
+            /** Note */
+            readonly note: string;
+            /** Guard On */
+            readonly guard_on: boolean;
         };
         /** RunnerOut */
         readonly RunnerOut: {
@@ -797,6 +865,8 @@ export interface components {
             readonly canopy_plugin_version?: string | null;
             /** Canopy Behind */
             readonly canopy_behind?: boolean | null;
+            readonly behind?: components["schemas"]["RunnerBehindOut"] | null;
+            readonly crypto_behind?: components["schemas"]["RunnerCryptoBehindOut"] | null;
             /**
              * Sync Version
              * @default 0
@@ -816,6 +886,11 @@ export interface components {
              * @default true
              */
             readonly can_administer: boolean;
+            /**
+             * Can Check
+             * @default true
+             */
+            readonly can_check: boolean;
             /**
              * Repo Workspaces
              * @default {}
@@ -877,6 +952,13 @@ export interface components {
              */
             readonly egress_allow: readonly string[];
             /**
+             * Box Features
+             * @default {}
+             */
+            readonly box_features: {
+                readonly [key: string]: unknown;
+            };
+            /**
              * Egress Forced
              * @default false
              */
@@ -886,6 +968,11 @@ export interface components {
              * @default
              */
             readonly fleet_name: string;
+            /**
+             * Display Name
+             * @default
+             */
+            readonly display_name: string;
             /** Fleet Id */
             readonly fleet_id?: string | null;
             /**
@@ -908,6 +995,11 @@ export interface components {
              * @default
              */
             readonly instance_id: string;
+            /**
+             * Machine State
+             * @default
+             */
+            readonly machine_state: string;
             /**
              * Power
              * @default on
@@ -990,14 +1082,16 @@ export interface components {
          * RunnerRefreshOut
          * @description Where this runner's Refresh is (`runner_refresh.status`): `none`, `pending`
          *     with what it waits on (`offline`, `busy`, `floor`; empty = its next
-         *     heartbeat), or `done` with what changed since it was asked.
+         *     heartbeat), `updating` when it bootstrapped but a part (runner code, canopy
+         *     CLI) is still behind what shipped, named in `updating`, or `done` with what
+         *     changed since it was asked.
          */
         readonly RunnerRefreshOut: {
             /**
              * State
              * @enum {string}
              */
-            readonly state: "none" | "pending" | "done";
+            readonly state: "none" | "pending" | "updating" | "done";
             /** Requested At */
             readonly requested_at?: string | null;
             /**
@@ -1031,6 +1125,11 @@ export interface components {
              * @default []
              */
             readonly problems: readonly string[];
+            /**
+             * Updating
+             * @default []
+             */
+            readonly updating: readonly components["schemas"]["RefreshUpdatingOut"][];
         };
         /** TurnOut */
         readonly TurnOut: {
@@ -1118,6 +1217,13 @@ export interface components {
             readonly loaded_plugins: {
                 readonly [key: string]: unknown;
             };
+            /**
+             * Memory Use
+             * @default {}
+             */
+            readonly memory_use: {
+                readonly [key: string]: unknown;
+            };
             /** Parent Turn Id */
             readonly parent_turn_id?: string | null;
             /** Parent Session Id */
@@ -1152,6 +1258,16 @@ export interface components {
             readonly canopy_session_id?: string | null;
             /** Canopy Session Url */
             readonly canopy_session_url?: string | null;
+            /**
+             * Profile
+             * @default
+             */
+            readonly profile: string;
+            /**
+             * Workspace App
+             * @default
+             */
+            readonly workspace_app: string;
             /** Result Note */
             readonly result_note: string;
             /**
@@ -1243,6 +1359,67 @@ export interface components {
             /** Events */
             readonly events: readonly components["schemas"]["TurnEventOut"][];
         };
+        /**
+         * SessionAttentionOut
+         * @description Whose move a session is, for one person (canopy_sessions.feed.attention).
+         */
+        readonly SessionAttentionOut: {
+            /** Move */
+            readonly move: string;
+            /**
+             * Why
+             * @default
+             */
+            readonly why: string;
+            /**
+             * Qualifier
+             * @default
+             */
+            readonly qualifier: string;
+            /**
+             * Blocking
+             * @default false
+             */
+            readonly blocking: boolean;
+            /**
+             * Running
+             * @default false
+             */
+            readonly running: boolean;
+            readonly delayed?: components["schemas"]["SessionDelayOut"] | null;
+            /**
+             * Unseen
+             * @default false
+             */
+            readonly unseen: boolean;
+        };
+        /**
+         * SessionBundleOut
+         * @description One email to a team's address, as the sessions it started share it.
+         */
+        readonly SessionBundleOut: {
+            /** Key */
+            readonly key: string;
+            /** Address */
+            readonly address: string;
+            /** Team */
+            readonly team: string;
+        };
+        /**
+         * SessionDelayOut
+         * @description A fault the fleet owns on a `working` session (canopy_sessions.feed `delayed`): never
+         *     the person's move, never on their feed or phone; /ide shows it as a muted marker.
+         */
+        readonly SessionDelayOut: {
+            /** Kind */
+            readonly kind: string;
+            /** Why */
+            readonly why: string;
+            /** Handled By */
+            readonly handled_by: string;
+            /** Investigation Id */
+            readonly investigation_id?: number | null;
+        };
         /** SessionOut */
         readonly SessionOut: {
             /** Content Deleted At */
@@ -1265,6 +1442,11 @@ export interface components {
             readonly workspace: string;
             /** Title */
             readonly title: string;
+            /**
+             * Workspace App
+             * @default
+             */
+            readonly workspace_app: string;
             /**
              * Opening
              * @default
@@ -1336,6 +1518,11 @@ export interface components {
             /** Runner Status */
             readonly runner_status?: string | null;
             /**
+             * Held Why
+             * @default
+             */
+            readonly held_why: string;
+            /**
              * Runner Signed Out
              * @default false
              */
@@ -1365,6 +1552,11 @@ export interface components {
              * @default false
              */
             readonly waiting_on_you: boolean;
+            /**
+             * Prompt Blocked
+             * @default false
+             */
+            readonly prompt_blocked: boolean;
             /**
              * Close Error
              * @default
@@ -1429,6 +1621,7 @@ export interface components {
              * @default
              */
             readonly turn_origin: string;
+            readonly bundle?: components["schemas"]["SessionBundleOut"] | null;
             /** Turn Runner Name */
             readonly turn_runner_name?: string | null;
             /**
@@ -1436,6 +1629,14 @@ export interface components {
              * @default
              */
             readonly feed_status: string;
+            readonly attention?: components["schemas"]["SessionAttentionOut"] | null;
+            /**
+             * Handback
+             * @default
+             */
+            readonly handback: string;
+            /** Close When Finished */
+            readonly close_when_finished?: boolean | null;
             /**
              * Runner Requirements
              * @default []
@@ -1762,6 +1963,11 @@ export interface components {
             /** Title */
             readonly title: string;
             /**
+             * Workspace App
+             * @default
+             */
+            readonly workspace_app: string;
+            /**
              * Opening
              * @default
              */
@@ -1832,6 +2038,11 @@ export interface components {
             /** Runner Status */
             readonly runner_status?: string | null;
             /**
+             * Held Why
+             * @default
+             */
+            readonly held_why: string;
+            /**
              * Runner Signed Out
              * @default false
              */
@@ -1861,6 +2072,11 @@ export interface components {
              * @default false
              */
             readonly waiting_on_you: boolean;
+            /**
+             * Prompt Blocked
+             * @default false
+             */
+            readonly prompt_blocked: boolean;
             /**
              * Close Error
              * @default
@@ -1925,6 +2141,7 @@ export interface components {
              * @default
              */
             readonly turn_origin: string;
+            readonly bundle?: components["schemas"]["SessionBundleOut"] | null;
             /** Turn Runner Name */
             readonly turn_runner_name?: string | null;
             /**
@@ -1932,6 +2149,14 @@ export interface components {
              * @default
              */
             readonly feed_status: string;
+            readonly attention?: components["schemas"]["SessionAttentionOut"] | null;
+            /**
+             * Handback
+             * @default
+             */
+            readonly handback: string;
+            /** Close When Finished */
+            readonly close_when_finished?: boolean | null;
             /**
              * Runner Requirements
              * @default []
@@ -1996,6 +2221,7 @@ export interface components {
             readonly slack?: components["schemas"]["SlackBindingOut"] | null;
             /** Messages */
             readonly messages: readonly components["schemas"]["MessageOut"][];
+            readonly delayed?: components["schemas"]["SessionDelayOut"] | null;
             /** Menu */
             readonly menu?: {
                 readonly [key: string]: unknown;
@@ -2085,7 +2311,7 @@ export interface operations {
                 readonly slack_channel?: string;
                 readonly parent_session?: string | null;
                 readonly parent_turn?: string | null;
-                readonly ownership?: ("managed" | "handoff" | "none") | null;
+                readonly ownership?: ("managed" | "handoff" | "own" | "none") | null;
                 readonly handoff_to?: string;
                 readonly reap_state?: ("reaped" | "needs_judgment" | "settled" | "none") | null;
                 readonly orphaned?: boolean | null;

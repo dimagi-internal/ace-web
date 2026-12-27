@@ -23,6 +23,9 @@ raw REST. Start in `apps/api/mcp_server.py` (module docstring) and
   Channels/Django catch-all (that router runs before Django, so it adds the
   `/ace` prefix itself). Django URL routing is not used: the MCP app is not a
   Django view.
+- A client that ends its session while its listening stream is open is not an
+  error: the MCP library logs one, and `_not_a_session_ending` drops it
+  (`apps/api/tests/test_mcp_session_end.py`).
 
 ## Which routes are tools
 

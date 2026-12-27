@@ -175,6 +175,7 @@ mis-comparison. Don't hand-map canopy responses with casts.
 - **Drift is checked daily, not on PRs** (`.github/workflows/canopy-contract-drift.yml`):
   regenerating needs the deployed schema over the network, so as a required
   check a canopy deploy or outage could block an unrelated ace-web PR.
+  It fails only when ace-web no longer compiles against the deployed schema.
 - **Transport.** `frontend/src/canopy/{token,client,ws}.ts` use the
   `canopy-client` package's primitives, deliberately not its bundled client:
   `CanopyChatPanel` needs `get(force)` to rate-limit forced token refreshes on

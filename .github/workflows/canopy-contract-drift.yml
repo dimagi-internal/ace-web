@@ -44,6 +44,7 @@ jobs:
   check:
     name: Regenerate against deployed canopy
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -57,25 +58,31 @@ jobs:
           CANOPY_SCHEMA_URL: ${{ inputs.schema_url }}
         run: npm run gen:canopy-api
 
-      - name: Report drift
+      - name: Has it moved?
+        id: drift
         run: |
           if git diff --quiet -- frontend/src/api/canopy-generated.ts; then
-            echo "No drift — ace-web's committed canopy contract matches deployed canopy."
+            echo "No drift: the committed contract matches deployed canopy."
             exit 0
           fi
-          echo "::error file=frontend/src/api/canopy-generated.ts::canopy's API has moved since this file was generated."
-          echo
-          echo "ace-web is compiled against a canopy contract that no longer matches the"
-          echo "deployed one. Regenerate and let tsc show you what breaks:"
-          echo
-          echo "    cd frontend && npm run gen:canopy-api && bunx tsc -b"
-          echo
-          echo "A clean tsc means the change was additive and you can just commit the file."
-          echo "A type error is the point of this job: it is a real incompatibility, sitting"
-          echo "in production right now, that would otherwise have surfaced as a blank panel."
-          echo
-          echo "--- diff ---"
-          git --no-pager diff -- frontend/src/api/canopy-generated.ts
+          echo "moved=true" >> "$GITHUB_OUTPUT"
+          git --no-pager diff --stat -- frontend/src/api/canopy-generated.ts
+
+      # canopy ships several times a day, so the file has nearly always moved. A new field breaks
+      # nothing here; failing on it kept this job red until nobody read it. Red now means
+      # ace-web calls something the deployed canopy no longer answers that way.
+      - name: Does ace-web still compile against it?
+        if: steps.drift.outputs.moved == 'true'
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          if npx tsc -b; then
+            echo "::notice::canopy's API has moved, and ace-web still compiles against it. Nothing to fix."
+            exit 0
+          fi
+          echo "::error::ace-web no longer compiles against the deployed canopy: a real break, live now."
+          echo "To see it: cd frontend && npm run gen:canopy-api && npx tsc -b"
+          git --no-pager diff -- src/api/canopy-generated.ts
           exit 1
 
       - name: Upload the regenerated contract

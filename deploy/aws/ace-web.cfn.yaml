@@ -80,7 +80,7 @@ Resources:
       # 5s/4s, as canopy-web (its deploy/aws/canopy-web.cfn.yaml, 2026-09-08). At
       # 30s x 2 checks a healthy new task waited up to a minute to be admitted
       # before the old one could start draining. /api/health is a DB + redis
-      # ping that a task that is up answers at once. Unhealthy stays 3 checks.
+      # ping that a task that is up answers at once.
       #
       # The deploy role can apply this: it holds ModifyTargetGroup on this TG,
       # and canopy-web's role (same shape) changed its health check through the
@@ -89,7 +89,9 @@ Resources:
       HealthCheckIntervalSeconds: 5
       HealthCheckTimeoutSeconds: 4
       HealthyThresholdCount: 2
-      UnhealthyThresholdCount: 3
+      # 6 checks (30s), the same patience as the container health check. At 3, a
+      # 15s stall made ECS replace the only task.
+      UnhealthyThresholdCount: 6
       Matcher:
         HttpCode: "200"
       # Declared here so CloudFormation is the ONLY writer. The deploy workflow
@@ -175,8 +177,13 @@ Resources:
     DeletionPolicy: Retain
     Properties:
       Family: labs-jj-ace-web
+      # A full vCPU because one task serves everything from one Python process: at
+      # 0.5 a boot takes twice as long, and slow Workbench loads ran the DB pool dry
+      # far more often. 2 GB is the least Fargate allows with it; both containers use about
+      # 400 MB. Not sized for a silent video render (headless Chromium):
+      # docs/architecture/videos.md.
       Cpu: "1024"
-      Memory: "4096"
+      Memory: "2048"
       NetworkMode: awsvpc
       RequiresCompatibilities: [FARGATE]
       ExecutionRoleArn: !Ref ExecutionRoleArn
@@ -195,12 +202,15 @@ Resources:
           # admit it as soon as it answers. Retries 6 keeps the old tolerance
           # for a transient DB/redis blip at roughly the same order (30s of
           # consecutive failures before ECS replaces the task, was 90s).
+          # StartPeriod 90: a boot is mostly CPU work, ~28s from image pulled to
+          # serving. At 30 a slow boot would be killed at ~60s. It does not delay
+          # a boot that is ready sooner.
           HealthCheck:
             Command: ["CMD-SHELL", "curl -f http://localhost:8000/api/health || exit 1"]
             Interval: 5
             Timeout: 4
             Retries: 6
-            StartPeriod: 30
+            StartPeriod: 90
           Environment:
             - Name: ACE_ALLOWED_EMAIL_DOMAINS
               Value: "dimagi.com,dimagi-ai.com,dimagi-associate.com"
@@ -277,6 +287,11 @@ Resources:
               Value: "https://connect.dimagi.com"
             - Name: CSRF_TRUSTED_ORIGINS
               Value: "https://labs.connect.dimagi.com"
+            # Per task, and one task serves everything. Total connections to the shared
+            # RDS = this x DesiredCount (double that during a deploy), so lower it if
+            # the count goes up. Too few and requests wait 10s for one, then 503.
+            - Name: DB_POOL_MAX_SIZE
+              Value: "16"
             # Verify the RDS certificate (config/db_tls.py). DB_TLS_PROBE read ok=true
             # in /ecs/labs-jj-ace-web first. Rollback: delete these two lines, deploy.
             - Name: DB_SSLMODE
@@ -371,7 +386,10 @@ Resources:
       ServiceName: labs-jj-ace-web
       Cluster: !Ref ClusterName
       LaunchType: FARGATE
-      DesiredCount: 2
+      # One task: a crash is a short outage until ECS starts a replacement.
+      # Deploys still overlap two (DeploymentConfiguration below), so state must
+      # stay safe across tasks.
+      DesiredCount: 1
       TaskDefinition: !Ref TaskDefinition
       NetworkConfiguration:
         AwsvpcConfiguration:

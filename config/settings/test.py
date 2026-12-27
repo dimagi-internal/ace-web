@@ -1,5 +1,10 @@
 """Pytest settings: in-memory SQLite + fast hashers + in-memory channel layer."""
-from .base import *  # noqa: F401, F403
+import os
+
+# ACE's machines export this; base.py would read it and make results depend on the shell.
+os.environ.pop("ACE_DRIVE_ROOT_FOLDER_ID", None)
+
+from .base import *  # noqa: E402, F401, F403
 
 DEBUG = False
 # Allow testserver (Django test client default) and localhost (werkzeug / schemathesis

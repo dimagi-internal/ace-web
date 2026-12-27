@@ -50,9 +50,10 @@ def recompute_cost_from_source(
     if not read.complete:
         # Short, not smaller. Nothing downstream can tell the difference, so
         # the only safe move is to leave the last known-good figure alone.
-        log.error(
+        # `warning`: the seam already logged why, at the level the cause deserves.
+        log.warning(
             "refusing to derive cost for session %s from an INCOMPLETE transcript "
-            "(canopy holds bytes we could not read); keeping the stored figure",
+            "(part of the run could not be read); keeping the stored figure",
             session.slug,
         )
         return session.cost_breakdown or {}

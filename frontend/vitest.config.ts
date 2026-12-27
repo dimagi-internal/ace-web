@@ -24,5 +24,8 @@ export default defineConfig({
     globals: true,
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
     setupFiles: ["./src/test/setup.ts"],
+    // Each file still gets a fresh page and fresh modules, but the worker keeps jsdom loaded:
+    // starting it again for each of 122 files was the suite's largest cost (60 s of work, now 6).
+    pool: "vmForks",
   },
 })

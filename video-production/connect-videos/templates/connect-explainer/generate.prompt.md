@@ -59,26 +59,23 @@ has the stat-card beats) instead.
 
 This template references the standard workspace media-library clips via
 `library:video/...` refs mapped through `manifest` `@alias` entries.
-The eight clips available:
+The seven clips available:
 
 - field b-roll: `field-walking-towards-house.mp4`,
   `field-group-around-woman.mp4`, `field-walking-in-market-flws.mp4`
 - mobile screencasts: `mobile-learn.mp4`, `mobile-mapping.mp4` (GPS),
   `mobile-pay.mp4`
-- web screencasts: `web-microplan.mp4` (NM verification),
-  `web-superset-graphs.mp4` (dashboard)
+- web screencast: `web-superset-graphs.mp4` (verify / data checks)
 
 The example wires:
 
 - scene.clips: `@field-walking-towards-house`, `@field-group-around-woman`
 - product.beats (4): `@mobile-learn`, `@mobile-mapping`,
-  `@web-microplan`, `@mobile-pay`
+  `@web-superset-graphs`, `@mobile-pay`
 
-`web-superset-graphs.mp4` is **available but unused** in the v0 cut —
-there are only four product slots (`product.beats` max 4) and two
-scene slots are filled. If you want a dashboard moment, add it as a
-third scene clip (`scene.clips` max 6) rather than dropping a product
-beat. `field-walking-in-market-flws.mp4` is likewise a spare scene clip.
+There are only four product slots (`product.beats` max 4) — don't drop
+one for b-roll. `field-walking-in-market-flws.mp4` is a spare scene clip
+(`scene.clips` max 6).
 
 ## Provenance
 

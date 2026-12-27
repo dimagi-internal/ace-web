@@ -69,6 +69,7 @@ channel layer, presence and caches. Versions: `pyproject.toml`, `frontend/packag
 - **Python env (once per worktree, before any pytest/ruff):** `uv venv --python=3.13 .venv && uv pip install --python .venv/bin/python -e ".[dev]"`. A bare `pytest`/`ruff` resolves to a global interpreter and fails with confusing import errors.
 - **Local stack:** `docker compose up` → `http://localhost:8001/ace/` (Postgres 5434, Redis 6380). Details: `docs/deploy.md`.
 - **Tests:** `.venv/bin/pytest` (in-memory SQLite, no Postgres). Frontend: `bun run test` and `bunx tsc -b` from `frontend/`.
+- **Writing a test:** the expected answer comes from what was asked, not from today's output; check the value, not that something exists; test the refusal and the exact limit; fake only what is outside this repo; add your case to the test already there. For access, secrets or data loss, prove it with `canopy test-audit mutate`. Method: `testing-a-change` and `improving-a-test-suite` in `connect/programmer` (`project_skill`); standard: canopy's `agent-core/testing.md`.
 - **Lint/types:** `.venv/bin/ruff check .`; `basedpyright`.
 - **Required checks** (`main protection`, strict — the branch must be up to date): `pytest + ruff`, `schemathesis contract tests`, `basedpyright`. Frontend and e2e jobs are NOT required, so run `bun run test` + `bunx tsc -b` yourself before merging a frontend change. Strict up-to-date is what makes squash-merge safe; don't relax it.
 - **API change → commit regenerated types:** dump `frontend/openapi.json` and regenerate `frontend/src/api/generated.ts`; `regen-openapi.yml` only verifies (commands in that workflow). This includes docstrings on Ninja views/schemas — they are OpenAPI descriptions.
@@ -119,7 +120,7 @@ channel layer, presence and caches. Versions: `pyproject.toml`, `frontend/packag
 - The area-usage report is counts only: no ids, emails, slugs, paths or messages (`apps/analytics/tests/test_area_usage.py`). `docs/architecture/analytics.md`.
 
 **Runtime**
-- The service runs more than one ECS task: in-process state must be safe across tasks (Redis channel layer, never `InMemoryChannelLayer` outside tests). WebSocket routes carry no `/ace` prefix; the nginx proxy strips it.
+- Deploys overlap two ECS tasks (one runs otherwise): in-process state must be safe across tasks (Redis channel layer, never `InMemoryChannelLayer` outside tests). WebSocket routes carry no `/ace` prefix; the nginx proxy strips it.
 - Validate video slugs and run ids with `apps/videos/service.py::is_valid_slug` before any subprocess.
 - The ACE plugin is vendored at `/app/vendor/ace` and refreshed from ACE `main` at container start (`scripts/refresh-ace-plugin.sh`; kill-switch `ACE_PLUGIN_AUTO_UPDATE=false`). It is read, never run. `docs/deploy.md`.
 - Errors are RFC 7807 `application/problem+json`; success responses are bare typed payloads. `/api/health` is public.

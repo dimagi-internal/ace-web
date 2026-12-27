@@ -1,6 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 /**
  * A logged-out visitor opening the app must go straight to sign-in.
@@ -44,35 +44,15 @@ const nav = vi.hoisted(() => {
       headers: { "Content-Type": "application/problem+json" },
     });
   }) as typeof fetch;
-  // jsdom cannot navigate; record where the app sends the visitor instead.
-  const real = window.location;
-  const set = (value: string) => {
-    state.assignedHref = value;
-  };
-  Object.defineProperty(globalThis, "location", {
-    configurable: true,
-    value: {
-      origin: real.origin,
-      protocol: real.protocol,
-      host: real.host,
-      hostname: real.hostname,
-      port: real.port,
-      pathname: "/ace/",
-      search: "",
-      hash: "",
-      get href() {
-        return state.assignedHref ?? `${real.origin}/ace/`;
-      },
-      set href(value: string) {
-        set(value);
-      },
-      assign: set,
-      replace: set,
-      reload: () => {},
-    },
-  });
-  return { state, real };
+  return { state };
 });
+
+// jsdom cannot navigate; record where the app sends the visitor instead.
+vi.mock("../lib/navigate", () => ({
+  leaveFor: (url: string) => {
+    nav.state.assignedHref = url;
+  },
+}));
 
 vi.mock("canopy-ui/presence", async (importOriginal) => {
   const actual = await importOriginal<typeof import("canopy-ui/presence")>();
@@ -81,10 +61,6 @@ vi.mock("canopy-ui/presence", async (importOriginal) => {
 
 import { App } from "../App";
 import { NoWorkspaceRedirect } from "../pages/NoWorkspaceRedirect";
-
-afterAll(() => {
-  Object.defineProperty(globalThis, "location", { configurable: true, value: nav.real });
-});
 
 describe("logged-out visitor", () => {
   it("is sent to sign-in without hitting an error boundary", async () => {
