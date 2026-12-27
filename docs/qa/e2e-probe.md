@@ -21,11 +21,11 @@ eyeball replacement.
   welcome, workspace home, opps, sessions, workspace settings, settings, the
   System Overview tabs, videos, media library (video + audio), video
   templates.
-- **Each opp** — the opp page in each view mode in `OPP_VIEW_MODES`.
+- **Opps** — the first `OPP_SAMPLE` opps in the list, each in every view mode in `OPP_VIEW_MODES`. `LABS_OPPS=all` opens every opp, `LABS_OPPS=<n>` that many; the run prints how many it left out.
 - **Runs** — picks the most-active opp and drills into 3 specific runs.
 - **Step deep-link** — opens `/w/<ws>/opps/<slug>/runs/<runId>/steps/<skill>` for one real step.
 - **Opp compare** — opens `/w/<ws>/opps/compare/<a>/<b>` between the first two opps.
-- **Public summary page** (no auth) — opens the stakeholder-facing per-run summary at `/opps/<ws>/<slug>/runs/<runId>/summary` in a fresh browser context (no cookies) so genuinely-public access is tested.
+- **Public summary page** (no auth) — opens the stakeholder-facing per-run summary at `/opps/<ws>/<slug>/runs/<runId>/summary` in a fresh browser context (no cookies) so genuinely-public access is tested. Its 401 from `/api/auth/me` is expected (`SIGNED_OUT`) and not reported.
 - **Video template editor** — opens `videos/templates` gallery, then (if any template is seeded) drills into the first template's editor at `videos/templates/:id`.
 - **Sessions** — opens 3 recent sessions' structure tab (the non-chat view).
 - **API coverage** — walks `/api/openapi.json` and probes every unparametric GET endpoint. Catches dead endpoints (5xx) and "frontend calls a path that was deleted in backend cleanup" regressions.
@@ -44,7 +44,7 @@ Verdict per step:
 - **ok** — clean
 - **partial** — bad HTTP responses observed but no error UI
 - **broken** — error UI detected OR JS errors
-- **fatal** — navigation timed out / crashed
+- **fatal** — navigation timed out twice / crashed
 
 ## How to run
 

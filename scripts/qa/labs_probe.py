@@ -48,6 +48,10 @@ Usage
     LABS_URL=http://localhost:8001/ace LABS_TOKEN=<pat> uv run \
         --extra walkthrough python scripts/qa/labs_probe.py
 
+    # Open every opp, not a sample (minutes longer than one command may run)
+    LABS_OPPS=all LABS_TOKEN=<pat> uv run --extra walkthrough \
+        python scripts/qa/labs_probe.py
+
 Output
 ======
     qa-results/<UTC-iso>/
@@ -64,10 +68,12 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 try:
     from playwright.sync_api import Page, sync_playwright
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
 except ImportError:
     print("Run with `uv run --extra walkthrough`", file=sys.stderr)
     sys.exit(2)
@@ -76,6 +82,13 @@ except ImportError:
 BASE = os.environ.get("LABS_URL", "https://labs.connect.dimagi.com/ace")
 TOKEN = os.environ.get("LABS_TOKEN", "")
 WORKSPACE = os.environ.get("LABS_WORKSPACE", "dimagi-team")
+
+#: How many opps to open. Every opp is several seconds, so all of them outlast one command.
+#: LABS_OPPS=all opens every one; a number opens that many.
+OPP_SAMPLE = 8
+
+#: What a signed-out page is told, on purpose: (status, path).
+SIGNED_OUT = frozenset({(401, "/api/auth/me")})
 
 REPO = Path(__file__).resolve().parents[2]
 RUN_ID = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -115,8 +128,16 @@ class StepResult:
 # ---------------------------------------------------------------------------
 
 
-def _capture(page: Page) -> tuple[list, list]:
-    """Return (bad_responses_list, js_errors_list) — both populated by listeners."""
+def _is_expected(status: int, url: str, expected: frozenset) -> bool:
+    path = url.split("?", 1)[0]
+    return any(status == s and path.endswith(p) for s, p in expected)
+
+
+def _capture(page: Page, expected: frozenset = frozenset()) -> tuple[list, list]:
+    """Return (bad_responses_list, js_errors_list) — both populated by listeners.
+
+    ``expected`` is the (status, path) answers this page is meant to get; they are not
+    reported, and neither is the browser's own console line about each."""
     bad: list[dict] = []
     errs: list[str] = []
     page.on(
@@ -125,9 +146,19 @@ def _capture(page: Page) -> tuple[list, list]:
             "status": r.status,
             "method": r.request.method,
             "url": r.url[r.url.find("/api"):] if "/api/" in r.url else r.url[r.url.rfind("/"):],
-        }) if r.status >= 400 else None,
+        }) if r.status >= 400 and not _is_expected(r.status, r.url, expected) else None,
     )
-    page.on("console", lambda m: errs.append(f"[{m.type}] {m.text[:200]}") if m.type == "error" else None)
+
+    def on_console(m) -> None:
+        if m.type != "error":
+            return
+        said = re.search(r"responded with a status of (\d+)", m.text)
+        url = (m.location or {}).get("url", "")
+        if said and _is_expected(int(said.group(1)), url, expected):
+            return
+        errs.append(f"[{m.type}] {m.text[:200]}")
+
+    page.on("console", on_console)
     page.on("pageerror", lambda e: errs.append(f"[pageerror] {str(e)[:200]}"))
     return bad, errs
 
@@ -142,13 +173,42 @@ def _classify(body: str, bad: list, errs: list) -> str:
     return "ok"
 
 
-def visit(ctx, name: str, path: str, *, wait_ms: int = 2500) -> StepResult:
-    """Navigate, wait for paint, classify."""
+#: API paths that timed out twice: reported at the end, so an unread list is never a clean run.
+UNREAD: list[str] = []
+
+
+def api_get(ctx, path: str):
+    """GET an API path, tried twice when it times out; then status 0, so the walk goes on."""
+    for _ in range(2):
+        try:
+            return ctx.request.get(f"{BASE}{path}")
+        except PlaywrightTimeout as exc:
+            print(f"  … GET {path} timed out", file=sys.stderr)
+            said = str(exc)[:200]
+    UNREAD.append(path)
+    return SimpleNamespace(status=0, text=lambda: said, json=dict)
+
+
+def sample(opps: list[str], asked: str) -> list[str]:
+    """The opps to open: the first ``OPP_SAMPLE``, or what LABS_OPPS asks for."""
+    if asked == "all":
+        return opps
+    return opps[: int(asked or OPP_SAMPLE)]
+
+
+def visit(ctx, name: str, path: str, *, wait_ms: int = 2500,
+          expected: frozenset = frozenset()) -> StepResult:
+    """Navigate (again, once, after a timeout), wait for paint, classify."""
     page = ctx.new_page()
-    bad, errs = _capture(page)
+    bad, errs = _capture(page, expected)
     r = StepResult(name=name, path=path)
     try:
-        resp = page.goto(BASE + path, wait_until="domcontentloaded", timeout=30000)
+        try:
+            resp = page.goto(BASE + path, wait_until="domcontentloaded", timeout=30000)
+        except PlaywrightTimeout:
+            bad.clear()
+            errs.clear()
+            resp = page.goto(BASE + path, wait_until="domcontentloaded", timeout=30000)
         r.http_status = resp.status if resp else None
         page.wait_for_timeout(wait_ms)
         # Force-open <details> so error pre text is captured.
@@ -207,7 +267,7 @@ OPP_VIEW_MODES = ["phase", "runs"]
 
 def discover_opps(ctx) -> list[str]:
     """Pull opp slugs from the live API directly (more reliable than DOM scraping)."""
-    resp = ctx.request.get(f"{BASE}/api/w/{WORKSPACE}/opps")
+    resp = api_get(ctx, f"/api/w/{WORKSPACE}/opps")
     if resp.status != 200:
         return []
     data = resp.json()
@@ -217,7 +277,7 @@ def discover_opps(ctx) -> list[str]:
 
 def discover_sessions(ctx, limit: int = 5) -> list[str]:
     """Pull recent session slugs from the live API."""
-    resp = ctx.request.get(f"{BASE}/api/w/{WORKSPACE}/sessions?limit={limit}")
+    resp = api_get(ctx, f"/api/w/{WORKSPACE}/sessions?limit={limit}")
     if resp.status != 200:
         return []
     data = resp.json()
@@ -290,7 +350,9 @@ def main() -> int:
         # Discovery happens before navigation so we know what to drill into.
         opps = discover_opps(ctx)
         sessions = discover_sessions(ctx, limit=3)
-        print(f"[discover] opps={opps} sessions={sessions}")
+        opened = sample(opps, os.environ.get("LABS_OPPS", ""))
+        print(f"[discover] opening {len(opened)} of {len(opps)} opps (LABS_OPPS=all for every one): "
+              f"{opened} sessions={sessions}")
 
         # 1. Top-level surfaces
         print("\n=== Core surfaces ===")
@@ -301,7 +363,7 @@ def main() -> int:
 
         # 2. Each opp's workbench + view-mode tabs
         print("\n=== Opp workbenches ===")
-        for slug in opps:
+        for slug in opened:
             base_path = f"/w/{WORKSPACE}/opps/{slug}"
             safe_slug = re.sub(r"[^a-z0-9-]", "_", slug.lower())
             for view in OPP_VIEW_MODES:
@@ -314,7 +376,7 @@ def main() -> int:
         # 3. Drill into a specific run of the most-active opp
         if opps:
             slug = opps[0]
-            runs_resp = ctx.request.get(f"{BASE}/api/w/{WORKSPACE}/opps/{slug}/runs")
+            runs_resp = api_get(ctx, f"/api/w/{WORKSPACE}/opps/{slug}/runs")
             if runs_resp.status == 200:
                 run_ids = [r["run_id"] for r in runs_resp.json().get("items", [])][:3]
                 print(f"\n=== Run drilling (opp={slug}, first 3 of {len(run_ids)}) ===")
@@ -336,7 +398,7 @@ def main() -> int:
 
         # 5. Video template editor (gallery + one editor deep-link if a template exists)
         print("\n=== Video templates ===")
-        tmpl_resp = ctx.request.get(f"{BASE}/api/w/{WORKSPACE}/videos/templates")
+        tmpl_resp = api_get(ctx, f"/api/w/{WORKSPACE}/videos/templates")
         if tmpl_resp.status == 200:
             tmpl_items = tmpl_resp.json() if isinstance(tmpl_resp.json(), list) else []
             if tmpl_items:
@@ -356,7 +418,7 @@ def main() -> int:
         # 6. Step deep-link (most-active opp, first phase, first skill)
         if opps:
             slug = opps[0]
-            snap_resp = ctx.request.get(f"{BASE}/api/w/{WORKSPACE}/opps/{slug}")
+            snap_resp = api_get(ctx, f"/api/w/{WORKSPACE}/opps/{slug}")
             if snap_resp.status == 200:
                 snap = snap_resp.json()
                 run = snap.get("current_run", {})
@@ -385,7 +447,7 @@ def main() -> int:
         # 8. Public per-run summary (no auth — used for stakeholder share links)
         if opps:
             slug = opps[0]
-            runs_resp = ctx.request.get(f"{BASE}/api/w/{WORKSPACE}/opps/{slug}/runs")
+            runs_resp = api_get(ctx, f"/api/w/{WORKSPACE}/opps/{slug}/runs")
             if runs_resp.status == 200:
                 items = runs_resp.json().get("items", [])
                 if items:
@@ -398,7 +460,7 @@ def main() -> int:
                     pub_ctx = pub_browser.new_context(viewport={"width": 1280, "height": 900})
                     path = f"/opps/{WORKSPACE}/{slug}/runs/{run_id}/summary"
                     print("\n=== Public summary (no auth) ===")
-                    r = visit(pub_ctx, "public-summary", path)
+                    r = visit(pub_ctx, "public-summary", path, expected=SIGNED_OUT)
                     results.append(r)
                     mark = "✓" if r.verdict == "ok" else "✗"
                     print(f"  {mark} {r.verdict:7s} {r.preview[:80]}")
@@ -411,7 +473,7 @@ def main() -> int:
         # because they're calling deleted code, or 404 because they were
         # never mounted.
         print("\n=== API coverage (GET endpoints with no required path params) ===")
-        schema_resp = ctx.request.get(f"{BASE}/api/openapi.json")
+        schema_resp = api_get(ctx, "/api/openapi.json")
         if schema_resp.status == 200:
             paths = schema_resp.json().get("paths", {})
             unparametric_gets: list[tuple[str, str]] = []
@@ -426,14 +488,14 @@ def main() -> int:
                 unparametric_gets.append((path_str, ops["get"].get("summary", "")))
             print(f"  {len(unparametric_gets)} unparametric GET paths to probe")
             for path_str, summary in unparametric_gets:
-                resp = ctx.request.get(f"{BASE}{path_str}")
+                resp = api_get(ctx, path_str)
                 # Anything in [200, 304, 401, 403, 404] is normal (auth gate
                 # or genuinely-empty resource). 5xx is the alarm.
-                ok = resp.status < 500
+                ok = 0 < resp.status < 500
                 mark = "✓" if ok else "✗"
-                tag = "ok" if ok else f"5xx={resp.status}"
+                tag = "ok" if ok else f"5xx={resp.status}" if resp.status else "timeout"
                 print(f"  {mark} {tag:7s} GET {path_str}")
-                if not ok:
+                if resp.status >= 500:
                     results.append(StepResult(
                         name=f"api-coverage-{path_str.replace('/', '_')}",
                         path=path_str,
@@ -444,6 +506,11 @@ def main() -> int:
                     ))
 
         browser.close()
+
+    results += [
+        StepResult(name=f"api-unread-{i}", path=path, verdict="fatal", fatal="timed out twice")
+        for i, path in enumerate(UNREAD, 1)
+    ]
 
     # Write report
     summary = {
