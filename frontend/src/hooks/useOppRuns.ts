@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { listOppRuns } from "../api/opps";
 import type { RunSummary } from "../api/types.ws";
 import { useApi } from "./useApi";
@@ -17,15 +19,18 @@ import { useApi } from "./useApi";
  * Drive work on every hit, so calling it lazily-on-expand is the only
  * pattern that's still cheap.
  *
- * Returns ``null`` while in flight or on error — callers render
- * nothing in either case (the strip degrades to "no inline summary",
- * not a broken state).
+ * ``runs`` is ``null`` while in flight; ``error`` says the list could not be
+ * read, which a caller must show: it is neither "loading" nor "no runs".
  */
-export function useOppRuns(workspaceSlug: string, oppSlug: string): RunSummary[] | null {
-  const { data } = useApi(
+export function useOppRuns(
+  workspaceSlug: string,
+  oppSlug: string,
+): { runs: RunSummary[] | null; error: unknown; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const { data, error } = useApi(
     () => listOppRuns(workspaceSlug, oppSlug),
-    [workspaceSlug, oppSlug],
+    [workspaceSlug, oppSlug, attempt],
     { skip: !workspaceSlug },
   );
-  return data;
+  return { runs: data, error, retry: () => setAttempt((n) => n + 1) };
 }

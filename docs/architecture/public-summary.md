@@ -22,6 +22,11 @@ and `frontend/src/pages/OppSummaryPage.tsx`. The Workbench it summarises is in
   `build_summary_payload` returns None. "The fork failed" and "the run hasn't started" must be
   distinguishable. (This doesn't contradict "pre-run is a valid state", which is about an opp with
   no runs.)
+- **A read that failed is not an absence.** If the path to the run or its `run_state.yaml` could not
+  be read, the answer is a 503 (`drive_unreadable`), not a 404 and not a page of "Not created". A
+  failed section is named in `unreadable` (a key that is absent when everything was read), the page
+  shows one notice, and the payload is not cached. See
+  [opp-workbench.md](opp-workbench.md#when-drive-does-not-answer).
 - **Caching:** 60s in the Django cache, four variants under separate keys (`_SUMMARY_VARIANTS`,
   `_summary_cache_key`: `team` / `partner` / `partner-ro` / `public`). The variants differ in
   CONTENT, not just presentation, so `is_member` must stay in the key. Every write calls

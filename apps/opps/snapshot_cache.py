@@ -127,7 +127,11 @@ _set = set  # preserve builtin before our module-level `set` shadows it
 #        ``answer_channel`` / ``revisit_when``, ``inherited_from_run``) and
 #        ``status`` keeps ``human-decided`` / ``deferred``. A warm v21 entry
 #        would serve a deferred row as a live ai-default choice.
-_KEY_VERSION = "v22"
+#   v23 — RunSummary gained ``unreadable``, and a snapshot or card built while
+#        Drive reads were failing is no longer stored (ace-web#938). v22
+#        entries may hold an outage's blanks for good: the files never
+#        changed, so the changes feed would never drop them.
+_KEY_VERSION = "v23"
 
 
 def _snap_key(workspace_id: str, slug: str, run_id: str | None) -> str:

@@ -230,10 +230,29 @@ Drive inside `transaction.atomic()`: that connection has to stay checked out.
   `get_drive_client(workspace=…)` passes the workspace only for audit attribution.
 - The SA sees only what the ACE folder's ACL grants. Removing it from that folder breaks the
   Workbench and the CLI together, with opaque 403s.
-- No credential → `ServiceAccountNotFound`; snapshot reads return None (the endpoint 404s) and
-  the public summary answers 500 "Drive not configured".
+- No credential is a failure to read, like any other: see below.
 - `ACE_DRIVE_ROOT_FOLDER_ID` is read only when bootstrapping a first workspace; each workspace
   stores its own `drive_root_folder_id`.
+
+## When Drive does not answer
+
+Everything here is read from Drive, so an unanswered read must never look like an absence. The rule
+lives in `apps/opps/drive_health.py`:
+
+- **The answer itself could not be read → `DriveUnreadable`**, mapped once in `apps/api/api.py` to a
+  503 with `extras.code = "drive_unreadable"` and words a partner can act on. Never a 404 (that
+  means we looked and it is not there), never an empty 200. Build the client with
+  `drive_health.reading_client(workspace)`, which also covers a missing credential.
+- **Part of it could not be read → serve the rest and say so**: an opp stays on the list with
+  `status: "error"`, a run with `unreadable: true`, the run page with `drive_incomplete: true`, the
+  public summary with `unreadable: [section, …]`.
+- **Never cache an answer built while a read failed.** The snapshot and card caches have no TTL, so
+  an outage's blanks would outlive the outage. Check `CachedDriveClient.read_failures`: it records
+  every failed read through that client, including the ones a reader (or the vendored
+  `canopy_agent_runs`) catches and logs.
+- **Both cases log at ERROR**, which production reports to canopy. The ten-minute
+  `sessions/continue-ended` call also reads the workspace root (`drive_health.probe`), so an outage
+  is recorded when nobody has a page open.
 
 ## Writing to Drive
 

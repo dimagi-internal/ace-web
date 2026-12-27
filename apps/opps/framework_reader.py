@@ -52,7 +52,7 @@ from canopy_agent_runs.drive.store import DriveRunStore
 
 from apps.opps import framework_map as fm
 from apps.opps.attribution import creator_label
-from apps.opps.drive_client import DriveClient, DriveFile
+from apps.opps.drive_client import DriveClient, DriveFile, DriveUnreadable
 from apps.opps.drive_export import read_prose
 from apps.opps.output_previews import load_output_previews
 from apps.opps.parsers import decision_extras, normalize_decision_status
@@ -291,11 +291,9 @@ def _run_folders_and_states(
             if run_name is None:
                 continue
             state_by_run[run_name] = _parse_state_text(text)
-        # A run whose body failed to read still has a folder; drop it so a
-        # caller never sees a run with an empty state and calls it "queued".
-        for run_name in list(folder_by_run):
-            if run_name not in state_by_run:
-                folder_by_run.pop(run_name, None)
+        # A run whose body failed to read is in the first map and not the
+        # second: the caller marks it unreadable, so it is neither dropped
+        # nor shown with an empty state as "queued".
         return folder_by_run, state_by_run
 
     for child in run_folders:
@@ -349,6 +347,7 @@ def runs_summary_via_store(
             run_state=state,
         )
         _apply_legacy_summary_overrides(rs, state)
+        rs.unreadable = fw.id in folder_by_run and fw.id not in state_by_run
         out.append(rs)
     out.sort(key=lambda r: r.run_id, reverse=True)
     return out
@@ -433,7 +432,12 @@ def load_opp_run_via_store(
             raise FileNotFoundError(f"run {run_id!r} not found under opp {slug!r}")
         target_id = run_id
 
-    run_folder_id = next(r.folder_id for r in runs_summary if r.run_id == target_id)
+    target = next(r for r in runs_summary if r.run_id == target_id)
+    if target.unreadable:
+        # Every step and artifact is read off this file; without it the page
+        # would be a run in which nothing has happened.
+        raise DriveUnreadable(f"run_state.yaml of run {target_id}")
+    run_folder_id = target.folder_id
 
     store = build_store(client, opp_folder.id, slug, overview, skill_registry)
     fw_run = store.get_run(slug, target_id)

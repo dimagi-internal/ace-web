@@ -74,31 +74,22 @@ def list_opp_cards(workspace) -> list[dict]:
                      "last 12/31/1969" on opp cards with no completed runs.
                      See #466 for the bug + fix; the frontend OppCard guards
                      on truthy `last_activity_at` so None renders nothing.
+
+    ``[]`` means the root was read and holds no opps. A root that could not be
+    read raises ``DriveUnreadable``; an opp that could not be read stays on the
+    list with ``status: "error"``.
     """
-    from apps.opps import access, snapshot_cache
-    from apps.opps.drive_cache import CachedDriveClient
-    from apps.opps.drive_client import get_drive_client
+    from apps.opps import access, drive_health, snapshot_cache
+    from apps.opps.drive_client import DriveUnreadable
     from apps.opps.sync import load_opp_card
     from apps.opps.touched_tracker import TouchedFileTracker
-    from apps.service_accounts.exceptions import ServiceAccountNotFound
 
     ace_folder_id = access.resolve_ace_root_folder_id(workspace)
     if ace_folder_id is None:
         return []
 
-    try:
-        inner = get_drive_client(workspace=workspace)
-    except ServiceAccountNotFound:
-        log.warning("list_opp_cards: Drive not configured for workspace %s", workspace.slug)
-        return []
-
-    client = CachedDriveClient(inner, bypass=False)
-
-    try:
-        root_children = client.list_files(ace_folder_id)
-    except Exception as exc:  # noqa: BLE001
-        log.warning("list_opp_cards: root Drive listing failed: %s", exc)
-        return []
+    client = drive_health.reading_client(workspace)
+    root_children = client.list_files(ace_folder_id)
 
     # Compute phase/skill display indices once per request — they're
     # plugin-derived and shared across all cards. Used below to enrich
@@ -109,10 +100,27 @@ def list_opp_cards(workspace) -> list[dict]:
     archived_by_opp = archive.archived_map(workspace)
 
     out: list[dict] = []
+    failures = 0
+    in_a_row = 0
+
+    def _unreadable(slug: str, exc: Exception) -> None:
+        nonlocal failures, in_a_row
+        failures += 1
+        in_a_row += isinstance(exc, DriveUnreadable)
+        log.warning("list_opp_cards: could not read %r: %s", slug, exc)
+        if in_a_row >= _GIVE_UP_AFTER:
+            # Drive is down, not one opp: stop, rather than time out on each.
+            raise DriveUnreadable(f"{in_a_row} opps in a row") from exc
+        out.append(_unreadable_card(slug))
+
     for child in root_children:
         if child.mime_type != "application/vnd.google-apps.folder":
             continue
-        opp_children = client.list_files(child.id)
+        try:
+            opp_children = client.list_files(child.id)
+        except DriveUnreadable as exc:
+            _unreadable(child.name, exc)
+            continue
         names = {f.name for f in opp_children}
         if not (
             "idea.md" in names
@@ -123,6 +131,7 @@ def list_opp_cards(workspace) -> list[dict]:
             continue
 
         card = snapshot_cache.get_card(workspace.pk, child.name)
+        incomplete = False
         if card is None:
             try:
                 cold_client = snapshot_cache.cold_load_client(client)
@@ -132,14 +141,16 @@ def list_opp_cards(workspace) -> list[dict]:
                         tracker.record(f.id, f.modified_time)
                     card = load_opp_card(cold_client, opp_folder=child, opp_children=opp_children)
                 access.overlay_workspace_display_name(card.opp, child.name, workspace=workspace)
-                snapshot_cache.set_card(
-                    workspace_id=workspace.pk,
-                    slug=child.name,
-                    card=card,
-                    file_ids=tracker.file_ids,
-                )
+                incomplete = bool(cold_client.read_failures)
+                if not incomplete:
+                    snapshot_cache.set_card(
+                        workspace_id=workspace.pk,
+                        slug=child.name,
+                        card=card,
+                        file_ids=tracker.file_ids,
+                    )
             except Exception as exc:  # noqa: BLE001
-                log.warning("list_opp_cards: failed to load card for %r: %s", child.name, exc)
+                _unreadable(child.name, exc)
                 continue
         else:
             access.overlay_workspace_display_name(card.opp, child.name, workspace=workspace)
@@ -149,6 +160,8 @@ def list_opp_cards(workspace) -> list[dict]:
             # (observed 8-12s at N=5). card.run_count falls back to the
             # cached value, which the Drive Changes API keeps roughly fresh
             # for normal use. See apps/opps/freshness_overlays.CARD_OVERLAYS.
+        in_a_row = 0
+        failures += incomplete
 
         # Normalise last_activity_at (Drive ISO-8601 string) to a datetime.
         # When the opp has no completed run, raw_ts is None — pass that
@@ -196,9 +209,42 @@ def list_opp_cards(workspace) -> list[dict]:
             phase_meta=phase_meta,
             skill_phase_index=skill_phase_index,
         )
+        if incomplete:
+            rich["status"] = "error"
         out.append(rich)
 
+    if failures:
+        log.error("list_opp_cards: %d of %d opps could not be read for workspace %s",
+                  failures, len(out), workspace.slug)
     return out
+
+
+#: Opps that may fail one after another before the list says Drive is down.
+_GIVE_UP_AFTER = 3
+
+
+def _unreadable_card(slug: str) -> dict:
+    """The row of an opp we know exists and could not read: its name, and
+    ``status: "error"`` ("Couldn't load"), never a missing row."""
+    from apps.opps.parsers import OppManifest
+    from apps.opps.serializers import serialize_opp_card
+
+    rich = serialize_opp_card(
+        OppManifest(slug=slug, display_name=slug, created_at=None, created_by=None,
+                    labels=[], current_run_id=""),
+        None,
+    )
+    return {
+        **rich,
+        "status": "error",
+        "title": slug,
+        "current_skill": None,
+        "run_count": 0,
+        "last_run_id": None,
+        "updated_at": None,
+        "last_activity_at": None,
+        "runs_summary": [],
+    }
 
 
 # Registered before ``/{slug}`` so "archived-runs" is not read as an opp slug.
@@ -273,25 +319,20 @@ def load_rich_opp_snapshot(
     from Drive — for a caller that knows the run moved in a way the changes
     feed could not attribute.
 
-    Returns None when the opp slug doesn't exist in Drive.
+    Returns None when the opp slug doesn't exist in Drive; raises
+    ``DriveUnreadable`` when we could not find out. ``drive_incomplete`` is
+    true when parts of the run could not be read: what is missing from the
+    payload is then unknown, not absent, and nothing was cached.
     """
-    from apps.opps import access, drive_changes, snapshot_cache
-    from apps.opps.drive_client import get_drive_client
+    from apps.opps import access, drive_changes, drive_health, snapshot_cache
     from apps.opps.serializers import serialize_opp_snapshot
     from apps.opps.sync import load_opp
     from apps.opps.touched_tracker import TouchedFileTracker
-    from apps.service_accounts.exceptions import ServiceAccountNotFound
 
     ace_folder_id = access.resolve_ace_root_folder_id(workspace)
     if ace_folder_id is None:
         return None
-    try:
-        inner = get_drive_client(workspace=workspace)
-    except ServiceAccountNotFound:
-        log.warning("load_rich_opp_snapshot: Drive not configured for workspace %s", workspace.slug)
-        return None
-    from apps.opps.drive_cache import CachedDriveClient
-    client = CachedDriveClient(inner, bypass=False)
+    client = drive_health.reading_client(workspace)
     changed = drive_changes.observe(workspace, client)
     if changed:
         snapshot_cache.invalidate(changed)
@@ -321,6 +362,7 @@ def load_rich_opp_snapshot(
         # Durable overrides from inputs/decision-overrides.yaml — kept
         # fresh by the saved_overrides overlay above (#673 PR 2).
         result["saved_overrides"] = getattr(cached, "saved_overrides", {}) or {}
+        result["drive_incomplete"] = False  # only whole snapshots are cached
         return _hide_archived_runs(workspace, slug, result)
     bypass_client = snapshot_cache.cold_load_client(client)
     try:
@@ -341,16 +383,19 @@ def load_rich_opp_snapshot(
     except FileNotFoundError:
         return None
     access.overlay_workspace_display_name(snap.opp, slug, workspace=workspace)
-    snapshot_cache.set(
-        workspace_id=workspace.pk, slug=slug, run_id=run_id,
-        snap=snap, file_ids=tracker.file_ids,
-    )
+    incomplete = drive_health.note_partial(f"opp {slug}", bypass_client)
+    if not incomplete:
+        snapshot_cache.set(
+            workspace_id=workspace.pk, slug=slug, run_id=run_id,
+            snap=snap, file_ids=tracker.file_ids,
+        )
     result = serialize_opp_snapshot(snap)
     # Inject multi-player pending edits from Redis shared buffer
     from apps.opps.decisions_buffer import get_edits
     run_id_for_edits = run_id or (result.get("current_run") or {}).get("run_id", "")
     result["pending_edits"] = get_edits(workspace.pk, slug, run_id_for_edits)
     result["saved_overrides"] = snap.saved_overrides or {}
+    result["drive_incomplete"] = incomplete
     return _hide_archived_runs(workspace, slug, result)
 
 
@@ -372,24 +417,15 @@ def load_opp_snapshot(workspace, slug: str, *, run_id: str | None = None) -> dic
       scorecard      <- None (scorecard is a separate endpoint in the legacy API)
       updated_at     <- latest step completed_at or epoch fallback
     """
-    from apps.opps import access, drive_changes, snapshot_cache
-    from apps.opps.drive_client import get_drive_client
+    from apps.opps import access, drive_changes, drive_health, snapshot_cache
     from apps.opps.sync import load_opp
     from apps.opps.touched_tracker import TouchedFileTracker
-    from apps.service_accounts.exceptions import ServiceAccountNotFound
 
     ace_folder_id = access.resolve_ace_root_folder_id(workspace)
     if ace_folder_id is None:
         return None
 
-    try:
-        inner = get_drive_client(workspace=workspace)
-    except ServiceAccountNotFound:
-        log.warning("load_opp_snapshot: Drive not configured for workspace %s", workspace.slug)
-        return None
-
-    from apps.opps.drive_cache import CachedDriveClient
-    client = CachedDriveClient(inner, bypass=False)
+    client = drive_health.reading_client(workspace)
 
     # Invalidate stale cache entries via Drive Changes API.
     changed = drive_changes.observe(workspace, client)
@@ -420,10 +456,12 @@ def load_opp_snapshot(workspace, slug: str, *, run_id: str | None = None) -> dic
     except FileNotFoundError:
         return None
     access.overlay_workspace_display_name(snap.opp, slug, workspace=workspace)
-    snapshot_cache.set(
-        workspace_id=workspace.pk, slug=slug, run_id=run_id,
-        snap=snap, file_ids=tracker.file_ids,
-    )
+    incomplete = drive_health.note_partial(f"opp {slug}", bypass_client)
+    if not incomplete:
+        snapshot_cache.set(
+            workspace_id=workspace.pk, slug=slug, run_id=run_id,
+            snap=snap, file_ids=tracker.file_ids,
+        )
     return _snapshot_to_dict(snap)
 
 
@@ -928,25 +966,22 @@ def list_opp_runs_for_workspace(workspace, slug: str) -> list[dict]:
     """Return a list of run dicts shaped for OppRunOut.
 
     Wraps list_opp_runs from apps/opps/sync.py. Returns [] when the
-    opp has no runs/ subfolder (legacy flat layout).
+    opp has no runs/ subfolder (legacy flat layout). Raises
+    ``DriveUnreadable`` when the listing failed; a run whose own state could
+    not be read is still listed, with ``unreadable: true``.
 
     The monkeypatch target in contract tests is this module-level function.
     """
-    from apps.opps import access
-    from apps.opps.drive_client import get_drive_client
+    from apps.opps import access, drive_health
     from apps.opps.sync import list_opp_runs
-    from apps.service_accounts.exceptions import ServiceAccountNotFound
 
     ace_folder_id = access.resolve_ace_root_folder_id(workspace)
     if ace_folder_id is None:
         return []
 
-    try:
-        drive = get_drive_client(workspace=workspace)
-    except ServiceAccountNotFound:
-        return []
-
+    drive = drive_health.reading_client(workspace, bypass=True)
     runs = list_opp_runs(drive, ace_root_folder_id=ace_folder_id, opp_slug=slug)
+    drive_health.note_partial(f"runs of {slug}", drive)
     out: list[dict] = []
     from dataclasses import fields as dataclass_fields
     phase_meta = _phase_display_index()
@@ -1871,24 +1906,22 @@ def load_scorecard_for_opp(workspace, slug: str) -> dict | None:
     Returns a ScorecardOut-compatible dict, an empty dict (no scorecard yet),
     or None (opp not found). The monkeypatch target in contract tests.
     """
-    from apps.opps import access
-    from apps.opps.drive_client import get_drive_client
+    from apps.opps import access, drive_health
     from apps.opps.sync import load_scorecard
-    from apps.service_accounts.exceptions import ServiceAccountNotFound
 
     ace_folder_id = access.resolve_ace_root_folder_id(workspace)
     if ace_folder_id is None:
         return None
 
-    try:
-        drive = get_drive_client(workspace=workspace)
-    except ServiceAccountNotFound:
-        return None
-
+    drive = drive_health.reading_client(workspace, bypass=True)
     try:
         sc = load_scorecard(drive, ace_folder_id=ace_folder_id, slug=slug)
     except FileNotFoundError:
         return None
+    if drive.read_failures:
+        # Its readers skip a verdict they can't read, which would answer "no
+        # scorecard yet" — or an older one as if it were the latest.
+        raise drive.read_failures[0]
 
     if sc.latest_verdict is None:
         return {}  # opp exists but has no scorecard yet
@@ -3035,11 +3068,9 @@ def public_opp_summary(
     # 307 to the clone's summary API. The page follows the redirect and moves
     # its own address to the clone (OppSummaryPage), so the payload contract
     # is unchanged.
+    from apps.opps import drive_health
     from apps.opps.clone_api import forwarded_summary_target
-    from apps.opps.drive_cache import CachedDriveClient
-    from apps.opps.drive_client import get_drive_client
     from apps.opps.summary import build_summary_payload
-    from apps.service_accounts.exceptions import ServiceAccountNotFound
     from apps.workspaces.models import Workspace
 
     forward = forwarded_summary_target(workspace, slug, run_id)
@@ -3076,13 +3107,9 @@ def public_opp_summary(
     if not ws.drive_root_folder_id:
         raise ProblemError(404, "Not found", type_=TYPE_NOT_FOUND)
 
-    try:
-        client = CachedDriveClient(
-            get_drive_client(workspace=ws),
-            bypass=signed_in and request.GET.get("force") == "1",
-        )
-    except ServiceAccountNotFound as exc:
-        raise ProblemError(500, "Drive not configured", detail=str(exc)) from exc
+    client = drive_health.reading_client(
+        ws, bypass=signed_in and request.GET.get("force") == "1",
+    )
 
     payload = build_summary_payload(
         client, workspace=ws, opp_slug=slug, run_id=run_id,
@@ -3094,7 +3121,8 @@ def public_opp_summary(
     if payload is None:
         raise ProblemError(404, "Not found", type_=TYPE_NOT_FOUND)
 
-    _cache.set(cache_key, payload, timeout=60)
+    if not drive_health.note_partial(f"summary of {slug}/{run_id}", client):
+        _cache.set(cache_key, payload, timeout=60)
     return JsonResponse(payload)
 
 
@@ -3143,15 +3171,14 @@ def public_decision_lineage(
     """
     from django.core.cache import cache as _cache
 
+    from apps.opps import drive_health
     from apps.opps.decision_lineage import (
         build_lineage,
         load_chain,
         load_opp_runs,
         shape_for_viewer,
     )
-    from apps.opps.drive_cache import CachedDriveClient
-    from apps.opps.drive_client import get_drive_client
-    from apps.service_accounts.exceptions import ServiceAccountNotFound
+    from apps.opps.drive_client import DriveUnreadable
     from apps.workspaces.models import Workspace, WorkspaceMembership
 
     signed_in = _public_read_caller(request)
@@ -3186,17 +3213,25 @@ def public_decision_lineage(
             if ws is None or not ws.drive_root_folder_id:
                 return None
             try:
-                return (
-                    CachedDriveClient(get_drive_client(workspace=ws), bypass=bypass),
-                    ws.drive_root_folder_id,
-                )
-            except ServiceAccountNotFound:
-                return None
+                client = drive_health.reading_client(ws, bypass=bypass)
+            except DriveUnreadable as exc:
+                failed.append(exc)  # the reader catches whatever this raises
+                raise
+            clients.append(client)
+            return client, ws.drive_root_folder_id
 
+        clients: list = []
+        failed: list[DriveUnreadable] = []
         chain = load_chain(drive_for, workspace=workspace, opp=slug, run_id=run_id)
+        others = load_opp_runs(drive_for, chain) if scope == "opp" else None
+        for client in clients:
+            failed.extend(client.read_failures)
+        if failed:
+            # A chain with a hole in it says "new here" about a decision that
+            # was carried over. No history beats a wrong one.
+            raise failed[0]
         if not chain or not chain[0].readable:
             raise ProblemError(404, "Not found", type_=TYPE_NOT_FOUND)
-        others = load_opp_runs(drive_for, chain) if scope == "opp" else None
         core = {**build_lineage(chain, others), "scope": scope}
         _cache.set(key, core, timeout=LINEAGE_CACHE_SECONDS)
 

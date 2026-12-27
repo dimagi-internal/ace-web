@@ -285,6 +285,8 @@ def _fetch_fresh_runs_summary(client: Any, snapshot: Any, context: OverlayContex
         ace_root_folder_id=context.ace_folder_id,
         opp_slug=context.slug,
     )
+    if fresh_client.read_failures:
+        return None  # rows with holes in them must not replace whole ones
     # Record only on success. A failed rebuild must not convince the next
     # request that this folder set is already reflected in the cache.
     if fresh:

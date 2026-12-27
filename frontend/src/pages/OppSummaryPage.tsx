@@ -14,6 +14,12 @@ import {
   type OppSummaryPayload,
   type PublicDecisionEdit,
 } from "@/api/oppSummary";
+import {
+  DRIVE_UNREADABLE,
+  DRIVE_UNREADABLE_TEXT,
+  DRIVE_UNREADABLE_TITLE,
+  DriveIncompleteNotice,
+} from "@/components/opps/DriveUnreadable";
 import type { ReactionSubmit } from "@/components/opps/summary/DecisionReactions";
 import {
   DecisionsReview,
@@ -54,7 +60,7 @@ type LoadState =
   | { kind: "loading" }
   | { kind: "loaded"; payload: OppSummaryPayload }
   | { kind: "not_found" }
-  | { kind: "error"; message: string };
+  | { kind: "error"; title: string; message: string };
 
 
 function _formatShortDate(iso: string | null | undefined): string | null {
@@ -365,6 +371,7 @@ export default function OppSummaryPage() {
   const slug = params.slug ?? "";
   const runId = params.runId ?? "";
   const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
   const { tab, setTab } = useUrlTab<SummaryTab>({
     param: "tab",
     valid: SUMMARY_TABS,
@@ -410,14 +417,27 @@ export default function OppSummaryPage() {
         if (cancelled) return;
         if (e instanceof ApiError && e.code === "not-found") {
           setState({ kind: "not_found" });
-        } else if (e instanceof ApiError) {
-          setState({ kind: "error", message: e.message });
+        } else if (e instanceof ApiError && e.code === DRIVE_UNREADABLE) {
+          setState({
+            kind: "error",
+            title: DRIVE_UNREADABLE_TITLE,
+            message: DRIVE_UNREADABLE_TEXT,
+          });
         } else {
-          setState({ kind: "error", message: "Failed to load summary." });
+          setState({
+            kind: "error",
+            title: "This page didn't load",
+            message: "Something went wrong on our side. Try again in a few minutes.",
+          });
         }
       });
     return () => { cancelled = true; };
-  }, [workspace, slug, runId]);
+  }, [workspace, slug, runId, attempt]);
+
+  const retry = () => {
+    setState({ kind: "loading" });
+    setAttempt((n) => n + 1);
+  };
 
   if (state.kind === "loading") {
     return (
@@ -444,11 +464,16 @@ export default function OppSummaryPage() {
   if (state.kind === "error") {
     return (
       <div className="flex min-h-screen items-center justify-center px-6">
-        <div className="text-center">
-          <p className="text-lg font-medium text-foreground">
-            Something went wrong
-          </p>
+        <div className="max-w-md text-center" role="alert">
+          <p className="text-lg font-medium text-foreground">{state.title}</p>
           <p className="mt-2 text-sm text-muted-foreground">{state.message}</p>
+          <button
+            type="button"
+            onClick={retry}
+            className="mt-4 rounded border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+          >
+            Try again
+          </button>
         </div>
       </div>
     );
@@ -586,6 +611,9 @@ export default function OppSummaryPage() {
 
       {/* 16px gutters on a phone (px-4), more from sm up. */}
       <main className={cn("mx-auto space-y-14 px-4 py-14 sm:px-6", width)}>
+        {payload.unreadable && payload.unreadable.length > 0 && (
+          <DriveIncompleteNotice sections={payload.unreadable} onRetry={retry} />
+        )}
         {showOverview && (
           <>
           {/* Orientation — what this page is and what we need from the

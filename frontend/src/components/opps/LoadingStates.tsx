@@ -1,5 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 
+import {
+  DRIVE_UNREADABLE,
+  DRIVE_UNREADABLE_TEXT,
+  DRIVE_UNREADABLE_TITLE,
+} from "@/components/opps/DriveUnreadable";
 import { cn } from "@/lib/utils";
 
 export function LoadingSpinner({ label = "Loading…" }: { label?: string }) {
@@ -89,7 +94,7 @@ interface ErrorStateProps {
  * a ``details`` disclosure for power users.
  */
 export function ErrorState({
-  title = "Something went wrong",
+  title,
   message,
   code,
   onRetry,
@@ -97,7 +102,9 @@ export function ErrorState({
   const friendly = friendlyExplanation(message, code);
   return (
     <div className="m-4 rounded border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-      <div className="font-semibold">{title}</div>
+      <div className="font-semibold">
+        {title ?? (code === DRIVE_UNREADABLE ? DRIVE_UNREADABLE_TITLE : "Something went wrong")}
+      </div>
       <div className="mt-1 text-foreground/80">{friendly}</div>
       {onRetry && (
         <button
@@ -123,6 +130,7 @@ export function ErrorState({
 // matched as exact strings; the backend is the source of truth (grep
 // ``error_response\(.*code=`` in apps/).
 const CODE_EXPLANATIONS: Record<string, string> = {
+  [DRIVE_UNREADABLE]: DRIVE_UNREADABLE_TEXT,
   "drive-not-configured":
     "Google Drive isn't reachable for this workspace — the ace-drive service account isn't configured in this environment. " +
     "In local dev, run `/ace:setup` to pull the key from 1Password. " +

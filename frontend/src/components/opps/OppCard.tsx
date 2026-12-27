@@ -200,10 +200,20 @@ export function OppCardItem({
           </div>
         ) : null}
 
+        {opp.status === "error" && (
+          <div className="mt-3 text-sm text-muted-foreground">
+            We couldn't read all of this opportunity from Google Drive just now. This does not mean
+            anything is missing or deleted. Reload the page in a few minutes.
+          </div>
+        )}
+
         <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
-          <span title="Each run is one execution of /ace:run for this opp.">
-            {opp.run_count === 1 ? "1 run" : `${opp.run_count} runs`}
-          </span>
+          {/* A card we couldn't read has no count to give; "0 runs" would be a claim. */}
+          {(opp.status !== "error" || opp.run_count > 0) && (
+            <span title="Each run is one execution of /ace:run for this opp.">
+              {opp.run_count === 1 ? "1 run" : `${opp.run_count} runs`}
+            </span>
+          )}
           {opp.last_activity_at && (
             <>
               <span aria-hidden="true">·</span>

@@ -188,7 +188,7 @@ export function RunsTable({
                   const cls = "rounded-[1px] " + segClass(ps?.status);
                   const label = ps
                     ? `${ps.ordinal} · ${ps.name} — ${ps.status}`
-                    : `phase ${i + 1} — not recorded`;
+                    : `phase ${i + 1} — ${r.unreadable ? "couldn't read" : "not recorded"}`;
                   // Only a recorded phase is navigable: sending someone to a
                   // phase this run never reached lands them on an empty panel
                   // with no way to tell whether that is the data or a bug.
@@ -245,7 +245,9 @@ export function RunsTable({
                 <div className="mb-2 flex flex-wrap gap-1">
                   {states.length === 0 && (
                     <span className="text-[11px] text-muted-foreground">
-                      No per-phase detail recorded for this run.
+                      {r.unreadable
+                        ? "We couldn't read this run from Google Drive just now. Nothing here means it is missing or deleted. Try again in a few minutes."
+                        : "No per-phase detail recorded for this run."}
                     </span>
                   )}
                   {states.map((ps) => (
@@ -323,6 +325,13 @@ export function RunsTable({
  * day-one state, not an error, and "queued" is a lie about it.
  */
 function LastStep({ run }: { run: RunSummary }) {
+  if (run.unreadable) {
+    return (
+      <span className="text-destructive" title="Google Drive did not give us this run just now">
+        couldn't read
+      </span>
+    );
+  }
   // A live cursor wins: phase, then step. Showing the step alone loses the
   // phase name, which is what a reader scans for.
   const phaseLabel = run.current_phase_display ?? run.current_phase;

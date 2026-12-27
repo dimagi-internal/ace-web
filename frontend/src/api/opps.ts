@@ -1,4 +1,5 @@
 import { apiClient } from "./apiClient";
+import { problemError } from "./client";
 import { getCachedSnapshot, setCachedSnapshot, getCachedList, setCachedList } from "./oppCache";
 import type { components } from "./generated";
 import type {
@@ -32,13 +33,13 @@ export async function listOpps(
   const cacheKey = `ws=${workspaceSlug}&tags=${(tags ?? []).join(",")}`;
   const cached = !opts?.force ? getCachedList(cacheKey) : undefined;
 
-  const { data: responseData, response } = await apiClient.GET("/api/w/{workspace_slug}/opps", {
+  const { data: responseData, error, response } = await apiClient.GET("/api/w/{workspace_slug}/opps", {
     params: { path: { workspace_slug: workspaceSlug } },
     headers: cached ? { "If-None-Match": cached.etag } : {},
   });
 
   if (response.status === 304 && cached) return cached.data;
-  if (!response.ok) throw new Error(`listOpps: ${response.status}`);
+  if (!response.ok) throw problemError("listOpps", response.status, error);
 
   const etag = response.headers.get("ETag") ?? "";
   // The v2 OppCardOut shape is a subset of what the frontend's OppCard
@@ -92,7 +93,8 @@ export function v2ToOppCard(raw: Record<string, unknown>): OppCard {
     current_phase_display: s(raw.current_phase),
     current_step: s(raw.current_skill),
     current_step_display: s(raw.current_skill),
-    status: "active",
+    // "error": the server knows this opp exists and could not read it.
+    status: raw.status === "error" ? "error" : "active",
     eval_score: null,
     eval_score_pct: null,
     eval_passed: null,
@@ -145,7 +147,7 @@ export async function getOpp(
 ): Promise<OppSnapshot> {
   const cached = !opts?.force ? getCachedSnapshot(slug, runId ?? null) : undefined;
 
-  const { data: responseData, response } = await apiClient.GET("/api/w/{workspace_slug}/opps/{slug}", {
+  const { data: responseData, error, response } = await apiClient.GET("/api/w/{workspace_slug}/opps/{slug}", {
     params: {
       path: { workspace_slug: workspaceSlug, slug },
       // `force` also asks the server to rebuild from Drive: its cache follows
@@ -156,7 +158,7 @@ export async function getOpp(
   });
 
   if (response.status === 304 && cached) return cached.data;
-  if (!response.ok) throw new Error(`getOpp: ${response.status}`);
+  if (!response.ok) throw problemError("getOpp", response.status, error);
 
   const etag = response.headers.get("ETag") ?? "";
   const data = responseData as unknown as OppSnapshot;
@@ -208,10 +210,10 @@ export async function getStepDetail(
 }
 
 export async function listOppRuns(workspaceSlug: string, slug: string): Promise<RunSummary[]> {
-  const { data, response } = await apiClient.GET("/api/w/{workspace_slug}/opps/{slug}/runs", {
+  const { data, error, response } = await apiClient.GET("/api/w/{workspace_slug}/opps/{slug}/runs", {
     params: { path: { workspace_slug: workspaceSlug, slug } },
   });
-  if (!response.ok) throw new Error(`listOppRuns: ${response.status}`);
+  if (!response.ok) throw problemError("listOppRuns", response.status, error);
   const page = data as unknown as { items: RunSummary[] };
   return page.items ?? (data as unknown as RunSummary[]);
 }
