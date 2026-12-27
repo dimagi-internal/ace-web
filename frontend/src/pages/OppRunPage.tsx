@@ -105,10 +105,15 @@ export default function OppRunPage() {
   // forked / seeded / cloned from). Fetched beside the snapshot, never
   // blocking it; the filter narrows every phase's decisions panel.
   const [lineageScope, setLineageScope] = useState<"lineage" | "opp">("lineage");
+  // An opp with no runs is shown through a placeholder run that has no lineage
+  // to read (asking is a 404); one with only archived runs still has a real run.
   const lineage = useDecisionLineage(
     workspaceSlug ?? "",
     slug,
-    state.kind === "loaded" ? state.snapshot.current_run.run_id : null,
+    state.kind === "loaded" &&
+      (state.snapshot.runs.length > 0 || (state.snapshot.archived_run_ids ?? []).length > 0)
+      ? state.snapshot.current_run.run_id
+      : null,
     lineageScope,
   );
   const [lineageFilter, setLineageFilter] = useState<LineageFilter>("all");
