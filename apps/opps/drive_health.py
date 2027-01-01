@@ -63,8 +63,8 @@ def note_partial(where: str, client: CachedDriveClient) -> bool:
 def probe(workspace) -> bool:
     """Read the workspace's root folder, past the cache. Never raises.
 
-    Called by the ten-minute sweep, so an outage is recorded even when nobody
-    has a page open."""
+    Called by the run clock (``apps/canopy/run_clock.py``), so an outage is
+    recorded even when nobody has a page open."""
     from apps.opps import access
 
     root = access.resolve_ace_root_folder_id(workspace)

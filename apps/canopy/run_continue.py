@@ -9,6 +9,11 @@ runner lease, a context budget, a turn cap), so a run whose turn ended cleanly
 between phases sat there, looking "in progress", until somebody noticed and
 pressed Resume. This module is the missing third case.
 
+It only ever looks at ace-web's own records: a ``Session`` row ace-web made,
+dispatched to canopy itself (``canopy_session_id``), and started with ``/ace:run``.
+It never lists or searches canopy's sessions, so an ACE session someone opened in
+canopy, or a run started anywhere else, is out of its reach.
+
 It continues a run only when ALL of these hold — anything else is a stop that
 belongs to a person, or a run that is simply over:
 
@@ -40,6 +45,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
 from django.utils import timezone
@@ -167,8 +173,6 @@ def _run_folder_names(session) -> list[str]:
 
 
 def _run_id_time(run_id: str) -> datetime | None:
-    import re
-
     m = re.fullmatch(r"(\d{8})-(\d{4})(?:-\d+)?", run_id or "")
     if not m:
         return None
@@ -176,15 +180,37 @@ def _run_id_time(run_id: str) -> datetime | None:
         tzinfo=UTC)
 
 
+def _session_named_run(session, run_id: str) -> bool:
+    """Whether this session's own canopy record names ``run_id``: the proof that
+    the run is its run. A record that cannot be read proves nothing."""
+    from apps.canopy import client, run_dispatch, transcripts
+    from apps.sessions.models import Message
+
+    turn_ids = (
+        Message.objects.filter(session=session, role="assistant")
+        .exclude(canopy_turn_id="").order_by("turn_index")
+        .values_list("canopy_turn_id", flat=True)
+    )
+    person = client.act_as(run_dispatch.actor_email(session))
+    needle = re.compile(rb"(?<![\d-])" + re.escape(run_id.encode()) + rb"(?![\d-])")
+    return any(
+        needle.search(transcripts.fetch_turn_transcript(
+            person.token, tid, path=person.transcript_path(tid)))
+        for tid in turn_ids
+    )
+
+
 def adopt_run_id(session, *, folder_names: list[str] | None = None) -> str:
     """Give a session that started a FRESH run (``/ace:run <ws>/<opp>``, so no
     run id yet — the library build's start) the run id ACE then created.
 
     ACE names the run folder after the minute it starts (``YYYYMMDD-HHMM``,
-    UTC) and records no link back to the session, so the match is by time: the
+    UTC) and records no link back to the session. Time finds the candidate: the
     single run folder that starts within ``ADOPT_WINDOW_SECONDS`` of the
     session, that no other session claims, while no other unadopted session of
-    this opp started in the same window. Anything ambiguous adopts nothing.
+    this opp started in the same window. The session's own canopy record must
+    then name that run id (``_session_named_run``), because a run started outside
+    ace-web in those minutes looks the same by time. Anything else adopts nothing.
     Without this the session has no ``opp_run_id`` and can be neither resumed
     nor continued. Returns the (possibly unchanged) run id."""
     from apps.sessions.models import Session
@@ -209,6 +235,10 @@ def adopt_run_id(session, *, folder_names: list[str] | None = None) -> str:
         if n not in claimed and (t := _run_id_time(n)) is not None and start <= t <= end
     ]
     if len(fits) != 1:
+        return ""
+    if not _session_named_run(session, fits[0]):
+        log.info("session %s: its canopy record does not name run %s; not adopted",
+                 session.slug, fits[0])
         return ""
     if Session.objects.filter(pk=session.pk, opp_run_id="").update(opp_run_id=fits[0]):
         session.opp_run_id = fits[0]
@@ -241,6 +271,15 @@ def _no_progress_streak(session, fp: str) -> int:
     return streak
 
 
+def _started_as_a_run(session) -> bool:
+    """Whether ace-web started this session with ``/ace:run``. Continuing sends
+    that command, so a session started as anything else would become a full run."""
+    from apps.sessions.models import Message
+
+    first = Message.objects.filter(session=session, role="user").order_by("turn_index").first()
+    return first is not None and (first.plaintext or "").split()[:1] == ["/ace:run"]
+
+
 def _final_text_reports_blocker(message) -> bool:
     text = (message.plaintext or "")[-4000:]
     return "[BLOCKER]" in text
@@ -268,14 +307,8 @@ def continue_ended_run(session, *, now: datetime | None = None) -> dict:
         return _skip("not_an_opp_run")
     if not (run_dispatch.enabled() and session.canopy_session_id):
         return _skip("not_canopy_dispatched")
-    if not session.opp_run_id:
-        try:
-            adopt_run_id(session)
-        except Exception as exc:  # noqa: BLE001 — a Drive hiccup is a skip
-            log.warning("run id adoption failed for %s: %s", session.slug, exc)
-        if not session.opp_run_id:
-            return _skip("run_id_unknown")
-        out["opp_run_id"] = session.opp_run_id
+    if not _started_as_a_run(session):
+        return _skip("not_started_as_a_run")
 
     ex = run_state.reconcile_session(session)
     if ex["state"] != "done":
@@ -291,6 +324,16 @@ def continue_ended_run(session, *, now: datetime | None = None) -> dict:
         return _skip("latest_turn_changed")
     if _final_text_reports_blocker(latest):
         return _skip("final_message_reports_blocker")
+
+    # After the checks above: proving the id reads the session's whole record.
+    if not session.opp_run_id:
+        try:
+            adopt_run_id(session)
+        except Exception as exc:  # noqa: BLE001 — a Drive or canopy hiccup is a skip
+            log.warning("run id adoption failed for %s: %s", session.slug, exc)
+        if not session.opp_run_id:
+            return _skip("run_id_unknown")
+        out["opp_run_id"] = session.opp_run_id
 
     try:
         state = read_run_state(session)

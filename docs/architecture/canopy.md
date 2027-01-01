@@ -313,7 +313,9 @@ In tests, monkeypatch `apps.canopy.run_dispatch.start_turn`.
   age-bounded) are resumed by the post-deploy sweep. A turn that **ended
   normally with phases left** is continued by
   `apps/canopy/run_continue.py::continue_ended_runs` (`POST …/sessions/continue-ended`,
-  after deploy and every 10 minutes via `.github/workflows/continue-ended-runs.yml`);
+  after deploy, and every 10 minutes by ace-web's own clock, `apps/canopy/run_clock.py`,
+  for the workspaces in `ACE_RUN_CONTINUE_WORKSPACES`). It judges only ace-web's own
+  `Session` rows that it dispatched with `/ace:run`, never canopy's session list;
   its module docstring lists every case it refuses (review mode, broken phase,
   `[BLOCKER]`, Phase 9's human award gate, no-progress streak, age window).
 - **Execution state.** `apps/canopy/run_state.py` maps canopy turn status onto a

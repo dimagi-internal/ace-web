@@ -914,8 +914,8 @@ export interface paths {
          *     past a broken/blocked phase, a ``halt``/``blocker`` verdict, ``review`` mode,
          *     a fired operator stop, a ``[BLOCKER]`` in the final message or Phase 9; never
          *     a turn that ended more than ``CONTINUE_WINDOW_SECONDS`` ago; never more than
-         *     ``MAX_NO_PROGRESS`` times without the run moving. Called on a schedule
-         *     (``.github/workflows/continue-ended-runs.yml``) and after each deploy.
+         *     ``MAX_NO_PROGRESS`` times without the run moving. Called after each deploy;
+         *     between deploys ace-web's own clock does the same (``apps.canopy.run_clock``).
          *
          *     Same authority as ``resume-interrupted`` — each run continues as its owner —
          *     so the same caller gate (``may_run_resume_sweep``).

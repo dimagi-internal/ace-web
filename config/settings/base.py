@@ -541,6 +541,12 @@ ACE_AGENT_IDENTITIES = env.list("ACE_AGENT_IDENTITIES", default=["ace@dimagi-ai.
 # Comma-separated emails; empty by default.
 ACE_RESUME_SWEEP_CALLERS = env.list("ACE_RESUME_SWEEP_CALLERS", default=[])
 
+# ace-web's own clock for continuing runs whose turn ended with phases left
+# (apps/canopy/run_clock.py): which workspaces' runs, and how often. Off when
+# either is empty; production.py turns it on.
+ACE_RUN_CONTINUE_WORKSPACES = env.list("ACE_RUN_CONTINUE_WORKSPACES", default=[])
+ACE_RUN_CONTINUE_SECONDS = env.int("ACE_RUN_CONTINUE_SECONDS", default=600)
+
 # Server-side area usage (apps/analytics): record one counts-only row per request,
 # kept this many days. Off switch: ANALYTICS_RECORD_REQUESTS=false.
 ANALYTICS_RECORD_REQUESTS = env.bool("ANALYTICS_RECORD_REQUESTS", default=True)

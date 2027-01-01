@@ -608,15 +608,14 @@ def continue_ended(
     past a broken/blocked phase, a ``halt``/``blocker`` verdict, ``review`` mode,
     a fired operator stop, a ``[BLOCKER]`` in the final message or Phase 9; never
     a turn that ended more than ``CONTINUE_WINDOW_SECONDS`` ago; never more than
-    ``MAX_NO_PROGRESS`` times without the run moving. Called on a schedule
-    (``.github/workflows/continue-ended-runs.yml``) and after each deploy.
+    ``MAX_NO_PROGRESS`` times without the run moving. Called after each deploy;
+    between deploys ace-web's own clock does the same (``apps.canopy.run_clock``).
 
     Same authority as ``resume-interrupted`` — each run continues as its owner —
     so the same caller gate (``may_run_resume_sweep``)."""
     from django.http import JsonResponse
 
-    from apps.canopy import run_continue
-    from apps.opps import drive_health
+    from apps.canopy import run_clock
 
     workspace = resolve_workspace_for_member(request, workspace_slug)
     if not may_run_resume_sweep(request.user, workspace):
@@ -632,10 +631,7 @@ def continue_ended(
             ),
             extras={"code": "resume_sweep_forbidden"},
         )
-    out = run_continue.continue_ended_runs(workspace)
-    # The one call that arrives every ten minutes whether or not anyone is
-    # looking, so it is also where a Drive outage gets recorded.
-    drive_health.probe(workspace)
+    out = run_clock.sweep_workspace(workspace)
     return JsonResponse({**out, "count": len(out["continued"])})
 
 

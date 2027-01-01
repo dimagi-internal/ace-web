@@ -48,14 +48,15 @@ def _with(state, **phase_overrides):
     return s
 
 
-def _run(turn_id="turn-1", text="Phase 3 chunk 3 done."):
+def _run(turn_id="turn-1", text="Phase 3 chunk 3 done.", command="/ace:run x --no-evals"):
     user = User.objects.create_user(email=f"o{next(_SEQ)}@dimagi.com")
     s = Session.create_with_owner(
         owner=user, title="t", opp_slug="trickleup-povgrad", opp_run_id="20261214-1730",
         canopy_session_id="sess-1",
     )
     Message.objects.create(
-        session=s, turn_index=1, role="user", content={"text": "/ace:run x"}, status="complete",
+        session=s, turn_index=1, role="user", content={"text": command}, plaintext=command,
+        status="complete",
     )
     Message.objects.create(
         session=s, turn_index=2, role="assistant", content={"text": text}, plaintext=text,
@@ -257,6 +258,26 @@ def _fresh(created, ws=None, slug="trickleup-povgrad"):
     return s
 
 
+def _record(*texts):
+    """canopy's raw record of the session's turns, one text per turn."""
+    blobs = iter(t.encode() for t in texts)
+    return (
+        mock.patch("apps.canopy.client.visitor_token",
+                   return_value={"token": "t", "kind": "user"}),
+        mock.patch("apps.canopy.transcripts.fetch_turn_transcript",
+                   side_effect=lambda *a, **k: next(blobs)),
+    )
+
+
+def _adopt(session, folder_names, record=""):
+    """Adopt with one canopy turn on the session whose record says `record`."""
+    Message.objects.create(session=session, turn_index=1, role="assistant",
+                           content={"text": ""}, status="complete", canopy_turn_id="turn-1")
+    a, b = _record(record)
+    with override_settings(**ON), a, b:
+        return run_continue.adopt_run_id(session, folder_names=folder_names)
+
+
 def _t(hhmmss):
     from datetime import datetime
 
@@ -265,10 +286,24 @@ def _t(hhmmss):
 
 def test_a_fresh_run_adopts_the_run_ace_created_after_it_started():
     s = _fresh(_t("172933"))
-    got = run_continue.adopt_run_id(s, folder_names=["20261001-1929", "20261214-1730"])
+    got = _adopt(s, ["20261001-1929", "20261214-1730"],
+                 record='{"text": "Created runs/20261214-1730/run_state.yaml"}')
     assert got == "20261214-1730"
     s.refresh_from_db()
     assert s.opp_run_id == "20261214-1730"
+
+
+@pytest.mark.parametrize("record", [
+    "",
+    "Created runs/20261214-1735/run_state.yaml",
+    "Created runs/120261214-17305/run_state.yaml",
+])
+def test_adoption_refuses_a_run_the_session_never_named(record):
+    """A run started outside ace-web in the same minutes is not this session's."""
+    s = _fresh(_t("172933"))
+    assert _adopt(s, ["20261214-1730"], record=record) == ""
+    s.refresh_from_db()
+    assert s.opp_run_id == ""
 
 
 def test_adoption_refuses_a_run_outside_the_window_or_already_claimed():
@@ -297,11 +332,42 @@ def test_a_fresh_run_is_continued_under_its_adopted_id_and_workspace():
     Session.objects.filter(pk=s.pk).update(created_at=timezone.now() - timedelta(minutes=5))
     s.refresh_from_db()
     rid = (timezone.now() - timedelta(minutes=4)).strftime("%Y%m%d-%H%M")
+    Message.objects.create(session=s, turn_index=0, role="user", plaintext="/ace:run w/o",
+                           content={"text": "/ace:run w/o"}, status="complete")
     Message.objects.create(session=s, turn_index=1, role="assistant", content={"text": ""},
                            status="streaming", canopy_turn_id="turn-1")
-    with mock.patch.object(run_continue, "_run_folder_names", return_value=[rid]):
+    _, record = _record(f"Created runs/{rid}/run_state.yaml")
+    with record, mock.patch.object(run_continue, "_run_folder_names", return_value=[rid]):
         res, dispatched = _judge(s, MID_RUN)
     assert res["action"] == "continued", res
     assert res["opp_run_id"] == rid
     cmd = Message.objects.filter(session=s, role="user").order_by("-turn_index").first().plaintext
-    assert cmd == f"/ace:run {s.workspace.slug}/trickleup-povgrad/{rid} --no-evals"
+    assert cmd == f"/ace:run {s.workspace.slug}/trickleup-povgrad/{rid}"
+
+
+# --- only runs ace-web itself started ---------------------------------------
+
+
+@override_settings(**ON)
+@pytest.mark.parametrize("command", [
+    "/ace:step idea-to-pdd x", "/ace:runner x", "hello, can you /ace:run x", ""])
+def test_a_session_not_started_as_a_run_is_never_continued(command):
+    res, dispatched = _judge(_run(command=command), MID_RUN)
+    assert res["reason"] == "not_started_as_a_run"
+    assert dispatched == []
+
+
+def test_only_runs_ace_web_sent_to_canopy_are_even_looked_at():
+    from apps.workspaces.models import Workspace
+
+    ours = _run()
+    ws = Workspace.objects.create(slug="ours", display_name="w", created_by=ours.owner,
+                                  drive_root_folder_id="root-ours")
+    Session.objects.filter(pk=ours.pk).update(workspace=ws)
+    never_sent, no_opp, elsewhere = _run(), _run(), _run()
+    Session.objects.filter(pk=never_sent.pk).update(workspace=ws, canopy_session_id="")
+    Session.objects.filter(pk=no_opp.pk).update(workspace=ws, opp_slug="")
+    other = Workspace.objects.create(slug="other", display_name="w", created_by=ours.owner,
+                                     drive_root_folder_id="root-other")
+    Session.objects.filter(pk=elsewhere.pk).update(workspace=other)
+    assert [s.pk for s in run_continue.candidates(ws)] == [ours.pk]
