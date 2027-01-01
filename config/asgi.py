@@ -27,6 +27,7 @@ django_asgi_app = get_asgi_application()
 
 from apps.api.mcp_server import build_http_app  # noqa: E402
 from apps.canopy import grant as canopy_grant  # noqa: E402
+from apps.canopy import run_clock  # noqa: E402
 from apps.common.channels_auth import AceSessionAuthMiddleware  # noqa: E402
 from apps.common.ws_disconnect import DropSendsAfterDisconnect  # noqa: E402
 from apps.opps.routing import websocket_urlpatterns as opps_ws_urlpatterns  # noqa: E402
@@ -74,9 +75,9 @@ _mcp_mount = canopy_grant.mcp_app(_mcp_app)
 
 @contextlib.asynccontextmanager
 async def _composed_lifespan(app):
-    """Run the MCP server lifespan — the Streamable-HTTP session manager.
-    Yields when the MCP server is ready."""
-    async with _mcp_app.lifespan(app):
+    """Run the MCP server lifespan (the Streamable-HTTP session manager) and the
+    run clock. Yields when the MCP server is ready."""
+    async with _mcp_app.lifespan(app), run_clock.running():
         yield
 
 

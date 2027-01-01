@@ -31,6 +31,10 @@ DEBUG = False
 
 CANOPY_REPORT_ERRORS = env.bool("CANOPY_REPORT_ERRORS", default=True)  # noqa: F405
 
+# The workspace whose runs the run clock continues (apps/canopy/run_clock.py).
+ACE_RUN_CONTINUE_WORKSPACES = env.list(  # noqa: F405
+    "ACE_RUN_CONTINUE_WORKSPACES", default=["dimagi-team"])
+
 # No default — fail loud on misconfiguration.
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS")  # noqa: F405
 

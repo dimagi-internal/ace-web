@@ -250,8 +250,8 @@ lives in `apps/opps/drive_health.py`:
   an outage's blanks would outlive the outage. Check `CachedDriveClient.read_failures`: it records
   every failed read through that client, including the ones a reader (or the vendored
   `canopy_agent_runs`) catches and logs.
-- **Both cases log at ERROR**, which production reports to canopy. The ten-minute
-  `sessions/continue-ended` call also reads the workspace root (`drive_health.probe`), so an outage
+- **Both cases log at ERROR**, which production reports to canopy. The run clock
+  (`apps/canopy/run_clock.py`) also reads the workspace root (`drive_health.probe`), so an outage
   is recorded when nobody has a page open.
 
 ## Writing to Drive

@@ -151,8 +151,8 @@ never cancelled mid-flight.
    `ACE_WEB_DEPLOY_PAT` secret (a PAT whose user owns the workspace, is staff,
    or is in `ACE_RESUME_SWEEP_CALLERS`) against `ACE_WEB_RESUME_URL`.
    Warn-only: a failure here never fails the deploy.
-   `.github/workflows/continue-ended-runs.yml` also runs the continue sweep
-   every 10 minutes.
+   Between deploys ace-web runs the continue sweep itself every 10 minutes
+   (`apps/canopy/run_clock.py`).
 
 `build-backend.yml` / `build-frontend.yml` additionally rebuild `:latest` on
 every merge touching their paths (including `video-production/**` for the
